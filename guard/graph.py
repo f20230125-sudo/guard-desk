@@ -422,6 +422,14 @@ def run_task(t: dict, orders: dict, queued: list[str], limit: int | None = None)
                 agent="mend",
             )
             return {"ok": True, "skipped": "not affected"}
+        if verdict.get("status") != "affected":
+            # No upgrade without Trace's verdict: a case whose analysis failed is not fixed blind.
+            events.emit(
+                "say",
+                f"{case['package']}: Trace has not judged this case yet, so there is nothing to upgrade until it does.",
+                agent="mend",
+            )
+            return {"ok": True, "skipped": "no verdict yet"}
         adv = advisories.load(case["advisory"])
         tried = [x for x in ((case.get("fix") or {}).get("tried") or [])]
         choice, _ev = team.mend_choose(case, adv, orders, tried)

@@ -101,6 +101,7 @@ def run_agent(
     models: list[str] = []
     nudged = 0
     critiques = 0
+    rejected: tuple[dict, str] | None = None  # the last answer the critic sent back, and why
     for step in range(1, max_steps + 1):
         if step == max_steps:
             messages.append(
@@ -153,6 +154,7 @@ def run_agent(
                     problem = None
                 if problem:
                     critiques += 1
+                    rejected = (answer, problem)
                     events.emit(
                         "reflect",
                         f"Check on {persona.name}'s answer: {problem}",
@@ -187,6 +189,23 @@ def run_agent(
                 events.count("tool_calls")
                 events.emit("tool", f"{name}({_args_line(args)})", agent=agent, data={"tool": name, "args": args})
             messages.append(ToolMessage(_short(result), tool_call_id=tc["id"]))
+    if rejected:
+        # Out of steps after a critique: the last answer is better than none. Keep it, flagged with
+        # the check it still fails, so it is shown for a person to look at instead of being lost.
+        answer, problem = rejected
+        answer["_unresolved"] = problem
+        events.emit(
+            "reflect",
+            f"Out of steps; keeping the last answer, still failing one check: {problem}",
+            agent=agent,
+            data={"unresolved": problem},
+        )
+        events.emit(
+            "submit", f"{persona.name} submitted.", agent=agent, data={"answer": answer, "critiques": critiques}
+        )
+        out = Outcome(True, answer, max_steps, calls, None, models, time.perf_counter() - t0)
+        out.answer["_critiques"] = critiques
+        return out
     return Outcome(False, None, max_steps, calls, "ran out of steps", models, time.perf_counter() - t0)
 
 

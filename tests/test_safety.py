@@ -472,3 +472,53 @@ def test_failed_ci_gets_one_more_attempt_with_its_own_key():
     before = len(p["tasks"])
     graph.retry_after_ci(p, results)
     assert len(p["tasks"]) == before
+
+
+def test_out_of_steps_after_a_critique_keeps_the_answer_flagged(monkeypatch):
+    from langchain_core.messages import AIMessage
+    from pydantic import BaseModel
+
+    from guard import llm
+    from guard.agents import base
+    from guard.agents.personas import TRACE
+
+    class Answer(BaseModel):
+        status: str
+
+    def fake_invoke(agent, messages, tools=None, tier=None, use_cache=True):
+        msg = AIMessage(
+            content="", tool_calls=[{"name": "submit", "args": {"status": "affected"}, "id": f"c{len(messages)}"}]
+        )
+        return llm.Reply(msg, "fake", "fake-model", False)
+
+    monkeypatch.setattr(llm, "invoke", fake_invoke)
+    out = base.run_agent(
+        "trace", TRACE, "task", [], Answer, max_steps=3, critic=lambda a: "cite the code", max_critiques=9
+    )
+    assert out.ok and out.answer["status"] == "affected"
+    assert out.answer["_unresolved"] == "cite the code"
+
+
+def test_no_fix_without_a_verdict(monkeypatch):
+    from sqlalchemy import insert
+
+    from guard import graph
+    from guard.agents import team
+
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.cases).values(
+                id="case-nv",
+                repo="me/x",
+                ecosystem="npm",
+                package="next",
+                version="16.3.8",
+                advisory="GHSA-x",
+                severity="critical",
+                status="queued",
+                fix={},
+            )
+        )
+    monkeypatch.setattr(team, "mend_choose", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Mend must not run")))
+    r = graph.run_task({"id": "t1", "agent": "mend", "action": "fix", "target": "case-nv", "depends_on": []}, {}, [])
+    assert r["ok"] and r["skipped"] == "no verdict yet"
