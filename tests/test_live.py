@@ -1,0 +1,108 @@
+"""The Live page's pieces: the plain-words recap and the one-click fix endpoint's rules."""
+
+from datetime import UTC, datetime
+
+import pytest
+from sqlalchemy import insert
+
+from guard import db, recap
+from guard.config import reset_settings
+
+
+@pytest.fixture(autouse=True)
+def fresh_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 't.sqlite').as_posix()}")
+    monkeypatch.setenv("OWNER_PASSCODE", "pc-test")
+    monkeypatch.setenv("SESSION_SECRET", "s-test")
+    reset_settings()
+    db.reset_engine()
+    db.init_db()
+    yield
+    db.reset_engine()
+    reset_settings()
+
+
+def ev(agent, kind, text, data=None, case_id=None):
+    return {"agent": agent, "kind": kind, "text": text, "data": data or {}, "case_id": case_id, "at": datetime.now(UTC)}
+
+
+def test_recap_speaks_plainly_and_only_from_the_log():
+    case = {"repo": "me/portfolio-os", "package": "next"}
+    rows = [
+        ev("warden", "start", "Started: Fix portfolio-os"),
+        ev("warden", "plan", "Plan with 3 tasks. ..."),
+        ev("scout", "say", "Checked 41 repositories (40 unchanged). 2 new cases, 0 closed, 9 open."),
+        ev(
+            "scout",
+            "say",
+            "9 open cases: 6 set aside by the standing orders (severity, dev-only), 3 ranked; showing the top 3.",
+        ),
+        ev("scout", "say", "Queued 3 critical cases for Trace."),
+        ev(
+            "trace",
+            "verdict",
+            "Verdict ...",
+            {"verdict": {"status": "not_affected", "justification": "code_not_reachable"}},
+            case_id="case-1",
+        ),
+        ev("trace", "verdict", "Verdict ...", {"verdict": {"status": "affected", "justification": "vulnerable"}}),
+        ev("trace", "error", "model busy"),
+    ]
+    out = recap.summarise(rows, {"case-1": case})
+    assert "Took on 1 job" in out["warden"]["lines"][0]
+    assert out["scout"]["lines"] == [
+        "Checked 41 repositories for security alerts and found 2 new ones.",
+        "Sorted 9 open alerts: 6 don't meet Uzair's rules (too minor, or test-only).",
+        "Picked the 3 most urgent for Trace to investigate.",
+    ]
+    assert out["trace"]["lines"][0] == "Investigated 2 alerts: 1 real problem, 1 harmless."
+    assert "portfolio-os (next): harmless, because the project never runs the vulnerable code." in out["trace"]["lines"]
+    assert any("snag" in line for line in out["trace"]["lines"])
+    assert out["mend"]["quiet"] and out["mend"]["lines"] == [recap.IDLE["mend"]]
+
+
+def _client():
+    from fastapi.testclient import TestClient
+
+    from guard.api.app import app
+
+    return TestClient(app, base_url="https://testserver")
+
+
+def _watch(repo="me/site"):
+    with db.tx() as conn:
+        conn.execute(insert(db.repos).values(id=repo, default_branch="main", watched=True, summary={}))
+
+
+def test_fix_rules(monkeypatch):
+    from guard import events, runner
+
+    started = []
+
+    def fake_start(goal, **kw):
+        started.append((goal, kw))
+        events.start_run("goal", goal[:120], thread_id=kw.get("thread_id") or "th-0000000001", where="test")
+        return {"thread_id": kw.get("thread_id"), "status": "done"}
+
+    monkeypatch.setattr(runner, "start_goal", fake_start)
+    _watch()
+    c = _client()
+    assert c.post("/api/fix", json={"repo": "nope"}).status_code == 404
+    r = c.post("/api/fix", json={"repo": "site", "thread_id": "th-00000000aa"})
+    assert r.status_code == 200 and started[0][0].startswith("Fix site:")
+    assert started[0][1]["queue_max"] == 3 and started[0][1]["review_plan"] is False
+    # the same thread cannot start twice
+    assert c.post("/api/fix", json={"repo": "site", "thread_id": "th-00000000aa"}).status_code == 409
+    # one at a time: the first run is still "running"
+    assert c.post("/api/fix", json={"repo": "site"}).status_code == 409
+    with db.tx() as conn:
+        conn.execute(db.runs.update().values(status="done"))
+    assert c.post("/api/fix", json={"repo": "site"}).status_code == 200
+    with db.tx() as conn:
+        conn.execute(db.runs.update().values(status="done"))
+    assert c.post("/api/fix", json={"repo": "site"}).status_code == 200
+    with db.tx() as conn:
+        conn.execute(db.runs.update().values(status="done"))
+    assert c.post("/api/fix", json={"repo": "site"}).status_code == 429  # a visitor's fourth today
+    c.post("/api/login", json={"passcode": "pc-test"})
+    assert c.post("/api/fix", json={"repo": "site"}).status_code == 200  # the owner has no daily limit

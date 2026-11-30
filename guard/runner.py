@@ -118,13 +118,18 @@ def _drive(graph, payload: Any, thread_id: str) -> dict:
     return {"thread_id": thread_id, "status": "done", "final": (state.values or {}).get("final")}
 
 
-def start_goal(goal: str, *, review_plan: bool = True, thread_id: str | None = None) -> dict:
+def start_goal(
+    goal: str, *, review_plan: bool = True, thread_id: str | None = None, queue_max: int | None = None
+) -> dict:
     db.init_db()
     thread_id = thread_id or f"th-{uuid.uuid4().hex[:10]}"
     _attach_run(thread_id, goal[:120], "goal")
     with checkpointer() as saver:
         graph = build(saver, stop_before_work=where() == "vercel")
-        return _drive(graph, {"thread_id": thread_id, "goal": goal, "review_plan": review_plan}, thread_id)
+        start = {"thread_id": thread_id, "goal": goal, "review_plan": review_plan}
+        if queue_max:
+            start["queue_max"] = queue_max
+        return _drive(graph, start, thread_id)
 
 
 def resume(thread_id: str, answer: Any) -> dict:

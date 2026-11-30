@@ -9,51 +9,56 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
 import time
 import urllib.request
 
 from .config import ROOT, settings
 
-MODEL = "gemini-3.8-flash-tts"
+MODEL = os.environ.get("GUARD_TTS_MODEL", "gemini-3.8-flash-tts")
 OUT = ROOT / "web" / "public" / "voices"
 
-STYLE = "Read this in a calm, dry, confident voice, like a senior engineer introducing themselves to a professor. Natural pace, no drama: "
+# Only the words to be spoken go to the model: an instruction in the same text gets read out
+# (the first clips began "Read this in a calm, dry, confident voice..."). The voice carries the
+# character; `check()` transcribes every clip and compares it with its caption.
 
 # (agent, voice, words). The same words are shown as captions while the clip plays.
 LINES = [
     (
         "warden",
         "Charon",
-        "I'm Warden, the coordinator. Uzair tells me what he wants in plain words, like: make Footnote safe before Friday, nothing major. "
-        "I turn that into standing orders, ask about anything that's missing, and write the plan as tasks with dependencies. "
-        "When something changes, I replan. And nothing leaves this desk without his approval.",
+        "Hi, I'm Warden. I run this desk. Uzair gives me a goal in plain English, like: make Footnote safe before Friday, "
+        "no big upgrades. If something is unclear, I ask. Then I split the work into steps and hand each step to the right "
+        "teammate. When something goes wrong, I change the plan. And nothing touches his GitHub until he says yes.",
     ),
     (
         "scout",
         "Puck",
-        "Scout here. I watch Uzair's GitHub, about forty repositories. I read every manifest and lockfile, look each installed version up "
-        "in the public advisory databases, and open a case when one matches. Most matches are noise, so I rank them against his orders. "
-        "And if he hasn't pushed anything for ten days, I get annoyed. Nothing to watch.",
+        "I'm Scout. I keep watch over Uzair's forty or so repositories. Every three hours I read their dependency lists and "
+        "check every package against the public security databases. When one matches, I open a case and rank it, most "
+        "dangerous first. And if he goes ten days without pushing any code, I get grumpy. There's nothing for me to watch.",
     ),
     (
         "trace",
         "Kore",
-        "I'm Trace. Being installed is not the same as being exposed. For every case, I read the advisory and the upstream fix to learn "
-        "what the vulnerable code really is, then search the repository to see whether anything reaches it. Every claim I make cites a file "
-        "and a line, and a critic checks me before my verdict counts. That's what saves Uzair from fixing things that were never broken.",
+        "I'm Trace, the detective. A scanner says: you have a vulnerable version, panic. I ask: does your code actually use "
+        "the broken part? I read the advisory and the fix, then search the repository, and I cite the exact file and line "
+        "for everything I claim. Most alerts turn out to be harmless, and that saves hours of pointless upgrades.",
     ),
     (
         "mend",
         "Orus",
-        "Mend. When Trace says a repository really is affected, I pick the smallest safe release that the orders allow, read its release "
-        "notes for breaking changes, and run the project's own install, build and tests in GitHub Actions. If it fails, I try the next version.",
+        "I'm Mend, the fixer. When Trace confirms a real problem, I find the smallest safe upgrade, read the release notes "
+        "for anything that could break, and test it with the project's own build and tests on GitHub. If the test fails, "
+        "I try another version.",
     ),
     (
         "herald",
         "Aoede",
-        "Herald. I review the evidence and write the pull request: what changes, why, and how it was checked. If a repository isn't affected, "
-        "I write a VEX statement instead, so nobody has to look at it again. Then I ask Uzair. Nothing reaches his GitHub without his yes.",
+        "I'm Herald. I write it all up: a pull request when there is a real fix, or a short not-affected statement when there "
+        "is nothing to fix, with the evidence attached. Then I ask Uzair. He approves, edits, or says no, and only then does "
+        "anything reach GitHub.",
     ),
 ]
 
@@ -74,7 +79,7 @@ def wav_header(pcm: bytes, rate: int = 24000) -> bytes:
 
 def generate(agent: str, voice: str, text: str) -> bytes:
     body = {
-        "contents": [{"parts": [{"text": STYLE + text}]}],
+        "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}},
@@ -96,6 +101,8 @@ def generate(agent: str, voice: str, text: str) -> bytes:
 
 
 def main() -> None:
+    if "--check" in sys.argv:
+        sys.exit(0 if check() else 1)
     force = "--force" in sys.argv
     OUT.mkdir(parents=True, exist_ok=True)
     captions = {}
@@ -112,6 +119,38 @@ def main() -> None:
         print(f"{agent}: {path.stat().st_size // 1024} KB")
     (OUT / "captions.json").write_text(json.dumps(captions, indent=1), encoding="utf-8")
     print("captions written")
+
+
+def _words(t: str) -> list[str]:
+    import re
+
+    return re.findall(r"[a-z0-9]+", t.lower())
+
+
+def check() -> bool:
+    """Transcribe each clip (Groq's free Whisper) and compare it with its caption."""
+    import difflib
+
+    import httpx
+
+    ok = True
+    for agent, _voice, text in LINES:
+        resp = httpx.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {settings().groq_api_key}"},
+            data={"model": "whisper-large-v3"},
+            files={"file": (f"{agent}.wav", (OUT / f"{agent}.wav").read_bytes(), "audio/wav")},
+            timeout=120,
+        )
+        resp.raise_for_status()
+        heard = resp.json()["text"]
+        said, want = _words(heard), _words(text)
+        ratio = difflib.SequenceMatcher(None, said, want).ratio()
+        extra = len(said) - len(want)
+        good = ratio > 0.9 and extra < 4
+        ok &= good
+        print(f"{agent}: {'ok' if good else 'MISMATCH'} (match {ratio:.2f}, {extra:+d} words) heard: {heard[:90]}...")
+    return ok
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import uuid
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,6 +31,18 @@ class RunCtx:
 
 
 _current: ContextVar[RunCtx | None] = ContextVar("guard_run", default=None)
+# The case a task is working on. Parallel tasks share the run but each has its own case,
+# so this lives in its own context variable (each task's thread gets a copy).
+_case: ContextVar[str | None] = ContextVar("guard_case", default=None)
+
+
+@contextmanager
+def case_scope(case_id: str | None) -> Iterator[None]:
+    token = _case.set(case_id)
+    try:
+        yield
+    finally:
+        _case.reset(token)
 
 
 def current() -> RunCtx | None:
@@ -78,7 +92,7 @@ def emit(
             insert(db.events).values(
                 run_id=ctx.run_id,
                 thread_id=ctx.thread_id,
-                case_id=case_id or ctx.case_id,
+                case_id=case_id or _case.get() or ctx.case_id,
                 agent=agent or ctx.agent,
                 kind=kind,
                 text=text,

@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import platform
+import re
 import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -20,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, cases, db, events, runner
+from .. import __version__, cases, db, events, recap, runner
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -443,6 +444,63 @@ def post_goal(body: Goal) -> dict:
     if not body.text.strip():
         raise HTTPException(400, "Say what you want the desk to do.")
     return _handoff(runner.start_goal(body.text.strip()[:2000], review_plan=body.review_plan))
+
+
+@app.get("/api/recap")
+def get_recap(minutes: int = 60, thread: str | None = None) -> dict:
+    """What each agent did in the last `minutes` (or in one thread), in plain words."""
+    return json.loads(json.dumps(recap.recap(max(5, min(minutes, 1440)), thread), default=_iso))
+
+
+FIX_VISITOR_DAILY = 3  # one-click fixes a visitor may start per day (each costs free model quota)
+FIX_QUEUE = 3  # advisories a one-click fix analyses
+
+
+class Fix(BaseModel):
+    repo: str
+    thread_id: str | None = None
+
+
+@app.post("/api/fix")
+def post_fix(body: Fix, request: Request) -> dict:
+    """One click: the whole team works on one repository. Open to visitors (dry-run, and every
+    write still waits for the owner's approval), with a daily limit and one fix at a time."""
+    with db.tx() as conn:
+        known = [r[0] for r in conn.execute(select(db.repos.c.id).where(db.repos.c.watched.is_(True))).all()]
+        fixes = conn.execute(
+            select(db.runs.c.thread_id, db.runs.c.status, db.runs.c.started_at).where(
+                db.runs.c.kind == "goal", db.runs.c.title.like("Fix %")
+            )
+        ).all()
+    match = next((r for r in known if body.repo.lower() in (r.lower(), r.split("/")[-1].lower())), None)
+    if not match:
+        raise HTTPException(404, "That repository is not one the desk watches.")
+    now = db.now()
+    busy = [f for f in fixes if f[1] == "running" and now - _aware(f[2]) < timedelta(minutes=20)]
+    if busy:
+        raise HTTPException(409, json.dumps({"message": "A fix is already running.", "thread_id": busy[0][0]}))
+    if not is_owner(request):
+        today = [f for f in fixes if _aware(f[2]) >= now.replace(hour=0, minute=0, second=0, microsecond=0)]
+        if len(today) >= FIX_VISITOR_DAILY:
+            raise HTTPException(
+                429,
+                f"Visitors can start {FIX_VISITOR_DAILY} fixes a day (free model quota). Watch a past fix on the Floor.",
+            )
+    thread = body.thread_id if body.thread_id and re.fullmatch(r"th-[0-9a-f]{10}", body.thread_id) else None
+    if thread:
+        with db.tx() as conn:
+            if conn.execute(select(db.runs.c.id).where(db.runs.c.thread_id == thread)).first():
+                raise HTTPException(409, json.dumps({"message": "That fix has already started.", "thread_id": thread}))
+    short = match.split("/")[-1]
+    goal = (
+        f"Fix {short}: find the critical and high advisories that really affect it and prepare the fixes. "
+        "No major upgrades; dev dependencies do not count."
+    )
+    return _handoff(runner.start_goal(goal, review_plan=False, thread_id=thread, queue_max=FIX_QUEUE))
+
+
+def _aware(t: datetime) -> datetime:
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
 @app.post("/api/threads/{thread_id}/resume", dependencies=[Depends(owner)])

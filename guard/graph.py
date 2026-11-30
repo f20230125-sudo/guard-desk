@@ -57,6 +57,7 @@ class State(TypedDict, total=False):
     replans: int
     approvals: Annotated[dict, merge]  # case id -> approval id
     review_plan: bool
+    queue_max: int  # cases one goal may analyse (a visitor's one-click fix takes fewer)
     final: str
 
 
@@ -144,14 +145,14 @@ def repair(p: dict, state: State) -> dict:
         planned = {t["target"] for t in p["tasks"] if t["action"] == "analyse"}
         planned |= {k.split(":", 1)[1] for k in results if k.startswith("analyse:")}
         missing = [c for c in state.get("queued", []) if c not in planned]
-        room = max(0, team.queue_max() - len(planned))
+        room = max(0, team.queue_max(state.get("queue_max")) - len(planned))
         if len(missing) > room:
             # Parallel triages can queue more than one goal should take on: the rest wait for a later run.
             for cid in missing[room:]:
                 cases.set_fields(cid, status="open")
             events.emit(
                 "plan",
-                f"Plan check: {len(missing) - room} queued cases are over this goal's limit of {team.queue_max()} and wait for a later run.",
+                f"Plan check: {len(missing) - room} queued cases are over this goal's limit of {team.queue_max(state.get('queue_max'))} and wait for a later run.",
                 agent="warden",
             )
             missing = missing[:room]
@@ -274,6 +275,7 @@ def route_dispatch(state: State):
                 "orders": state.get("orders", {}),
                 "thread_id": state["thread_id"],
                 "queued": state.get("queued", []),
+                "queue_max": state.get("queue_max"),
             },
         )
         for t in tasks
@@ -290,7 +292,8 @@ def node_work(payload: dict) -> dict:
         data={"task": t},
     )
     try:
-        result = run_task(t, orders, payload.get("queued", []))
+        with events.case_scope(t["target"] if t["target"].startswith("case-") else None):
+            result = run_task(t, orders, payload.get("queued", []), payload.get("queue_max"))
     except http.ToolUnavailable as exc:
         result = {"ok": False, "error": str(exc)}
     except Exception as exc:  # a crashed task is a result too: the monitor replans around it
@@ -310,7 +313,7 @@ def _workspace_for(case: dict) -> Workspace:
     return Workspace(github.workspace(case["repo"], sha), label=f"{case['repo']}@{sha[:7]}")
 
 
-def run_task(t: dict, orders: dict, queued: list[str]) -> dict:
+def run_task(t: dict, orders: dict, queued: list[str], limit: int | None = None) -> dict:
     action, target = t["action"], t["target"]
     if action == "sweep":
         names = orders.get("repos") or None
@@ -331,7 +334,7 @@ def run_task(t: dict, orders: dict, queued: list[str]) -> dict:
             rows = [c for c in rows if target.lower() in (c["repo"].lower(), c["repo"].split("/")[1].lower())]
         if not rows:
             return {"ok": True, "queue": [], "defer": []}
-        tri = team.scout_triage([c["id"] for c in rows], orders)
+        tri = team.scout_triage([c["id"] for c in rows], orders, limit)
         for cid in tri["queue"]:
             cases.set_fields(cid, status="queued")
         return {"ok": True, **tri}
