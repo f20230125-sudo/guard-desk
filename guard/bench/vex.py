@@ -52,7 +52,7 @@ def run_one(task: dict) -> dict:
     adv = trace.resolve_advisory(task["cve_id"])
     eco, pkg, ver = trace.guess_package(adv, ws)
     ctx = trace.build_context(ws, eco, pkg, ver, task["cve_id"], ws.label)
-    out, verdict = trace.analyse(ctx, task["cve_id"])
+    out, verdict = trace.analyse(ctx, task["cve_id"], max_steps=22)
     row = {
         "task_id": task["task_id"],
         "language": task["metadata"]["language"],

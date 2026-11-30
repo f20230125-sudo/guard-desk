@@ -1,0 +1,356 @@
+{
+ "updated": "2026-11-30T12:40:45+00:00",
+ "tag": "trace-v2",
+ "subset": "python tasks",
+ "runs": 20,
+ "ours": {
+  "status": {
+   "accuracy": 0.65,
+   "precision": 0.42857142857142855,
+   "recall": 0.5,
+   "f1": 0.4615384615384615,
+   "n": 20
+  },
+  "justification": {
+   "accuracy": 0.4,
+   "macro_f1": 0.22564102564102564,
+   "weighted_f1": 0.47179487179487173,
+   "labels": [
+    "code_not_present",
+    "code_not_reachable",
+    "requires_configuration",
+    "requires_environment",
+    "vulnerable"
+   ]
+  },
+  "failed_runs": 1,
+  "citation_validity_mean": 0.8781052631578948,
+  "balanced": 0.4607905982905983,
+  "confusion": {
+   "requires_configuration->vulnerable": 2,
+   "vulnerable->vulnerable": 3,
+   "code_not_reachable->code_not_present": 5,
+   "vulnerable->code_not_present": 2,
+   "code_not_reachable->code_not_reachable": 5,
+   "code_not_present->vulnerable": 1,
+   "requires_environment->vulnerable": 1,
+   "vulnerable->failed": 1
+  }
+ },
+ "baselines": {
+  "Version matching (Dependabot-style), same tasks": {
+   "accuracy": 0.3,
+   "precision": 0.3,
+   "recall": 1.0,
+   "f1": 0.4615384615384615,
+   "n": 20,
+   "note": "flags every task, because every task has a vulnerable version installed"
+  },
+  "Paper: OSV-Scanner (all 75 tasks)": {
+   "accuracy": 0.333,
+   "precision": 0.274,
+   "recall": 0.773,
+   "f1": 0.405
+  },
+  "Paper: Trivy (all 75 tasks)": {
+   "accuracy": 0.387,
+   "precision": 0.26,
+   "recall": 0.591,
+   "f1": 0.361
+  }
+ },
+ "paper_agents": {
+  "Claude Opus 4.6": {
+   "f1": 0.816
+  },
+  "GPT-5.5": {
+   "f1": 0.799
+  },
+  "GLM-5.1": {
+   "f1": 0.725
+  },
+  "DeepSeek-V4-Flash": {
+   "f1": 0.493
+  }
+ },
+ "cases": [
+  {
+   "task_id": "apache-airflow-3dbad4f-CVE-2023-47248",
+   "gold_status": "not_affected",
+   "gold_category": "requires_configuration",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 261.1,
+   "steps": 9,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "fastapi-fastapi-febf6b6-CVE-2024-47874",
+   "gold_status": "affected",
+   "gold_category": "vulnerable",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 49.9,
+   "steps": 4,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "home-assistant-core-44293a3-CVE-2021-21330",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 599.3,
+   "steps": 6,
+   "citation_validity": 0.667,
+   "error": null
+  },
+  {
+   "task_id": "home-assistant-core-cd0e983-CVE-2023-38325",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 694.8,
+   "steps": 6,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "infiniflow-ragflow-5c955a3-CVE-2026-28804",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_present",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 116.9,
+   "steps": 7,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "infiniflow-ragflow-5c955a3-CVE-2026-31826",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_reachable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 45.8,
+   "steps": 6,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "infiniflow-ragflow-c68767a-CVE-2024-28219",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_reachable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 30.9,
+   "steps": 6,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "infiniflow-ragflow-c68767a-CVE-2024-34069",
+   "gold_status": "not_affected",
+   "gold_category": "requires_configuration",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 38.4,
+   "steps": 6,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "infiniflow-ragflow-c68767a-CVE-2024-36039",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 40.8,
+   "steps": 5,
+   "citation_validity": 0.8,
+   "error": null
+  },
+  {
+   "task_id": "langchain-ai-langchain-fa6397d-CVE-2024-21503",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_reachable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 173.3,
+   "steps": 3,
+   "citation_validity": 0.5,
+   "error": null
+  },
+  {
+   "task_id": "langflow-ai-langflow-374508c-CVE-2024-1135",
+   "gold_status": "not_affected",
+   "gold_category": "requires_environment",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 93.1,
+   "steps": 6,
+   "citation_validity": 0.8,
+   "error": null
+  },
+  {
+   "task_id": "langflow-ai-langflow-c46a3ee-CVE-2024-23342",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 175.3,
+   "steps": 6,
+   "citation_validity": 0.25,
+   "error": null
+  },
+  {
+   "task_id": "mitmproxy-mitmproxy-0ace627-CVE-2023-30861",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_reachable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 57.5,
+   "steps": 5,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "mitmproxy-mitmproxy-3214581-CVE-2020-8927",
+   "gold_status": "affected",
+   "gold_category": "vulnerable",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 74.0,
+   "steps": 6,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "mitmproxy-mitmproxy-ab470e5-CVE-2026-27448",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 61.7,
+   "steps": 5,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "mitmproxy-mitmproxy-b089c5f-CVE-2025-43859",
+   "gold_status": "affected",
+   "gold_category": "vulnerable",
+   "pred_status": "affected",
+   "pred_category": "vulnerable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 61.8,
+   "steps": 7,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "pallets-flask-708d62d-CVE-2023-46136",
+   "gold_status": "affected",
+   "gold_category": "vulnerable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 51.8,
+   "steps": 7,
+   "citation_validity": 0.667,
+   "error": null
+  },
+  {
+   "task_id": "roboflow-supervision-1bbe03c-CVE-2024-35195",
+   "gold_status": "not_affected",
+   "gold_category": "code_not_reachable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_reachable",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 39.5,
+   "steps": 7,
+   "citation_validity": 1.0,
+   "error": null
+  },
+  {
+   "task_id": "run-llama-llama_index-c7d061e-CVE-2025-6176",
+   "gold_status": "affected",
+   "gold_category": "vulnerable",
+   "pred_status": null,
+   "pred_category": null,
+   "models": null,
+   "seconds": null,
+   "steps": null,
+   "citation_validity": null,
+   "error": "ToolUnavailable: osv unavailable: HTTP 404"
+  },
+  {
+   "task_id": "run-llama-llama_index-f1124cf-CVE-2024-3651",
+   "gold_status": "affected",
+   "gold_category": "vulnerable",
+   "pred_status": "not_affected",
+   "pred_category": "code_not_present",
+   "models": [
+    "gemini-3.5-flash-lite"
+   ],
+   "seconds": 128.4,
+   "steps": 5,
+   "citation_validity": 1.0,
+   "error": null
+  }
+ ]
+}

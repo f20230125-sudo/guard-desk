@@ -1,0 +1,203 @@
+"""The properties that must hold whatever a model says: no write without approval, plans
+are checked before they run, verdicts are checked before they are accepted, citations
+must point at something actually read."""
+
+import pytest
+
+from guard import db
+from guard.agents import trace, warden
+from guard.config import reset_settings
+from guard.rag.cite import Evidence, check, check_all
+from guard.tools.codesearch import Workspace
+
+
+@pytest.fixture(autouse=True)
+def fresh_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 't.sqlite').as_posix()}")
+    monkeypatch.setenv("GUARD_DRY_RUN", "1")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GUARD_GITHUB_TOKEN", raising=False)
+    reset_settings()
+    db.reset_engine()
+    db.init_db()
+    yield
+    db.reset_engine()
+    reset_settings()
+
+
+# ---------- the approval gate ----------
+
+
+def _case():
+    return {
+        "id": "case-1",
+        "repo": "me/site",
+        "ecosystem": "npm",
+        "package": "next",
+        "version": "16.3.8",
+        "advisory": "GHSA-x",
+        "fix": {
+            "choice": {"target_version": "16.4.5"},
+            "ci": {"status": "passed", "files": {"web/package.json": "{}"}},
+        },
+        "verdict": {},
+    }
+
+
+def test_write_refuses_without_an_approval_record():
+    from guard.graph import write
+
+    out = write(_case(), {"action": "pull_request", "title": "t", "body": "b"}, "appr-missing")
+    assert out == {"ok": False, "error": "no approval"}
+
+
+def test_write_refuses_a_pending_or_rejected_approval():
+    from sqlalchemy import insert
+
+    from guard.graph import write
+
+    for status in ("pending", "rejected"):
+        with db.tx() as conn:
+            conn.execute(
+                insert(db.approvals).values(
+                    id=f"a-{status}", thread_id="th", kind="pull_request", title="t", request={}, status=status
+                )
+            )
+        assert write(_case(), {"action": "pull_request", "title": "t", "body": "b"}, f"a-{status}")["ok"] is False
+
+
+def test_write_after_approval_is_a_rehearsal_in_dry_run(monkeypatch):
+    from sqlalchemy import insert
+
+    from guard import cases
+    from guard.graph import write
+
+    monkeypatch.setattr(cases, "set_fields", lambda *a, **k: None)
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.approvals).values(
+                id="a-ok", thread_id="th", kind="pull_request", title="t", request={}, status="approved"
+            )
+        )
+        conn.execute(insert(db.repos).values(id="me/site", default_branch="main", summary={}))
+    out = write(_case(), {"action": "pull_request", "title": "t", "body": "b"}, "a-ok")
+    assert out["ok"] and out["dry_run"] is True and out["html_url"] is None
+
+
+# ---------- the plan validator ----------
+
+
+def _plan(tasks):
+    return {"tasks": tasks, "rationale": "r"}
+
+
+def test_validator_accepts_a_good_plan(monkeypatch):
+    monkeypatch.setattr(warden, "_analysed", lambda: set())
+    p = _plan(
+        [
+            {"id": "t1", "agent": "trace", "action": "analyse", "target": "c1", "depends_on": [], "why": ""},
+            {"id": "t2", "agent": "mend", "action": "fix", "target": "c1", "depends_on": ["t1"], "why": ""},
+            {"id": "t3", "agent": "herald", "action": "review", "target": "c1", "depends_on": ["t2"], "why": ""},
+        ]
+    )
+    assert warden.validate(p, {"c1"}, {"site"}) == []
+
+
+def test_validator_catches_wrong_agent_unknown_case_fix_without_analysis_and_cycles(monkeypatch):
+    monkeypatch.setattr(warden, "_analysed", lambda: set())
+    p = _plan(
+        [
+            {"id": "t1", "agent": "mend", "action": "analyse", "target": "c1", "depends_on": ["t3"], "why": ""},
+            {"id": "t2", "agent": "mend", "action": "fix", "target": "c9", "depends_on": [], "why": ""},
+            {"id": "t3", "agent": "herald", "action": "review", "target": "c1", "depends_on": ["t1"], "why": ""},
+        ]
+    )
+    problems = " | ".join(warden.validate(p, {"c1"}, {"site"}))
+    assert "belongs to trace" in problems
+    assert "c9 is not an open case" in problems
+    assert "must depend on Trace's analysis" in problems
+    assert "cycle" in problems
+
+
+def test_rule_plan_is_valid(monkeypatch):
+    monkeypatch.setattr(warden, "_analysed", lambda: set())
+    p = warden.rule_plan({}, ["c1", "c2"], "start")
+    assert warden.validate(p, {"c1", "c2"}, {"site"}) == []
+
+
+# ---------- the critic (reflection) ----------
+
+
+def _ctx(tmp_path, declared: bool):
+    (tmp_path / "app.py").write_text("import requests\n")
+    if declared:
+        (tmp_path / "requirements.txt").write_text("requests==2.25.0\n")
+    return trace.CaseContext("PyPI", "requests", "2.25.0", None, Workspace(tmp_path), "me/app")
+
+
+def _verdict(status, just, conds):
+    return {"status": status, "justification": just, "conditions": conds}
+
+
+def test_critic_rejects_affected_on_version_alone(tmp_path):
+    critic = trace.make_critic(_ctx(tmp_path, True))
+    v = _verdict(
+        "affected", "vulnerable", [{"condition": "version in range", "met": "yes", "citations": ["requirements.txt:1"]}]
+    )
+    assert "rests only on the version" in critic(v)
+    ok = _verdict(
+        "affected", "vulnerable", [{"condition": "calls the parser", "met": "yes", "citations": ["app.py:1"]}]
+    )
+    assert critic(ok) is None
+
+
+def test_critic_rejects_not_present_when_declared(tmp_path):
+    critic = trace.make_critic(_ctx(tmp_path, True))
+    v = _verdict("not_affected", "code_not_present", [{"condition": "x", "met": "no", "citations": []}])
+    assert "code_not_reachable" in critic(v)
+
+
+def test_critic_accepts_not_present_when_absent(tmp_path):
+    critic = trace.make_critic(_ctx(tmp_path, False))
+    v = _verdict("not_affected", "code_not_present", [{"condition": "x", "met": "no", "citations": []}])
+    assert critic(v) is None
+
+
+# ---------- citations ----------
+
+
+def test_citations_must_have_been_read():
+    ev = Evidence()
+    ev.add_read_output(
+        "web/next.config.ts",
+        "web/next.config.ts (lines 1-3 of 3)\n    1  export default {\n    2    images: { unoptimized: true },\n    3  }",
+    )
+    assert check("web/next.config.ts:2", ev).ok
+    assert check("web/next.config.ts:2", ev, quote="unoptimized: true").ok
+    assert not check("web/next.config.ts:2", ev, quote="dangerouslyAllowSVG").ok
+    assert not check("web/next.config.ts:9", ev).ok
+    assert not check("src/made_up.ts:1", ev).ok
+    claims, rate = check_all(
+        [{"text": "a", "citations": ["web/next.config.ts:2"]}, {"text": "b", "citations": ["nope.py:1"]}], ev
+    )
+    assert claims[0]["supported"] and not claims[1]["supported"] and rate == 0.5
+
+
+def test_vex_statement_shape():
+    from guard.vex import purl, statement
+
+    doc = statement(
+        {
+            "id": "c",
+            "repo": "me/site",
+            "ecosystem": "npm",
+            "package": "@img/sharp",
+            "version": "0.34.1",
+            "advisory": "GHSA-x",
+            "verdict": {"justification": "code_not_reachable", "summary": "s"},
+        },
+        {"body": "why"},
+    )
+    s = doc["statements"][0]
+    assert s["status"] == "not_affected" and s["justification"] == "vulnerable_code_not_in_execute_path"
+    assert purl("npm", "@img/sharp", "0.34.1") == "pkg:npm/%40img/sharp@0.34.1"

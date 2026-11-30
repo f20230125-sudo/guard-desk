@@ -94,7 +94,48 @@ def resolve_advisory(advisory_id: str) -> Advisory:
                 return advisories.load(rows[0]["ghsa_id"])
         except http.ToolUnavailable:
             pass
+        try:
+            return advisories.load(advisory_id)
+        except http.ToolUnavailable:
+            return nvd_advisory(advisory_id)  # neither OSV nor GitHub knows it: ask NIST's NVD
     return advisories.load(advisory_id)
+
+
+def nvd_advisory(cve: str) -> Advisory:
+    """A minimal advisory from the NVD (description, CWE, references), for CVEs OSV lacks."""
+    data = http.get_json("nvd", "https://services.nvd.nist.gov/rest/json/cves/2.0", params={"cveId": cve})
+    vulns = data.get("vulnerabilities") or []
+    if not vulns:
+        raise http.ToolUnavailable("nvd", f"{cve} not found")
+    c = vulns[0]["cve"]
+    desc = next((d["value"] for d in c.get("descriptions", []) if d.get("lang") == "en"), "")
+    metrics = c.get("metrics", {})
+    score = None
+    for key in ("cvssMetricV31", "cvssMetricV30"):
+        if metrics.get(key):
+            score = metrics[key][0]["cvssData"].get("baseScore")
+            break
+    cwes = [
+        d["value"]
+        for w in c.get("weaknesses", [])
+        for d in w.get("description", [])
+        if d.get("value", "").startswith("CWE-")
+    ]
+    refs = [{"type": "WEB", "url": r["url"]} for r in c.get("references", [])]
+    return Advisory(
+        cve,
+        [],
+        desc[:200],
+        desc,
+        advisories.label_for(score),
+        score,
+        None,
+        cwes,
+        c.get("published"),
+        c.get("lastModified"),
+        refs,
+        [],
+    )
 
 
 def guess_package(adv: Advisory, ws: Workspace) -> tuple[str, str, str | None]:
@@ -116,6 +157,12 @@ def guess_package(adv: Advisory, ws: Workspace) -> tuple[str, str, str | None]:
         if key in names:
             d = names[key]
             return eco, d.name, d.version
+    if not adv.affected:
+        # No package list (an NVD record): pick the declared dependency the description names.
+        text = f"{adv.summary} {adv.details}".lower()
+        named = sorted((d for d in deps if len(d.name) > 2 and d.name.lower() in text), key=lambda d: -len(d.name))
+        if named:
+            return named[0].ecosystem, named[0].name, named[0].version
     first = (adv.affected[0].get("package") or {}) if adv.affected else {}
     return first.get("ecosystem", "PyPI"), first.get("name", "unknown"), None
 
@@ -280,13 +327,84 @@ Package: {package} ({ecosystem}), installed version: {version}
 
 Decide whether this repository is affected. First list the advisory's trigger conditions (what has to
 be true: a function called, an option enabled, a file type served, a runtime), then check each one in the
-repository. Suggested order: case_brief, fix_changes, find_imports,
+repository. Suggested order: case_brief, fix_changes, dependency_declarations, find_imports,
 then grep / read_file / search_evidence for the vulnerable functions and for configuration that
-enables or disables the vulnerable feature. A package can be installed without the vulnerable code
-being reached; importing it is not enough. Use requires_configuration when the vulnerable path needs
-an option the project does not turn on, and requires_environment when it needs a runtime the project
-does not set up. Cite every claim: code as path:line exactly as tool results show it (for example
-src/app/config.py:42), and advisory or fix evidence by its id (for example adv:GHSA-xxxx#0 or fix:GHSA-xxxx:symbols)."""
+enables or disables the vulnerable feature.
+
+The verdicts, precisely:
+- vulnerable: the vulnerable code is reached and triggerable here. It may be reached INDIRECTLY: a
+  framework the project uses can call it on every request (Flask runs Werkzeug's form parser for any
+  request with a body; an HTTP client calls its URL parser on every URL). Check what the project's own
+  calls lead to, not only direct imports of the vulnerable function.
+- code_not_present: the vulnerable package (or the vulnerable module of it) is NOT in the project at all.
+  If dependency_declarations shows the package declared or locked, this is NOT the answer.
+- code_not_reachable: the package is present, but no path from the project's code reaches the
+  vulnerable function or feature.
+- requires_configuration: the vulnerable path is reachable only with a non-default option, flag or
+  setting that this project does not turn on (look in its configuration and in how it calls the package).
+- requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.
+
+Cite every claim: code as path:line exactly as tool results show it (for example src/app/config.py:42),
+and advisory or fix evidence by its id (for example adv:GHSA-xxxx#0 or fix:GHSA-xxxx:symbols)."""
+
+MANIFEST_HINT = (
+    "package.json",
+    "package-lock.json",
+    "requirements",
+    "pyproject.toml",
+    "poetry.lock",
+    "uv.lock",
+    "go.mod",
+    "go.sum",
+    "Pipfile",
+    "setup.py",
+    "setup.cfg",
+)
+
+
+def _code_cites(cond: dict) -> list[str]:
+    return [
+        x
+        for x in cond.get("citations", [])
+        if ":" in x
+        and not x.startswith(("adv:", "fix:", "kb:", "log:", "http"))
+        and not any(h in x for h in MANIFEST_HINT)
+    ]
+
+
+def make_critic(ctx: CaseContext):
+    """Reflection: deterministic checks a verdict must pass before it is accepted."""
+    declared = (
+        bool([h for h in ctx.workspace.grep(ctx.package, max_hits=40) if manifests.is_manifest(h.path)])
+        if ctx.package
+        else False
+    )
+
+    def critic(verdict: dict) -> str | None:
+        conds = verdict.get("conditions") or []
+        if verdict["status"] == "affected":
+            if verdict["justification"] != "vulnerable":
+                return "An affected verdict must use the justification 'vulnerable'."
+            if not any(c["met"] == "yes" and _code_cites(c) for c in conds):
+                return (
+                    "Your affected verdict rests only on the version or the manifest. Being installed is not being exposed: "
+                    "find where the repository's own code reaches the vulnerable function or feature (directly, or through a "
+                    "framework call that runs it) and cite path:line. If nothing reaches it, the answer is not_affected."
+                )
+            return None
+        if verdict["justification"] == "vulnerable":
+            return "A not_affected verdict needs a reason other than 'vulnerable'."
+        if verdict["justification"] == "code_not_present" and declared:
+            return (
+                f"{ctx.package} is declared in this repository's manifests (see dependency_declarations), so the package is present. "
+                "If its vulnerable function is never reached, the justification is code_not_reachable; if it needs a setting or "
+                "runtime the project lacks, use requires_configuration or requires_environment."
+            )
+        if not any(c["met"] == "no" for c in conds) and verdict["justification"] != "code_not_present":
+            return "Say which trigger condition is not met in this repository, with evidence (met: no, plus where you looked)."
+        return None
+
+    return critic
 
 
 def analyse(
@@ -309,7 +427,8 @@ def analyse(
         evidence=ctx.evidence,
         max_steps=max_steps,
         tier=tier,
-        submit_description="Submit the verdict with claims and citations.",
+        submit_description="Submit the verdict with conditions, claims and citations.",
+        critic=make_critic(ctx),
     )
     verdict = None
     if out.ok and out.answer:
