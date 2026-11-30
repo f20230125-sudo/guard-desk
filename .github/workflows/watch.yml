@@ -19,6 +19,7 @@ jobs:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GUARD_GITHUB_TOKEN: ${{ secrets.GUARD_GITHUB_TOKEN || github.token }}
       GUARD_DRY_RUN: ${{ vars.GUARD_DRY_RUN || '1' }}
+      GUARD_PATIENCE: '240'  # unattended: wait for busy models instead of losing a verdict
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
