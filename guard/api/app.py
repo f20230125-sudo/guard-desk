@@ -61,7 +61,7 @@ def is_owner(request: Request) -> bool:
     raw = request.cookies.get(COOKIE, "")
     if "." not in raw:
         return False
-    ts, sig = raw.split(".", 1)
+    ts, sig = raw.rsplit(".", 1)
     try:
         fresh = time.time() - float(ts) < 30 * 24 * 3600
     except ValueError:
@@ -84,7 +84,7 @@ def login(body: Login, response: Response) -> dict:
     if not pc or not hmac.compare_digest(body.passcode, pc):
         time.sleep(1.0)
         raise HTTPException(401, "Wrong passcode.")
-    ts = str(time.time())
+    ts = str(int(time.time()))
     response.set_cookie(
         COOKIE, f"{ts}.{_sign(ts)}", httponly=True, secure=True, samesite="lax", max_age=30 * 24 * 3600, path="/"
     )

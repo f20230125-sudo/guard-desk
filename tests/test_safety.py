@@ -201,3 +201,33 @@ def test_vex_statement_shape():
     s = doc["statements"][0]
     assert s["status"] == "not_affected" and s["justification"] == "vulnerable_code_not_in_execute_path"
     assert purl("npm", "@img/sharp", "0.34.1") == "pkg:npm/%40img/sharp@0.34.1"
+
+
+# ---------- owner session ----------
+
+
+def test_owner_cookie_round_trip_and_tamper(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("OWNER_PASSCODE", "pc-test")
+    monkeypatch.setenv("SESSION_SECRET", "s-test")
+    reset_settings()
+    from guard.api.app import COOKIE, app
+
+    c = TestClient(app, base_url="https://testserver")
+    assert c.get("/api/me").json()["owner"] is False
+    assert c.post("/api/login", json={"passcode": "wrong"}).status_code == 401
+    assert c.post("/api/login", json={"passcode": "pc-test"}).json() == {"owner": True}
+    assert c.get("/api/me").json()["owner"] is True
+    # A float timestamp (cookies issued before the fix) still validates; a changed signature does not.
+    import time as _t
+
+    from guard.api.app import _sign
+
+    ts = str(_t.time())
+    c.cookies.clear()
+    c.cookies.set(COOKIE, f"{ts}.{_sign(ts)}")
+    assert c.get("/api/me").json()["owner"] is True
+    c.cookies.clear()
+    c.cookies.set(COOKIE, f"{ts}.{'0' * 64}")
+    assert c.get("/api/me").json()["owner"] is False
