@@ -88,7 +88,18 @@ def _attach_run(thread_id: str, title: str, kind: str) -> None:
 
 
 def _drive(graph, payload: Any, thread_id: str) -> dict:
-    out = graph.invoke(payload, _config(thread_id), version="v2")
+    try:
+        out = graph.invoke(payload, _config(thread_id), version="v2")
+    except Exception as exc:
+        # The checkpoint keeps the last good step, so the thread can be continued later;
+        # the run is marked failed so the Floor does not show it running forever.
+        events.emit(
+            "error", f"The run stopped on an internal error: {type(exc).__name__}: {str(exc)[:200]}", agent="warden"
+        )
+        events.finish_run(
+            "failed", f"Stopped on {type(exc).__name__}; continue the thread to retry from the last step."
+        )
+        raise
     state = graph.get_state(_config(thread_id))
     pending = [i.value for i in getattr(out, "interrupts", []) or []]
     if pending:

@@ -343,3 +343,19 @@ def test_plan_check_triages_once_and_analyses_the_queue():
     added = next(t for t in out["tasks"] if t["target"] == "case-b")
     assert added["id"] in report["depends_on"] and "t1" not in report["depends_on"]
     assert graph.repair(out, state)["tasks"] == out["tasks"]  # nothing more to add
+
+
+def test_parallel_triages_can_both_queue_cases():
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import Send
+
+    from guard import graph
+
+    g = StateGraph(graph.State)
+    g.add_node("fan", lambda s: {})
+    g.add_node("tri", lambda payload: {"queued": payload["q"]})
+    g.add_edge(START, "fan")
+    g.add_conditional_edges("fan", lambda s: [Send("tri", {"q": ["a", "b"]}), Send("tri", {"q": ["b", "c"]})])
+    g.add_edge("tri", END)
+    out = g.compile().invoke({"queued": []})
+    assert sorted(out["queued"]) == ["a", "b", "c"]

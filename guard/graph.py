@@ -37,6 +37,11 @@ def merge(a: dict, b: dict) -> dict:
     return {**(a or {}), **(b or {})}
 
 
+def union(a: list[str], b: list[str]) -> list[str]:
+    """Parallel triage tasks may each queue cases: keep them all, in order, once."""
+    return list(dict.fromkeys([*(a or []), *(b or [])]))
+
+
 class State(TypedDict, total=False):
     thread_id: str
     goal: str
@@ -46,7 +51,7 @@ class State(TypedDict, total=False):
     plan: dict
     plan_versions: Annotated[list[dict], operator.add]
     results: Annotated[dict, merge]  # task key -> result
-    queued: list[str]
+    queued: Annotated[list[str], union]
     triggers: Annotated[list[str], operator.add]
     handled_triggers: int
     replans: int
