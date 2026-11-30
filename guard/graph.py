@@ -23,7 +23,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 from sqlalchemy import insert, select, update
 
-from . import cases, db, events
+from . import cases, db, events, llm
 from .agents import team, trace, warden
 from .ci import verify
 from .config import settings
@@ -199,6 +199,15 @@ def route_dispatch(state: State):
     tasks = ready(state)
     if not tasks:
         return "finalize"
+    if not llm.budget_left() and any(t["action"] != "report" for t in tasks):
+        left = sum(1 for t in (state.get("plan") or {"tasks": []})["tasks"] if key(t) not in state.get("results", {}))
+        events.emit(
+            "plan",
+            f"This run used its budget of {settings().max_llm_calls} model calls; {left} tasks wait for the next run "
+            "(the scheduled watch picks them up).",
+            agent="warden",
+        )
+        return "finalize"
     # The report waits until it is the only thing left.
     non_report = [t for t in tasks if t["action"] != "report"]
     tasks = non_report or tasks
@@ -363,6 +372,9 @@ def node_monitor(state: State) -> dict:
             approvals[t["target"]] = f"appr-{state['thread_id'][-8:]}-{t['target']}"
         if not r.get("ok") and r.get("error") and f"failed:{key(t)}" not in str(state.get("triggers")):
             triggers.append(f"failed:{key(t)} {r['error'][:120]}")
+    if triggers and not llm.budget_left():
+        # Replanning needs a model and the work it would add does too: stop here instead.
+        triggers = []
     if triggers and state.get("replans", 0) >= MAX_REPLANS:
         events.emit("plan", f"Replan budget used ({MAX_REPLANS}); carrying on with the current plan.", agent="warden")
         triggers = []

@@ -231,3 +231,55 @@ def test_owner_cookie_round_trip_and_tamper(monkeypatch):
     c.cookies.clear()
     c.cookies.set(COOKIE, f"{ts}.{'0' * 64}")
     assert c.get("/api/me").json()["owner"] is False
+
+
+# ---------- budgets and the scheduled watch ----------
+
+
+def test_spent_budget_ends_the_run_instead_of_failing_every_task(monkeypatch):
+    from guard import events, graph, llm
+
+    monkeypatch.setenv("GUARD_MAX_LLM_CALLS", "3")
+    reset_settings()
+    events.start_run("goal", "budget test", agent="warden", where="test")
+    state = {
+        "thread_id": "th-test",
+        "plan": {"tasks": [{"id": "t1", "agent": "trace", "action": "analyse", "target": "case-x", "depends_on": []}]},
+        "results": {},
+    }
+    assert llm.budget_left()
+    assert graph.route_dispatch(state) != "finalize"
+    events.count("model_calls", 3)
+    assert not llm.budget_left()
+    assert graph.route_dispatch(state) == "finalize"
+    state["results"] = {"analyse:case-x": {"ok": False, "error": "budget"}}
+    assert graph.node_monitor(state)["triggers"] == []
+
+
+def test_watch_takes_on_the_backlog_once_a_day():
+    from sqlalchemy import insert
+
+    from guard import cases, events, runner
+
+    r = cases.SweepResult()
+    assert runner.watch_goal(r) is None  # nothing open
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.cases).values(
+                id="case-b",
+                repo="me/x",
+                ecosystem="npm",
+                package="p",
+                version="1.0.0",
+                advisory="GHSA-b",
+                severity="critical",
+                status="open",
+                fix={"dev": False},
+            )
+        )
+    assert "unchecked" in runner.watch_goal(r)
+    events.start_run("goal", "a goal just ran", agent="warden", where="test")
+    events.finish_run("done", "ok")
+    assert runner.watch_goal(r) is None  # one backlog run a day
+    r.new_cases = ["case-new"]
+    assert "new advisory" in runner.watch_goal(r)

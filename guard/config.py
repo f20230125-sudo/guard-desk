@@ -61,7 +61,7 @@ class Settings:
     dry_run: bool = True
     replay_only: bool = False
     # Budgets for one run of the graph.
-    max_llm_calls: int = 60
+    max_llm_calls: int = 200  # six Trace analyses (about 16 calls each) plus fixes, reviews and plans
     max_replans: int = 3
     max_tool_calls: int = 120
     faults: frozenset[str] = field(default_factory=frozenset)
@@ -107,6 +107,7 @@ def settings() -> Settings:
         session_secret=os.environ.get("SESSION_SECRET") or os.environ.get("OWNER_PASSCODE") or "dev-only-secret",
         dry_run=_flag("GUARD_DRY_RUN", True),
         replay_only=_flag("GUARD_REPLAY_ONLY", False),
+        max_llm_calls=int(os.environ.get("GUARD_MAX_LLM_CALLS") or 200),
         faults=faults,
     )
 

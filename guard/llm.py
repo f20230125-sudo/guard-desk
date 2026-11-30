@@ -294,6 +294,12 @@ class NoModelAvailable(RuntimeError):
     pass
 
 
+def budget_left() -> bool:
+    """Whether this run may still call a model (the per-run budget in settings)."""
+    ctx = events.current()
+    return not (ctx and ctx.counts.get("model_calls", 0) >= settings().max_llm_calls)
+
+
 def invoke(
     agent: str,
     messages: list[BaseMessage],
@@ -314,8 +320,7 @@ def invoke(
             return Reply(hit[0], "cache", hit[1], True)
     if settings().replay_only:
         raise NoModelAvailable("replay-only mode and this step was never recorded")
-    ctx = events.current()
-    if ctx and ctx.counts.get("model_calls", 0) >= settings().max_llm_calls:
+    if not budget_left():
         raise NoModelAvailable(f"this run reached its budget of {settings().max_llm_calls} model calls")
     tier = tier or AGENT_TIER.get(agent, "fast")
     errors = []

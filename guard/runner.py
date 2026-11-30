@@ -143,6 +143,46 @@ def state(thread_id: str) -> dict:
         return json.loads(json.dumps(values, default=str))
 
 
+BACKLOG_EVERY_H = 20  # the free model quota allows about one backlog run a day
+
+
+def watch_goal(r) -> str | None:
+    """What the scheduled watch asks the team to do: new matches always; otherwise the
+    backlog of unchecked cases the standing orders care about, at most once a day."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from . import cases
+    from .agents import team
+    from .graph import _active_orders
+
+    if r.new_cases:
+        return (
+            f"The scheduled check found {len(r.new_cases)} new advisory matches. "
+            "Triage them under the standing orders and analyse what matters."
+        )
+    keep, _ = team.prefilter(cases.listing(status=["open", "queued"]), _active_orders() or {})
+    if not keep:
+        return None
+    with db.tx() as conn:
+        last = conn.execute(
+            select(db.runs.c.started_at).where(db.runs.c.kind == "goal").order_by(db.runs.c.started_at.desc())
+        ).first()
+    if last and last[0] and db.now() - _aware(last[0]) < timedelta(hours=BACKLOG_EVERY_H):
+        return None
+    return (
+        f"No new matches, but {len(keep)} unchecked cases meet the standing orders. "
+        "Triage them and analyse the most urgent ones."
+    )
+
+
+def _aware(t):
+    from datetime import UTC
+
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
 def main() -> None:
     cmd = sys.argv[1]
     if cmd == "goal":
@@ -166,10 +206,9 @@ def main() -> None:
             f"Checked {r.checked} repositories ({r.unchanged} unchanged): {len(r.new_cases)} new cases, {r.open_cases} open.",
         )
         print(r)
-        if r.new_cases:
-            names = sorted({c.split(":")[0] for c in r.new_cases})
-            goal = f"The scheduled check found {len(r.new_cases)} new advisory matches. Triage them under the standing orders and analyse what matters."
-            print(json.dumps(start_goal(goal, review_plan=False), default=str)[:2000], names)
+        goal = watch_goal(r)
+        if goal:
+            print(json.dumps(start_goal(goal, review_plan=False), default=str)[:2000])
     elif cmd == "sweep":
         from . import cases
 
