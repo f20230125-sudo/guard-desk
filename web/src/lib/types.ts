@@ -40,6 +40,7 @@ export type Floor = {
   };
   approvals: Approval[];
   last_sweep: Run | null;
+  activity?: { last_push_at: string | null; repo: string | null; days: number | null; mood: string; annoyed_after_days: number };
   owner: boolean;
   config: Config;
 };

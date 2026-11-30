@@ -180,3 +180,31 @@ def test_workspace_grep_read_imports(tmp_path):
     assert "    1  import yaml" in ws.read("app.py", 1, 2)
     with pytest.raises(FileNotFoundError):
         ws.read("../outside.txt")
+
+
+def test_conflicting_sources_keep_the_stricter_reading(monkeypatch):
+    osv = {
+        "id": "GHSA-test-conf-lict",
+        "aliases": ["CVE-2026-0001"],
+        "summary": "s",
+        "details": "d",
+        "database_specific": {"severity": "MODERATE"},
+        "affected": [
+            {
+                "package": {"ecosystem": "PyPI", "name": "demo"},
+                "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}],
+            }
+        ],
+    }
+    gh = {
+        "severity": "critical",
+        "cvss": {"score": 9.1},
+        "cwes": [],
+        "vulnerabilities": [{"package": {"name": "demo"}, "first_patched_version": "1.3.0"}],
+    }
+    monkeypatch.setattr(advisories, "osv_vuln", lambda i: osv)
+    monkeypatch.setattr(advisories, "ghsa", lambda i: gh)
+    a = advisories.load("GHSA-test-conf-lict")
+    assert a.severity == "critical"
+    assert any("Severity differs" in c for c in a.conflicts)
+    assert any("1.2.0" in c and "1.3.0" in c for c in a.conflicts)

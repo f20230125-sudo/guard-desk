@@ -40,6 +40,7 @@ class Advisory:
     affected: list[dict]  # raw OSV affected entries
     vulnerable_functions: list[str] = field(default_factory=list)
     epss: float | None = None
+    conflicts: list[str] = field(default_factory=list)  # where the sources disagree, and what was kept
 
     @property
     def cve(self) -> str | None:
@@ -246,6 +247,9 @@ def load(vuln_id: str, with_ghsa: bool = True) -> Advisory:
     db_sev = str((raw.get("database_specific") or {}).get("severity") or "").lower() or None
     cwes = list((raw.get("database_specific") or {}).get("cwe_ids") or [])
     vuln_funcs: list[str] = []
+    osv_sev = db_sev
+    gh_sev: str | None = None
+    gh_patched: dict[str, str] = {}
     gh_id = next((a for a in [vuln_id, *aliases] if a.startswith("GHSA-")), None)
     if with_ghsa and gh_id:
         g = ghsa(gh_id)
@@ -253,16 +257,40 @@ def load(vuln_id: str, with_ghsa: bool = True) -> Advisory:
             if score is None and (g.get("cvss") or {}).get("score"):
                 score = float(g["cvss"]["score"])
                 vector = vector or (g.get("cvss") or {}).get("vector_string")
-            db_sev = db_sev or (g.get("severity") or None)
+            gh_sev = (g.get("severity") or "").lower() or None
+            db_sev = db_sev or gh_sev
+            for v in g.get("vulnerabilities", []) or []:
+                pkg = v.get("package") or {}
+                if v.get("first_patched_version"):
+                    gh_patched[pkg.get("name", "")] = v["first_patched_version"]
             cwes = cwes or [c["cwe_id"] for c in g.get("cwes", []) or []]
             for v in g.get("vulnerabilities", []) or []:
                 vuln_funcs += v.get("vulnerable_functions") or []
     for a in raw.get("affected", []) or []:  # Go advisories name the vulnerable symbols
         for imp in (a.get("ecosystem_specific") or {}).get("imports") or []:
             vuln_funcs += [f"{imp.get('path')}.{s}" for s in imp.get("symbols", []) or []]
-    severity = db_sev if db_sev in SEVERITY_ORDER else label_for(score)
-    if severity == "medium":
-        severity = "moderate"
+    # Sources can disagree. Keep the stricter severity and say so: a miss costs more than a false alarm.
+    labels = {
+        "OSV": _norm_sev(osv_sev),
+        "GitHub": _norm_sev(gh_sev),
+        "CVSS score": label_for(score) if score is not None else None,
+    }
+    known = {k: v for k, v in labels.items() if v and v != "unknown"}
+    severity = max(known.values(), key=lambda x: SEVERITY_ORDER.get(x, 0)) if known else "unknown"
+    conflicts: list[str] = []
+    if len(set(known.values())) > 1:
+        conflicts.append(
+            "Severity differs: "
+            + ", ".join(f"{k} says {v}" for k, v in known.items())
+            + f". Kept the stricter: {severity}."
+        )
+    for a in raw.get("affected", []) or []:
+        name = (a.get("package") or {}).get("name", "")
+        osv_fix = sorted({f for f in fixed_versions(a)})
+        if name in gh_patched and osv_fix and gh_patched[name] not in osv_fix:
+            conflicts.append(
+                f"Fixed version for {name} differs: OSV lists {', '.join(osv_fix)}, GitHub lists {gh_patched[name]}. The upgrade must clear both."
+            )
     return Advisory(
         id=vuln_id,
         aliases=aliases,
@@ -277,7 +305,15 @@ def load(vuln_id: str, with_ghsa: bool = True) -> Advisory:
         references=raw.get("references", []) or [],
         affected=raw.get("affected", []) or [],
         vulnerable_functions=list(dict.fromkeys(vuln_funcs)),
+        conflicts=conflicts,
     )
+
+
+def _norm_sev(s: str | None) -> str | None:
+    if not s:
+        return None
+    s = s.lower()
+    return "moderate" if s == "medium" else s
 
 
 def dedupe(advisories: list[Advisory]) -> list[Advisory]:

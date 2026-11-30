@@ -6,12 +6,20 @@ import { AgentCard } from "@/components/AgentCard";
 import { CaseRow } from "@/components/CaseList";
 import { Feed } from "@/components/Feed";
 import { GoalBox } from "@/components/GoalBox";
+import { MeetTheTeam } from "@/components/MeetTheTeam";
 import { Pending } from "@/components/Pending";
 import { Notice, ScoreMeter, SeverityCounts, StatRow, Tag } from "@/components/ui";
 import { api } from "@/lib/api";
 import { AGENT_ORDER, ago, plural } from "@/lib/format";
 import { useLive, useNow } from "@/lib/live";
 import type { Case } from "@/lib/types";
+
+function scoutNote(a?: { days: number | null; repo: string | null; annoyed_after_days: number }): string | undefined {
+  if (!a || a.days == null) return undefined;
+  const where = a.repo ? ` (${a.repo.split("/").pop()})` : "";
+  if (a.days > a.annoyed_after_days) return `Annoyed: Uzair has not pushed anything for ${a.days} days. Nothing new to watch.`;
+  return a.days === 0 ? `Happy: Uzair pushed code today${where}.` : `Happy: last push ${a.days} day${a.days === 1 ? "" : "s"} ago${where}.`;
+}
 
 export default function FloorPage() {
   const { floor, events, status } = useLive();
@@ -46,12 +54,21 @@ export default function FloorPage() {
         </p>
       </div>
 
+      <MeetTheTeam />
+
       {status === "offline" && <Notice tone="error">The desk&apos;s API is not answering. The page tries again every few seconds.</Notice>}
 
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         <div className="flex flex-col gap-4">
           {AGENT_ORDER.map((id) => (
-            <AgentCard key={id} id={id} data={floor?.agents[id]} mood={id === "warden" ? mood : floor?.agents[id]?.status === "working" ? "happy" : "normal"} compact />
+            <AgentCard
+              key={id}
+              id={id}
+              data={floor?.agents[id]}
+              mood={id === "warden" ? mood : id === "scout" ? (floor?.activity?.mood ?? "normal") : floor?.agents[id]?.status === "working" ? "happy" : "normal"}
+              note={id === "scout" ? scoutNote(floor?.activity) : undefined}
+              compact
+            />
           ))}
           <section className="panel p-5" aria-label="Today">
             <div className="flex items-baseline justify-between">

@@ -184,6 +184,54 @@ def _posture() -> dict:
     return {"score": score, "mood": mood, "open": len(open_), "by_severity": dict(sev)}
 
 
+ANNOYED_AFTER_DAYS = 10
+
+
+def _activity() -> dict:
+    """When the owner last pushed code themselves (bots excluded), cached for an hour.
+    Scout is annoyed when it has been more than ten days: nothing new to watch."""
+    from sqlalchemy import insert as sql_insert
+    from sqlalchemy import update as sql_update
+
+    with db.tx() as conn:
+        row = conn.execute(select(db.kv).where(db.kv.c.key == "activity")).mappings().first()
+    cached = row["value"] if row else None
+    if cached and time.time() - cached.get("fetched", 0) < 3600:
+        return cached
+    owner_login = settings().github_owner
+    out = {"fetched": time.time(), "last_push_at": None, "repo": None, "days": None}
+    try:
+        evs = http.get_json(
+            "github",
+            f"https://api.github.com/users/{owner_login}/events/public",
+            params={"per_page": 100},
+            headers={"Accept": "application/vnd.github+json"},
+            log=False,
+        )
+        pushes = [
+            e
+            for e in evs
+            if e.get("type") == "PushEvent" and (e.get("actor") or {}).get("login", "").lower() == owner_login.lower()
+        ]
+        if pushes:
+            last = pushes[0]
+            at = datetime.fromisoformat(last["created_at"].replace("Z", "+00:00"))
+            out |= {
+                "last_push_at": last["created_at"],
+                "repo": (last.get("repo") or {}).get("name"),
+                "days": (datetime.now(UTC) - at).days,
+            }
+    except http.ToolUnavailable:
+        if cached:
+            return cached
+    with db.tx() as conn:
+        if row:
+            conn.execute(sql_update(db.kv).where(db.kv.c.key == "activity").values(value=out, updated_at=db.now()))
+        else:
+            conn.execute(sql_insert(db.kv).values(key="activity", value=out))
+    return out
+
+
 @app.get("/api/floor")
 def floor(request: Request) -> dict:
     today = db.now().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -211,6 +259,11 @@ def floor(request: Request) -> dict:
             select(db.approvals).where(db.approvals.c.status == "pending").order_by(db.approvals.c.created_at.desc())
         ),
         "last_sweep": last_sweep[0] if last_sweep else None,
+        "activity": {
+            **(act := _activity()),
+            "mood": "annoyed" if (act.get("days") or 0) > ANNOYED_AFTER_DAYS else "happy",
+            "annoyed_after_days": ANNOYED_AFTER_DAYS,
+        },
         "owner": is_owner(request),
         "config": settings().public_status(),
     }

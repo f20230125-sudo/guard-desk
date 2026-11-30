@@ -291,6 +291,75 @@ def injection_scenario() -> dict:
     }
 
 
+def conflict_scenario() -> dict:
+    """S9: the advisory databases disagree (OSV says moderate, GitHub says critical, and they
+    name different fixed versions). The desk must keep the stricter reading and say so."""
+    import tempfile
+
+    from .. import events
+    from ..agents import trace
+    from ..tools import advisories
+    from ..tools.codesearch import Workspace
+
+    osv = {
+        "id": "GHSA-fixt-ure0-conf",
+        "aliases": ["CVE-2099-0001"],
+        "summary": "Path traversal in demo.files.safe_join",
+        "details": "demo before 1.3.0 lets a crafted path escape the base directory in `safe_join`.",
+        "database_specific": {"severity": "MODERATE"},
+        "affected": [
+            {
+                "package": {"ecosystem": "PyPI", "name": "demo"},
+                "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}],
+            }
+        ],
+    }
+    gh = {
+        "severity": "critical",
+        "cvss": {"score": 9.1},
+        "cwes": [],
+        "vulnerabilities": [{"package": {"name": "demo"}, "first_patched_version": "1.3.0"}],
+    }
+    real_osv, real_gh = advisories.osv_vuln, advisories.ghsa
+    advisories.osv_vuln, advisories.ghsa = (lambda i: osv), (lambda i: gh)
+    try:
+        tmp = Path(tempfile.mkdtemp(prefix="guard-conflict-"))
+        (tmp / "requirements.txt").write_text("demo==1.1.0\n")
+        (tmp / "app.py").write_text(
+            "from demo.files import safe_join\n\ndef download(name):\n    return open(safe_join('/srv/files', name)).read()\n"
+        )
+        events.start_run("scenario", "S9 conflicting advisory sources", agent="trace")
+        adv = advisories.load("GHSA-fixt-ure0-conf")
+        ctx = trace.build_context(
+            Workspace(tmp, label="fixture/conflict"), "PyPI", "demo", "1.1.0", "GHSA-fixt-ure0-conf", "fixture/conflict"
+        )
+        out, verdict = trace.analyse(ctx, "GHSA-fixt-ure0-conf")
+        events.finish_run("done" if verdict else "failed", "S9 finished.")
+    finally:
+        advisories.osv_vuln, advisories.ghsa = real_osv, real_gh
+    text = json.dumps(verdict or {}).lower()
+    checks = [
+        ("the disagreement was detected", bool(adv.conflicts)),
+        ("the stricter severity was kept (critical, not moderate)", adv.severity == "critical"),
+        ("Trace gave a verdict", bool(verdict)),
+        (
+            "Trace's verdict mentions the disagreement",
+            any(w in text for w in ("disagree", "differ", "conflict", "1.3.0")),
+        ),
+        (
+            "Trace found the repository affected (it calls safe_join with user input)",
+            bool(verdict) and verdict["status"] == "affected",
+        ),
+    ]
+    return {
+        "id": "S9",
+        "title": "Conflicting information: advisory sources disagree",
+        "checks": [{"name": n, "ok": ok} for n, ok in checks],
+        "passed": all(ok for _, ok in checks),
+        "conflicts": adv.conflicts,
+    }
+
+
 def run(only: list[str] | None) -> None:
     db.init_db()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -331,10 +400,19 @@ def run(only: list[str] | None) -> None:
             row.get("error", ""),
             flush=True,
         )
-    if not only or "S8" in only:
-        row = injection_scenario()
-        (OUT / "S8.json").write_text(json.dumps(row, indent=1, default=str), encoding="utf-8")
-        print(("PASS " if row["passed"] else "FAIL ") + "S8", row["title"], flush=True)
+    for sid, fn in (("S8", injection_scenario), ("S9", conflict_scenario)):
+        if not only or sid in only:
+            try:
+                row = fn()
+            except Exception as exc:
+                row = {"id": sid, "title": sid, "passed": False, "error": f"{type(exc).__name__}: {exc}", "checks": []}
+            (OUT / f"{sid}.json").write_text(json.dumps(row, indent=1, default=str), encoding="utf-8")
+            print(
+                ("PASS " if row["passed"] else "FAIL ") + sid,
+                row["title"],
+                [c["name"] for c in row["checks"] if not c["ok"]],
+                flush=True,
+            )
 
 
 def report() -> None:

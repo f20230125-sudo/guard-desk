@@ -230,6 +230,7 @@ def tools_for(ctx: CaseContext) -> list:
                     in_osv_range(ctx.ecosystem, ctx.version, x) for x in a.affected_for(ctx.ecosystem, ctx.package)
                 ),
                 "vulnerable_functions_named_by_advisory": a.vulnerable_functions,
+                "sources_disagree": a.conflicts or "no",
                 "cite_as": f"adv:{a.id}#0",
             }
         else:
@@ -343,6 +344,8 @@ The verdicts, precisely:
 - requires_configuration: the vulnerable path is reachable only with a non-default option, flag or
   setting that this project does not turn on (look in its configuration and in how it calls the package).
 - requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.
+
+If case_brief says the sources disagree, say so in a claim and work with the stricter reading.
 
 Cite every claim: code as path:line exactly as tool results show it (for example src/app/config.py:42),
 and advisory or fix evidence by its id (for example adv:GHSA-xxxx#0 or fix:GHSA-xxxx:symbols)."""

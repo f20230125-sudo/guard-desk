@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Hubot_Sans, Martian_Mono, Mona_Sans } from "next/font/google";
 import { Header } from "@/components/Header";
 import { LiveProvider } from "@/lib/live";
+import { VoiceProvider } from "@/lib/voice";
 import "./globals.css";
 
 const hubot = Hubot_Sans({ variable: "--font-hubot", subsets: ["latin"] });
@@ -24,8 +25,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <LiveProvider>
-          <Header />
-          <main className="mx-auto max-w-[1240px] px-4 pb-24 pt-8 sm:px-8">{children}</main>
+          <VoiceProvider>
+            <Header />
+            <main className="mx-auto max-w-[1240px] px-4 pb-24 pt-8 sm:px-8">{children}</main>
+          </VoiceProvider>
         </LiveProvider>
       </body>
     </html>

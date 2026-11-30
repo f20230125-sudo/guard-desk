@@ -215,3 +215,17 @@ body {
     animation: none;
   }
 }
+
+/* A speaking face: the mouth opens and closes. */
+@keyframes face-talk {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.face-talk {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-talk 260ms ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .face-talk { animation: none; }
+}
