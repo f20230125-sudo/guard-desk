@@ -144,6 +144,17 @@ def repair(p: dict, state: State) -> dict:
         planned = {t["target"] for t in p["tasks"] if t["action"] == "analyse"}
         planned |= {k.split(":", 1)[1] for k in results if k.startswith("analyse:")}
         missing = [c for c in state.get("queued", []) if c not in planned]
+        room = max(0, team.queue_max() - len(planned))
+        if len(missing) > room:
+            # Parallel triages can queue more than one goal should take on: the rest wait for a later run.
+            for cid in missing[room:]:
+                cases.set_fields(cid, status="open")
+            events.emit(
+                "plan",
+                f"Plan check: {len(missing) - room} queued cases are over this goal's limit of {team.queue_max()} and wait for a later run.",
+                agent="warden",
+            )
+            missing = missing[:room]
         if missing:
             n = max([int(t["id"][1:]) for t in p["tasks"] if t["id"][1:].isdigit()] or [0])
             new_ids = []

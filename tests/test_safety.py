@@ -359,3 +359,13 @@ def test_parallel_triages_can_both_queue_cases():
     g.add_edge("tri", END)
     out = g.compile().invoke({"queued": []})
     assert sorted(out["queued"]) == ["a", "b", "c"]
+
+
+def test_plan_check_keeps_one_goal_within_the_queue_limit(monkeypatch):
+    from guard import graph
+
+    monkeypatch.setenv("GUARD_QUEUE_MAX", "2")
+    p = {"tasks": [{"id": "t1", "agent": "warden", "action": "report", "target": "all", "depends_on": []}]}
+    state = {"results": {"triage:me/a": {"ok": True}, "triage:me/b": {"ok": True}}, "queued": ["c1", "c2", "c3"]}
+    out = graph.repair(p, state)
+    assert [t["target"] for t in out["tasks"] if t["action"] == "analyse"] == ["c1", "c2"]
