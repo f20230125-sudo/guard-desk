@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guard Desk ad studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hubot+Sans:wght@500;700;800&family=Mona+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; width: 960px; height: 540px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Guard Desk, the ad. Everything here is drawn on one canvas and the music is synthesised with
+// Web Audio, so the recording (canvas + audio, via MediaRecorder) is one take with sound.
+// The page is driven by render.mjs, which passes window.__CONFIG (clips, voice timings, numbers).
+const CFG = window.__CONFIG;
+const W = 1920, H = 1080;
+const cv = document.getElementById("c");
+const g = cv.getContext("2d");
+const AGENTS = [
+  { id: "warden", name: "Warden", role: "plans the work", color: "#b7a8f5" },
+  { id: "scout", name: "Scout", role: "watches for alerts", color: "#7da3ff" },
+  { id: "trace", name: "Trace", role: "checks if they matter", color: "#f0b86e" },
+  { id: "mend", name: "Mend", role: "finds safe upgrades", color: "#5fc9d2" },
+  { id: "herald", name: "Herald", role: "writes it up, asks first", color: "#d98ab8" },
+];
+const LIVE = "#6ccb94";
+const FG = "#ededef", MUTED = "#a1a1aa", FAINT = "#6f6f78";
+const DISPLAY = '"Hubot Sans", "Segoe UI", sans-serif';
+const BODY = '"Mona Sans", "Segoe UI", sans-serif';
+const MONO = '"Martian Mono", Consolas, monospace';
+
+// ---------- easing and helpers ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => { x = clamp(x); return 1 - Math.pow(1 - x, 3); };
+const easeInOut = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const back = (x) => { x = clamp(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const win = (t, a, b, fade = 0.45) => clamp(Math.min((t - a) / fade, (b - t) / fade)); // 0..1 inside [a, b]
+
+function text(str, x, y, { size = 48, weight = 700, font = DISPLAY, color = FG, align = "left", alpha = 1, spacing = 0 } = {}) {
+  g.save();
+  g.globalAlpha *= alpha;
+  g.font = `${weight} ${size}px ${font}`;
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = "alphabetic";
+  if (spacing) g.letterSpacing = `${spacing}px`;
+  g.fillText(str, x, y);
+  g.restore();
+}
+function rrect(x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+// ---------- the face (same marks as the site's Face component) ----------
+const MOUTH = { happy: "M16 29q8 8 16 0", normal: "M18 31h12", sad: "M17 34q7-6 14 0", annoyed: "M17 32.5l14-1.5" };
+function face(cx, cy, r, color, { mood = "normal", talking = 0, blink = 0, alpha = 1 } = {}) {
+  g.save();
+  g.globalAlpha *= alpha;
+  g.translate(cx - r, cy - r);
+  g.scale(r / 24, r / 24);
+  g.beginPath(); g.arc(24, 24, 22, 0, Math.PI * 2);
+  g.fillStyle = "#1c1c1f"; g.fill();
+  g.lineWidth = talking > 0 ? 3 : 2.2; g.strokeStyle = color; g.stroke();
+  g.fillStyle = FG;
+  const eyeH = 1 - blink * 0.9;
+  for (const ex of [18, 30]) { g.beginPath(); g.ellipse(ex, 21, 2.4, 2.4 * eyeH, 0, 0, Math.PI * 2); g.fill(); }
+  if (talking > 0) {
+    g.beginPath(); g.ellipse(24, 31, 5, 1 + 3 * talking, 0, 0, Math.PI * 2); g.fill();
+  } else {
+    g.strokeStyle = FG; g.lineWidth = 2; g.lineCap = "round";
+    g.stroke(new Path2D(MOUTH[mood] || MOUTH.normal));
+  }
+  g.restore();
+}
+const blinkAt = (t, seed) => { const p = 4.2 + (seed % 7) * 0.37; const k = ((t + seed * 0.83) % p) / p; return k > 0.965 ? Math.sin((k - 0.965) / 0.035 * Math.PI) : 0; };
+
+// ---------- the shield logo ----------
+function shield(cx, cy, s, progress, alpha = 1) {
+  g.save();
+  g.globalAlpha *= alpha;
+  g.translate(cx, cy); g.scale(s / 24, s / 24); g.translate(-12, -12);
+  const p = new Path2D("M12 2.5 4.5 5.4v6.1c0 4.8 3.2 8.6 7.5 10 4.3-1.4 7.5-5.2 7.5-10V5.4L12 2.5z");
+  const check = new Path2D("m8.6 12.2 2.4 2.4 4.6-4.8");
+  g.lineWidth = 1.6; g.lineJoin = "round"; g.lineCap = "round"; g.strokeStyle = FG;
+  g.setLineDash([60, 60]); g.lineDashOffset = 60 * (1 - progress);
+  g.stroke(p);
+  g.setLineDash([14, 14]); g.lineDashOffset = 14 * (1 - clamp((progress - 0.6) / 0.4));
+  g.strokeStyle = LIVE; g.stroke(check);
+  g.restore();
+}
+
+// ---------- background: a quiet grid of dots that drifts ----------
+function background(t, glow = 0.5) {
+  g.fillStyle = "#0b0b0c"; g.fillRect(0, 0, W, H);
+  const grad = g.createRadialGradient(W * 0.5, H * 0.45, 50, W * 0.5, H * 0.45, W * 0.7);
+  grad.addColorStop(0, `rgba(255,255,255,${0.05 * glow})`); grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad; g.fillRect(0, 0, W, H);
+  g.fillStyle = "rgba(255,255,255,0.05)";
+  const off = (t * 8) % 48;
+  for (let y = -48 + off; y < H; y += 48) for (let x = 0; x < W; x += 48) g.fillRect(x, y, 2, 2);
+}
+
+// ---------- footage in a browser window ----------
+const videos = {};
+function browser(name, t, start, dur, { url = "guard-desk.vercel.app", zoomFrom = 1, zoomTo = 1.05, y0 = 175 } = {}) {
+  const v = videos[name];
+  const k = clamp((t - start) / dur);
+  const appear = ease((t - start) / 0.7);
+  const leave = ease((start + dur - t) / 0.5);
+  const a = Math.min(appear, leave);
+  const fw = 1480, bar = 44, fh = Math.round(fw * 9 / 16) + bar;
+  const x = (W - fw) / 2, y = y0 + (1 - appear) * 60;
+  g.save();
+  g.globalAlpha = a;
+  g.shadowColor = "rgba(0,0,0,0.6)"; g.shadowBlur = 60; g.shadowOffsetY = 24;
+  rrect(x, y, fw, fh, 18); g.fillStyle = "#131315"; g.fill();
+  g.shadowColor = "transparent";
+  rrect(x, y, fw, fh, 18); g.clip();
+  g.fillStyle = "#1c1c1f"; g.fillRect(x, y, fw, bar);
+  for (const [i, c] of ["#3a3a40", "#3a3a40", "#3a3a40"].entries()) { g.beginPath(); g.arc(x + 26 + i * 22, y + bar / 2, 6, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
+  rrect(x + fw / 2 - 230, y + 9, 460, bar - 18, 13); g.fillStyle = "#26262a"; g.fill();
+  text(url, x + fw / 2, y + bar / 2 + 6, { size: 16, weight: 500, font: BODY, color: MUTED, align: "center" });
+  if (v && v.readyState >= 2) {
+    const z = zoomFrom + (zoomTo - zoomFrom) * easeInOut(k);
+    const cw = fw, ch = fh - bar;
+    const sw = v.videoWidth / z, sh = v.videoHeight / z;
+    const sx = (v.videoWidth - sw) / 2, sy = (v.videoHeight - sh) / 2;
+    g.drawImage(v, sx, sy, sw, sh, x, y + bar, cw, ch);
+  }
+  g.restore();
+}
+
+// headline over footage: an eyebrow and a line, top left, sliding in
+function headline(eyebrow, line, t, start, dur) {
+  const a = Math.min(ease((t - start - 0.15) / 0.6), ease((start + dur - t) / 0.4));
+  const dx = (1 - ease((t - start - 0.15) / 0.7)) * -40;
+  text(eyebrow.toUpperCase(), 220 + dx, 92, { size: 20, weight: 600, font: MONO, color: LIVE, alpha: a, spacing: 3 });
+  text(line, 218 + dx, 150, { size: 52, weight: 800, alpha: a });
+}
+
+// subtitles for the voices: the speaker's name in their colour, wrapped to two lines if needed
+function subtitle(str, who, t, start, end) {
+  const a = Math.min(ease((t - start) / 0.25), ease((end - t) / 0.25));
+  if (a <= 0) return;
+  g.save();
+  g.globalAlpha = a;
+  const label = `${who}: `;
+  g.font = `700 34px ${BODY}`;
+  const wl = g.measureText(label).width;
+  g.font = `500 34px ${BODY}`;
+  const max = 1480;
+  const words = str.split(" ");
+  const lines = [""];
+  for (const w of words) {
+    const tryLine = lines[lines.length - 1] ? lines[lines.length - 1] + " " + w : w;
+    const room = lines.length === 1 ? max - wl : max;
+    if (g.measureText(tryLine).width > room && lines[lines.length - 1]) lines.push(w);
+    else lines[lines.length - 1] = tryLine;
+  }
+  const widths = lines.map((l, i) => g.measureText(l).width + (i === 0 ? wl : 0));
+  const w = Math.max(...widths) + 64;
+  const lh = 46;
+  const h = 26 + lines.length * lh;
+  const top = H - 70 - h;
+  rrect((W - w) / 2, top, w, h, Math.min(36, h / 2));
+  g.fillStyle = "rgba(10,10,12,0.88)";
+  g.fill();
+  const ag = AGENTS.find((x) => x.name === who);
+  g.textBaseline = "middle";
+  g.textAlign = "left";
+  lines.forEach((l, i) => {
+    const y = top + 13 + lh / 2 + i * lh;
+    let x = (W - widths[i]) / 2;
+    if (i === 0) {
+      g.font = `700 34px ${BODY}`;
+      g.fillStyle = ag ? ag.color : FG;
+      g.fillText(label, x, y);
+      x += wl;
+    }
+    g.font = `500 34px ${BODY}`;
+    g.fillStyle = FG;
+    g.fillText(l, x, y);
+  });
+  g.restore();
+}
+
+// ---------- the timeline ----------
+const N = CFG.numbers;
+const V = CFG.voices; // name -> [{line, from, to, who}]
+const T = {}; // scene start times
+let acc = 0;
+const SCENES = [
+  ["intro", 4.6], ["problem", 7.2], ["team", 12.6], ["live", 9.5], ["case", 9.0], ["run", 7.5], ["bench", 9.0],
+  ...(CFG.clips.fix ? [["fix", 10.0]] : []),
+  ["approve", 8.4], ["end", 8.0],
+];
+for (const [n, d] of SCENES) { T[n] = [acc, d]; acc += d; }
+const TOTAL = acc;
+
+// the voice lines: [agent, from, to, at (seconds into the ad)]
+const LINES = [
+  ["warden", ...V.warden_hi, T.team[0] + 1.6],
+  ["trace", ...V.trace_panic, T.team[0] + 5.2],
+  ["trace", ...V.trace_cite, T.case[0] + 2.2],
+  ["mend", ...V.mend_retry, (CFG.clips.fix ? T.fix[0] : T.run[0]) + 2.4],
+  ["herald", ...V.herald_yes, T.approve[0] + 1.2],
+];
+const speakingAt = (t) => LINES.find(([, a, b, at]) => t >= at && t <= at + (b - a));
+
+function draw(t) {
+  background(t, t < T.team[0] ? 0.8 : 0.5);
+  const s = (n) => T[n][0], d = (n) => T[n][1];
+
+  // 1. intro: the shield draws itself, the name rises
+  if (t < s("problem") + 0.5) {
+    const k = t - s("intro");
+    const a = ease((s("problem") + 0.3 - t) / 0.5);
+    shield(W / 2, 430, 150, clamp(k / 1.6), a);
+    text("Guard Desk", W / 2, 640 + (1 - ease((k - 1.0) / 0.8)) * 40, { size: 118, weight: 800, align: "center", alpha: ease((k - 1.0) / 0.8) * a });
+    text("Five AI agents that look after your code.", W / 2, 715, { size: 38, weight: 500, font: BODY, color: MUTED, align: "center", alpha: ease((k - 1.8) / 0.8) * a });
+  }
+
+  // 2. the problem: a scanner's count, then the question
+  if (t >= s("problem") - 0.2 && t < s("team") + 0.3) {
+    const k = t - s("problem");
+    const a = ease((s("team") + 0.2 - t) / 0.5);
+    text("YOUR SECURITY SCANNER SAYS", W / 2, 330, { size: 24, weight: 600, font: MONO, color: FAINT, align: "center", alpha: ease(k / 0.5) * a, spacing: 4 });
+    const n = Math.round(N.alerts * ease((k - 0.3) / 1.6));
+    text(`${n} alerts`, W / 2, 520, { size: 190, weight: 800, align: "center", alpha: ease((k - 0.2) / 0.4) * a });
+    if (k > 2.6) {
+      const sk = ease((k - 2.6) / 0.5);
+      g.save(); g.globalAlpha = a; g.strokeStyle = "#d03b3b"; g.lineWidth = 10; g.lineCap = "round";
+      g.beginPath(); g.moveTo(W / 2 - 420, 460); g.lineTo(W / 2 - 420 + 840 * sk, 460); g.stroke(); g.restore();
+    }
+    text("Most of them don't matter.", W / 2, 660, { size: 64, weight: 700, align: "center", alpha: ease((k - 3.1) / 0.6) * a });
+    text("Which ones do?", W / 2, 750, { size: 64, weight: 700, color: LIVE, align: "center", alpha: ease((k - 4.4) / 0.6) * a });
+  }
+
+  // 3. meet the team: five faces pop in; the one speaking talks
+  if (t >= s("team") - 0.1 && t < s("live") + 0.3) {
+    const k = t - s("team");
+    const a = ease((s("live") + 0.2 - t) / 0.5);
+    text("MEET THE TEAM", W / 2, 250, { size: 24, weight: 600, font: MONO, color: FAINT, align: "center", alpha: ease(k / 0.5) * a, spacing: 4 });
+    const sp = speakingAt(t);
+    AGENTS.forEach((ag, i) => {
+      const pk = back((k - 0.3 - i * 0.18) / 0.55);
+      const cx = W / 2 + (i - 2) * 330, cy = 500;
+      const talking = sp && sp[0] === ag.id ? 0.4 + 0.6 * Math.abs(Math.sin(t * 15 + i)) : 0;
+      const dim = sp && sp[0] !== ag.id ? 0.45 : 1;
+      g.save(); g.translate(cx, cy); g.scale(pk, pk); g.translate(-cx, -cy);
+      if (talking) { g.beginPath(); g.arc(cx, cy, 112 + 6 * Math.sin(t * 6), 0, Math.PI * 2); g.fillStyle = ag.color + "22"; g.fill(); }
+      face(cx, cy, 92, ag.color, { mood: "happy", talking, blink: blinkAt(t, i + 1), alpha: a * dim });
+      g.restore();
+      text(ag.name, cx, 660, { size: 46, weight: 800, align: "center", alpha: ease((k - 0.6 - i * 0.18) / 0.5) * a * dim });
+      text(ag.role, cx, 708, { size: 26, weight: 500, font: BODY, color: MUTED, align: "center", alpha: ease((k - 0.8 - i * 0.18) / 0.5) * a * dim });
+    });
+  }
+
+  // 4. footage scenes
+  const SHOTS = {
+    live: ["Live", "Watch them work, in their office.", "guard-desk.vercel.app/live"],
+    case: ["Evidence", "Trace reads the code, and cites every line.", "guard-desk.vercel.app/cases"],
+    run: ["Every step", "Every plan, tool call and model call, on the record.", "guard-desk.vercel.app/runs"],
+    bench: ["Tested", "Scored against security experts' labels.", "guard-desk.vercel.app/bench"],
+    fix: ["One click", "Pick a repository. Watch all five go to work.", "guard-desk.vercel.app/fix"],
+    approve: ["You decide", "Nothing reaches GitHub without your yes.", "guard-desk.vercel.app"],
+  };
+  for (const [n, [eye, line, url]] of Object.entries(SHOTS)) {
+    if (!T[n]) continue;
+    const st = s(n), du = d(n);
+    if (t < st - 0.1 || t > st + du + 0.1) continue;
+    const clip = n === "approve" ? "floor" : n;
+    const Z = { live: [1.2, 1.32], case: [1.22, 1.3], run: [1.22, 1.3], bench: [1.2, 1.28], fix: [1.18, 1.26], approve: [1.22, 1.3] }[n] ?? [1.15, 1.22];
+    browser(clip, t, st, du, { url, zoomFrom: Z[0], zoomTo: Z[1] });
+    headline(eye, line, t, st, du);
+  }
+
+  // the numbers over the benchmark
+  if (t >= s("bench") + 2.2 && t < s("bench") + d("bench")) {
+    const k = t - s("bench") - 2.2;
+    const a = Math.min(ease(k / 0.5), ease((s("bench") + d("bench") - t) / 0.4));
+    g.save(); g.globalAlpha = a;
+    rrect(W - 700, 360, 560, 400, 28); g.fillStyle = "rgba(10,10,12,0.9)"; g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.12)"; g.lineWidth = 2; g.stroke(); g.restore();
+    const acc = Math.round(N.accuracy * 100 * ease(k / 1.2));
+    text(`${acc}%`, W - 420, 520, { size: 130, weight: 800, align: "center", alpha: a, color: LIVE });
+    text("right on whether a repository", W - 420, 580, { size: 28, weight: 500, font: BODY, color: FG, align: "center", alpha: a });
+    text(`is really affected (vs ${Math.round(N.baseline * 100)}% for version matching)`, W - 420, 618, { size: 28, weight: 500, font: BODY, color: FG, align: "center", alpha: a });
+    text(`${N.scenarios_passed} of ${N.scenarios_total} test scenarios pass`, W - 420, 700, { size: 28, weight: 600, font: BODY, color: MUTED, align: "center", alpha: a });
+  }
+
+  // 5. the end card
+  if (t >= s("end") - 0.2) {
+    const k = t - s("end");
+    const out = ease((TOTAL - t) / 1.2);
+    shield(W / 2, 360, 110, clamp(k / 1.2), out);
+    text("Guard Desk", W / 2, 560, { size: 120, weight: 800, align: "center", alpha: ease((k - 0.5) / 0.7) * out });
+    text("Every advisory, followed through.", W / 2, 630, { size: 40, weight: 500, font: BODY, color: MUTED, align: "center", alpha: ease((k - 1.0) / 0.7) * out });
+    text("guard-desk.vercel.app", W / 2, 760, { size: 40, weight: 600, font: MONO, color: LIVE, align: "center", alpha: ease((k - 1.6) / 0.7) * out });
+    text("github.com/f20230125-sudo/guard-desk", W / 2, 812, { size: 26, weight: 400, font: MONO, color: MUTED, align: "center", alpha: ease((k - 2.0) / 0.7) * out });
+    AGENTS.forEach((ag, i) => face(W / 2 + (i - 2) * 92, 900, 32, ag.color, { mood: "happy", blink: blinkAt(t, i + 1), alpha: ease((k - 2.4 - i * 0.12) / 0.5) * out }));
+  }
+
+  // subtitles
+  for (const [who, a, b, at] of LINES) {
+    const line = CFG.lines[who + ":" + a];
+    if (t >= at - 0.3 && t <= at + (b - a) + 0.3) subtitle(line, AGENTS.find((x) => x.id === who).name, t, at, at + (b - a));
+  }
+
+  // a thin progress line at the very bottom
+  g.fillStyle = "rgba(255,255,255,0.08)"; g.fillRect(0, H - 4, W, 4);
+  g.fillStyle = LIVE; g.fillRect(0, H - 4, W * (t / TOTAL), 4);
+}
+
+// ---------- music: an original track, synthesised ----------
+// 96 bpm, A minor: Am - F - C - G, two bars each. Pads from the start, then bass and kick,
+// then hats and an arpeggio for the footage, resolving on the end card.
+function music(ctx, out, t0) {
+  const beat = 60 / 96, bar = beat * 4;
+  const N2F = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  const CH = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // A minor, F, C, G (midi)
+  const BASS = [45, 41, 36, 43];
+  const bars = Math.ceil(TOTAL / bar) + 1;
+  const busComp = ctx.createDynamicsCompressor();
+  busComp.threshold.value = -16; busComp.ratio.value = 3;
+  busComp.connect(out);
+
+  const padBus = ctx.createBiquadFilter(); padBus.type = "lowpass"; padBus.frequency.value = 1400; padBus.Q.value = 0.4;
+  const padGain = ctx.createGain(); padGain.gain.value = 0.11;
+  padBus.connect(padGain); padGain.connect(busComp);
+  // a simple stereo-ish delay for space
+  const delay = ctx.createDelay(1); delay.delayTime.value = beat * 0.75;
+  const fb = ctx.createGain(); fb.gain.value = 0.28; const wet = ctx.createGain(); wet.gain.value = 0.22;
+  delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(busComp);
+
+  const tStart = (name) => T[name][0];
+  for (let b = 0; b < bars; b += 2) {
+    const at = t0 + b * bar;
+    if (b * bar > TOTAL + 1) break;
+    const ci = (b / 2) % 4;
+    // pad: two detuned saws per note, slow swell
+    for (const n of CH[ci]) for (const det of [-7, 7]) {
+      const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = N2F(n); o.detune.value = det;
+      const e = ctx.createGain(); e.gain.setValueAtTime(0, at); e.gain.linearRampToValueAtTime(0.5, at + 1.2); e.gain.setValueAtTime(0.5, at + 2 * bar - 0.6); e.gain.linearRampToValueAtTime(0, at + 2 * bar + 0.4);
+      o.connect(e); e.connect(padBus); o.start(at); o.stop(at + 2 * bar + 0.5);
+    }
+    // bass from the problem scene on
+    if (b * bar >= tStart("problem") - 0.1) for (let i = 0; i < 8; i++) {
+      const bt = at + i * beat;
+      const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = N2F(BASS[ci]);
+      const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, bt); e.gain.exponentialRampToValueAtTime(0.32, bt + 0.02); e.gain.exponentialRampToValueAtTime(0.0001, bt + beat * 0.9);
+      o.connect(e); e.connect(busComp); o.start(bt); o.stop(bt + beat);
+    }
+    // arpeggio over the footage
+    if (b * bar >= tStart("live") - bar && b * bar < tStart("end")) for (let i = 0; i < 16; i++) {
+      const bt = at + i * beat / 2;
+      const n = CH[ci][i % 3] + 12 + (i % 6 === 5 ? 12 : 0);
+      const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = N2F(n);
+      const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, bt); e.gain.exponentialRampToValueAtTime(0.07, bt + 0.01); e.gain.exponentialRampToValueAtTime(0.0001, bt + 0.28);
+      o.connect(e); e.connect(busComp); e.connect(delay); o.start(bt); o.stop(bt + 0.3);
+    }
+  }
+  // drums
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate);
+  const nd = noise.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  for (let bt = t0 + tStart("problem"); bt < t0 + tStart("end") + 2 * bar; bt += beat) {
+    const beatNo = Math.round((bt - t0) / beat);
+    if (beatNo % 2 === 0) { // kick on 1 and 3
+      const o = ctx.createOscillator(); o.type = "sine";
+      o.frequency.setValueAtTime(140, bt); o.frequency.exponentialRampToValueAtTime(42, bt + 0.16);
+      const e = ctx.createGain(); e.gain.setValueAtTime(0.9, bt); e.gain.exponentialRampToValueAtTime(0.001, bt + 0.32);
+      o.connect(e); e.connect(busComp); o.start(bt); o.stop(bt + 0.34);
+    }
+    if (bt - t0 >= tStart("live") - 0.1) { // hats on the off-beat during the footage
+      const h = ctx.createBufferSource(); h.buffer = noise;
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7000;
+      const e = ctx.createGain(); const ht = bt + beat / 2;
+      e.gain.setValueAtTime(0.12, ht); e.gain.exponentialRampToValueAtTime(0.001, ht + 0.06);
+      h.connect(hp); hp.connect(e); e.connect(busComp); h.start(ht); h.stop(ht + 0.07);
+    }
+  }
+  // a last chord that rings out on the end card
+  const endAt = t0 + tStart("end") + 0.2;
+  for (const n of [57, 60, 64, 69]) {
+    const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = N2F(n);
+    const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, endAt); e.gain.exponentialRampToValueAtTime(0.09, endAt + 0.05); e.gain.exponentialRampToValueAtTime(0.0001, endAt + 6);
+    o.connect(e); e.connect(busComp); e.connect(delay); o.start(endAt); o.stop(endAt + 6.2);
+  }
+}
+
+// ---------- run: load, schedule, record ----------
+async function main() {
+  await document.fonts.load(`800 80px "Hubot Sans"`);
+  for (const f of [`500 30px "Mona Sans"`, `700 34px "Mona Sans"`, `600 28px "Mona Sans"`, `400 30px "Mona Sans"`, `700 52px "Hubot Sans"`, `400 26px "Martian Mono"`]) await document.fonts.load(f);
+  await document.fonts.load(`600 20px "Martian Mono"`);
+  for (const [name, c] of Object.entries(CFG.clips)) {
+    const v = document.createElement("video");
+    v.src = "footage/" + c.file; v.muted = true; v.preload = "auto"; v.playsInline = true;
+    await new Promise((r) => { v.oncanplay = r; v.onerror = r; v.load(); });
+    videos[name] = v;
+  }
+  const ctx = new AudioContext({ sampleRate: 48000 });
+  const dest = ctx.createMediaStreamDestination();
+  const master = ctx.createGain(); master.gain.value = 0.9; master.connect(dest);
+  const musicBus = ctx.createGain(); musicBus.connect(master);
+  const voiceBus = ctx.createGain(); voiceBus.gain.value = 1.15; voiceBus.connect(master);
+  const buffers = {};
+  for (const who of ["warden", "scout", "trace", "mend", "herald"]) {
+    const ab = await (await fetch(`/web/public/voices/${who}.wav`)).arrayBuffer();
+    buffers[who] = await ctx.decodeAudioData(ab);
+  }
+  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, { mimeType: window.__mime(), videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 });
+  rec.ondataavailable = async (e) => {
+    if (e.data.size) {
+      const b = new Uint8Array(await e.data.arrayBuffer());
+      let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+      await window.saveChunk(btoa(s));
+    }
+  };
+  const stopped = new Promise((r) => (rec.onstop = r));
+
+  const t0 = ctx.currentTime + 0.4;
+  music(ctx, musicBus, t0);
+  // voices, with the music ducked under each line
+  musicBus.gain.setValueAtTime(1, t0);
+  for (const [who, a, b, at] of LINES) {
+    const src = ctx.createBufferSource(); src.buffer = buffers[who];
+    src.connect(voiceBus); src.start(t0 + at, a, b - a);
+    musicBus.gain.setTargetAtTime(0.32, t0 + at - 0.25, 0.08);
+    musicBus.gain.setTargetAtTime(1, t0 + at + (b - a) + 0.1, 0.25);
+  }
+  master.gain.setValueAtTime(0.9, t0 + TOTAL - 1.4);
+  master.gain.linearRampToValueAtTime(0, t0 + TOTAL);
+
+  rec.start(1000);
+  let started = {};
+  const frame = () => {
+    const t = ctx.currentTime - t0;
+    // start each footage clip just before its scene
+    for (const [n] of SCENES) {
+      const clip = n === "approve" ? "floor" : n;
+      const v = videos[clip];
+      if (v && !started[n] && T[n] && t >= T[n][0] - 0.6) {
+        started[n] = true;
+        v.currentTime = CFG.clips[clip].start;
+        v.play();
+      }
+    }
+    draw(Math.max(0, t));
+    if (t < TOTAL + 0.3) requestAnimationFrame(frame);
+    else rec.stop();
+  };
+  requestAnimationFrame(frame);
+  await stopped;
+  window.__done = true;
+}
+// MP4 (H.264 + AAC) plays everywhere, from PowerPoint to phones; WebM is the fallback.
+window.__mime = () => ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/webm;codecs=vp9,opus"].find((m) => MediaRecorder.isTypeSupported(m));
+window.__start = main;
+window.__frame = (t) => draw(t); // for still previews
+window.__total = () => TOTAL;
+</script>
+</body>
+</html>

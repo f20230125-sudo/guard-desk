@@ -15,3 +15,7 @@ node_modules/
 report/build/
 report/demo/video/
 report/viva/*.pdf
+report/ad/footage/*.webm
+report/ad/*.webm
+report/ad/preview/
+report/ad/*.mp4

@@ -1,0 +1,142 @@
+{
+ "warden": [
+  {
+   "start": 0,
+   "end": 1.68,
+   "text": "Hi, I'm Warden."
+  },
+  {
+   "start": 1.68,
+   "end": 3.26,
+   "text": "I run this desk."
+  },
+  {
+   "start": 3.26,
+   "end": 5.56,
+   "text": "Uzair gives me a goal in plain English,"
+  },
+  {
+   "start": 5.56,
+   "end": 9.92,
+   "text": "like make footnote safe before Friday, no big upgrades."
+  },
+  {
+   "start": 9.92,
+   "end": 12.44,
+   "text": "If something is unclear, I ask."
+  },
+  {
+   "start": 12.44,
+   "end": 14.08,
+   "text": "Then I split the work into steps"
+  },
+  {
+   "start": 14.08,
+   "end": 16.76,
+   "text": "and hand each step to the right teammate."
+  },
+  {
+   "start": 16.76,
+   "end": 19.7,
+   "text": "When something goes wrong, I change the plan"
+  },
+  {
+   "start": 19.7,
+   "end": 23,
+   "text": "and nothing touches his GitHub until he says yes."
+  }
+ ],
+ "scout": [
+  {
+   "start": 0,
+   "end": 4.36,
+   "text": "I'm Scout. I keep watch over Uzair's 40 or so repositories."
+  },
+  {
+   "start": 4.84,
+   "end": 10.4,
+   "text": "Every three hours, I read their dependency lists and check every package against the public security databases."
+  },
+  {
+   "start": 10.96,
+   "end": 14.94,
+   "text": "When one matches, I open a case and rank it. Most dangerous first."
+  },
+  {
+   "start": 15.6,
+   "end": 20.6,
+   "text": "And if he goes 10 days without pushing any code, I get grumpy. There's nothing for me to watch."
+  }
+ ],
+ "trace": [
+  {
+   "start": 0,
+   "end": 1.34,
+   "text": "I'm Trace, the detective."
+  },
+  {
+   "start": 1.94,
+   "end": 4.72,
+   "text": "A scanner says you have a vulnerable version, panic."
+  },
+  {
+   "start": 5.34,
+   "end": 9,
+   "text": "I ask, does your code actually use the broken part?"
+  },
+  {
+   "start": 9.56,
+   "end": 13.1,
+   "text": "I read the advisory and the fix, then search the repository,"
+  },
+  {
+   "start": 13.66,
+   "end": 17.42,
+   "text": "and I cite the exact file and line for everything I claim."
+  },
+  {
+   "start": 17.98,
+   "end": 22.48,
+   "text": "Most alerts turn out to be harmless, and that saves hours of pointless upgrades."
+  }
+ ],
+ "mend": [
+  {
+   "start": 0,
+   "end": 1.54,
+   "text": "I'm Mend, the fixer."
+  },
+  {
+   "start": 2,
+   "end": 6.32,
+   "text": "When Trace confirms a real problem, I find the smallest safe upgrade,"
+  },
+  {
+   "start": 6.78,
+   "end": 8.88,
+   "text": "read the release notes for anything that could break,"
+  },
+  {
+   "start": 9.2,
+   "end": 12.2,
+   "text": "and test it with the project's own build and tests on GitHub."
+  },
+  {
+   "start": 12.78,
+   "end": 14.78,
+   "text": "If the test fails, I try another version."
+  }
+ ],
+ "herald": [
+  {
+   "start": 0,
+   "end": 9.36,
+   "text": "I'm Harold. I write it all up. A pull request when there is a real fix, or a short, not affected statement when there is nothing to fix with the evidence attached."
+  },
+  {
+   "start": 9.86,
+   "end": 15.82,
+   "text": "Then I ask Uzair. He approves, edits, or says no, and only then does anything reach GitHub."
+  }
+ ]
+}
