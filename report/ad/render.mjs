@@ -4,11 +4,14 @@
 //
 //   node render.mjs                    (the ad: guard-desk-ad.mp4)
 //   node render.mjs preview 3 12 30    (still frames at those seconds)
+//   node render.mjs demo <take dir>    (the long demo from a recorded run: guard-desk-demo.mp4)
+//   node render.mjs demo-preview <take dir> 5 40 90
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { buildDemo } from "./demo-edl.mjs";
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 const ROOT = path.join(here, "..", "..");
@@ -55,6 +58,7 @@ const chosen = {
   trace_cite: ["trace", pick("trace", 4)],
   mend_retry: ["mend", pick("mend", 4)],
   herald_yes: ["herald", pick("herald", 1)],
+  scout_hi: ["scout", pick("scout", 0)],
 };
 const config = {
   clips,
@@ -70,17 +74,46 @@ const config = {
 };
 console.log("numbers:", config.numbers);
 
+// the long demo: the edit comes from a recorded take and the run's own event log
+const MODE = process.argv[2] ?? "";
+let PAGE = "studio.html";
+let OUTNAME = "guard-desk-ad.mp4";
+let previewTimes = process.argv.slice(3).map(Number);
+if (MODE.startsWith("demo")) {
+  const takeDir = path.resolve(process.argv[3]);
+  const take = JSON.parse(readFileSync(path.join(takeDir, "take.json"), "utf8"));
+  const frames = JSON.parse(readFileSync(path.join(takeDir, "frames.json"), "utf8"));
+  const marks = JSON.parse(readFileSync(path.join(takeDir, "marks.json"), "utf8"));
+  const events = await (await fetch(`${API}/api/events?thread=${take.thread}&limit=500`)).json();
+  const voiceMap = Object.fromEntries(Object.entries(chosen).map(([k, [, v]]) => [k, [v.from, v.to]]));
+  const lineMap = Object.fromEntries(Object.entries(chosen).map(([k, [, v]]) => [k, v.text.replace(/^and /, "")]));
+  const demo = buildDemo({ frames, marks, events, take: { ...take, dir: path.basename(takeDir), date: new Date(take.started).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) }, voices: voiceMap, lines: lineMap });
+  const S0 = frames[0].ts;
+  const at = (re) => marks.find((m) => re.test(m.label));
+  demo.urls = [
+    [0, "guard-desk.vercel.app/live"],
+    [at(/^fix page/)?.t ?? 0, `guard-desk.vercel.app/fix/${take.thread}`],
+    ...(at(/^case /) ? [[at(/^case /).t, `guard-desk.vercel.app/cases/${at(/^case /).label.split(" ")[1]}`]] : []),
+    ...(at(/^floor/) ? [[at(/^floor/).t, "guard-desk.vercel.app"]] : []),
+  ];
+  config.demo = demo;
+  PAGE = "demo.html";
+  OUTNAME = "guard-desk-demo.mp4";
+  previewTimes = process.argv.slice(4).map(Number);
+  console.log(`demo: ${demo.items.length} parts, ${demo.captions.length} captions, ${demo.total.toFixed(1)} s (source ${(frames[frames.length - 1].ts - S0).toFixed(0)} s)`);
+}
+
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
 await page.addInitScript((c) => (window.__CONFIG = c), config);
 
-if (process.argv[2] === "preview") {
-  await page.goto("http://127.0.0.1:4777/report/ad/studio.html", { waitUntil: "networkidle" });
+if (MODE === "preview" || MODE === "demo-preview") {
+  await page.goto(`http://127.0.0.1:4777/report/ad/${PAGE}`, { waitUntil: "networkidle" });
   await page.addStyleTag({ content: "canvas{width:1920px!important;height:1080px!important}" });
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.evaluate(() => window.__fonts());
   mkdirSync(path.join(here, "preview"), { recursive: true });
-  for (const t of process.argv.slice(3).map(Number)) {
+  for (const t of previewTimes) {
     await page.evaluate(async (t) => {
       await window.__prepare(t);
       window.__frame(t);
@@ -108,7 +141,7 @@ if (process.argv[2] === "preview") {
     else if (what === "progress") console.log(`  frame ${data} of ${n} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
     else if (what === "end") done();
   });
-  await page.goto("http://127.0.0.1:4777/report/ad/studio.html", { waitUntil: "networkidle" });
+  await page.goto(`http://127.0.0.1:4777/report/ad/${PAGE}`, { waitUntil: "networkidle" });
   const total = await page.evaluate(() => window.__total());
   console.log(`rendering ${total.toFixed(1)} s at 60 fps`);
   try {
@@ -152,7 +185,7 @@ if (process.argv[2] === "preview") {
   console.log(`${frames.length} of ${expected} frames encoded in ${((Date.now() - started) / 1000).toFixed(0)} s`);
 
   // FFmpeg: the final MP4 (x264, 60 fps, AAC), web-friendly
-  const out = path.join(here, "guard-desk-ad.mp4");
+  const out = path.join(here, OUTNAME);
   const input = kind === "ivf" ? ["-i", videoFile] : ["-f", "h264", "-r", "60", "-i", videoFile];
   execFileSync(
     FFMPEG,

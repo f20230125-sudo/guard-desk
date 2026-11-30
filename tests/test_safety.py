@@ -537,3 +537,16 @@ def test_critic_wants_repository_evidence_for_a_met_condition(tmp_path):
     assert "cite only the advisory" in critic(v)
     v["conditions"][1]["citations"] = ["adv:GHSA-x#0", "app.py:1"]
     assert critic(v) is None
+
+
+def test_critic_asks_the_weakness_question_before_affected(tmp_path):
+    from types import SimpleNamespace
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(details="", cwes=["CWE-444"])
+    critic = trace.make_critic(ctx)
+    served = {"condition": "gunicorn serves the requests", "met": "yes", "citations": ["app.py:1"]}
+    assert "front-end proxy" in critic(_verdict("affected", "vulnerable", [served]))
+    proxy = {"condition": "a reverse proxy in front parses requests differently", "met": "yes", "citations": ["app.py:1"]}
+    assert critic(_verdict("affected", "vulnerable", [served, proxy])) is None
+    assert trace.checklist(["CWE-502", "CWE-79"])[0].startswith("Deserialization")

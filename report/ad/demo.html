@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Guard Desk demo studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hubot+Sans:wght@500;700;800&family=Mona+Sans:wght@400;500;600&family=Martian+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; width: 960px; height: 540px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script src="lib.js"></script>
+<script>
+// Guard Desk, the long demo: one real run, start to finish, edited from its own event log.
+// The shared drawing, music and renderer are in lib.js; this page is the edit.
+const DM = CFG.demo;
+const TOTAL = DM.total;
+const ITEMS = DM.items;
+const LINES = DM.lines; // [agent, from, to, at, text]
+const T = {};
+const SCENES = [];
+for (const it of ITEMS) if (it.type === "card") { T[it.key] = [it.from, it.to - it.from]; SCENES.push([it.key, it.to - it.from]); }
+T.problem = [T.intro[1], 0]; // the beat comes in after the intro
+T.live = [T.intro[1], 0]; // and the arpeggio with it
+const AG = Object.fromEntries(AGENTS.map((a) => [a.id, a]));
+const FR = DM.frames; // [seconds from the first frame, file]
+const DIR = `takes/${DM.take.dir}/frames/`;
+
+const itemAt = (t) => ITEMS.find((it) => t >= it.from && t < it.to) ?? ITEMS[ITEMS.length - 1];
+// the run of clips between two cards, so the browser frame fades in and out once per act
+function actOf(t) {
+  let i = ITEMS.indexOf(itemAt(t));
+  let a = i, b = i;
+  while (a > 0 && ITEMS[a - 1].type === "clip") a--;
+  while (b < ITEMS.length - 1 && ITEMS[b + 1].type === "clip") b++;
+  return [ITEMS[a].from, ITEMS[b].to];
+}
+const srcAt = (it, t) => it.src0 + (t - it.from) * it.speed;
+function frameIndex(s) {
+  let lo = 0, hi = FR.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (FR[mid][0] <= s) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+const urlAt = (s) => {
+  let u = "guard-desk.vercel.app/live";
+  for (const [at, url] of DM.urls) if (s >= at) u = url;
+  return u;
+};
+
+function card(it, t) {
+  const k = t - it.from, d = it.to - it.from;
+  const a = Math.min(ease(k / 0.5), ease((it.to - t) / 0.45));
+  if (it.key === "intro") {
+    shield(W / 2, 360, 120, clamp(k / 1.4), a);
+    text("Guard Desk", W / 2, 560, { size: 112, weight: 800, align: "center", alpha: ease((k - 0.8) / 0.7) * a });
+    text("A real run, start to finish", W / 2, 632, { size: 42, weight: 600, font: BODY, color: FG, align: "center", alpha: ease((k - 1.3) / 0.7) * a });
+    text(`Recorded on the live site, ${DM.take.date}. Sped up where nothing happens; real time when it matters.`, W / 2, 712, { size: 26, weight: 500, font: BODY, color: MUTED, align: "center", alpha: ease((k - 2.0) / 0.7) * a });
+    return;
+  }
+  if (it.key === "end") {
+    const out = ease((TOTAL - t) / 1.2);
+    shield(W / 2, 330, 100, clamp(k / 1.2), out);
+    text("Guard Desk", W / 2, 520, { size: 112, weight: 800, align: "center", alpha: ease((k - 0.5) / 0.7) * out });
+    text(`Everything you saw was a real run on ${DM.take.repo}.`, W / 2, 592, { size: 36, weight: 500, font: BODY, color: MUTED, align: "center", alpha: ease((k - 1.0) / 0.7) * out });
+    text("guard-desk.vercel.app", W / 2, 720, { size: 42, weight: 600, font: MONO, color: LIVE, align: "center", alpha: ease((k - 1.6) / 0.7) * out });
+    text("github.com/f20230125-sudo/guard-desk", W / 2, 774, { size: 26, weight: 400, font: MONO, color: MUTED, align: "center", alpha: ease((k - 2.0) / 0.7) * out });
+    AGENTS.forEach((ag, i) => face(W / 2 + (i - 2) * 92, 870, 32, ag.color, { mood: "happy", blink: blinkAt(t, i + 1), alpha: ease((k - 2.4 - i * 0.12) / 0.5) * out }));
+    return;
+  }
+  const ch = it.chapter;
+  const ag = ch.agent ? AG[ch.agent] : null;
+  const line = LINES.find((l) => Math.abs(l[3] - (it.from + 0.6)) < 0.01);
+  const talking = line && t >= line[3] && t <= line[3] + (line[2] - line[1]) ? 0.4 + 0.6 * Math.abs(Math.sin(t * 15)) : 0;
+  const x0 = 360;
+  if (ag) {
+    const pk = back(k / 0.55);
+    g.save(); g.translate(x0, 470); g.scale(pk, pk); g.translate(-x0, -470);
+    if (talking) { g.beginPath(); g.arc(x0, 470, 150 + 8 * Math.sin(t * 6), 0, Math.PI * 2); g.fillStyle = ag.color + "22"; g.fill(); }
+    face(x0, 470, 128, ag.color, { mood: "happy", talking, blink: blinkAt(t, 3), alpha: a });
+    g.restore();
+  } else {
+    shield(x0, 470, 150, clamp(k / 1.0), a);
+  }
+  const dx = (1 - ease((k - 0.1) / 0.6)) * 50;
+  text(`CHAPTER ${it.number}`, 620 + dx, 400, { size: 24, weight: 600, font: MONO, color: ag ? ag.color : LIVE, alpha: a, spacing: 4 });
+  text(ch.title, 616 + dx, 490, { size: 76, weight: 800, alpha: a });
+  text(ch.sub, 620 + dx, 556, { size: 34, weight: 500, font: BODY, color: MUTED, alpha: ease((k - 0.4) / 0.6) * a });
+  if (line) subtitle(line[4], ag ? ag.name : "", t, line[3], line[3] + (line[2] - line[1]));
+}
+
+function caption(t) {
+  const c = DM.captions.find((x) => t >= x.from - 0.2 && t <= x.to + 0.2);
+  if (!c) return;
+  const a = Math.min(ease((t - c.from) / 0.25), ease((c.to - t) / 0.25));
+  const ag = AG[c.agent];
+  g.save(); g.globalAlpha = a;
+  g.font = `600 32px ${BODY}`;
+  const w = Math.min(1600, g.measureText(c.text).width + 140);
+  rrect((W - w) / 2, H - 150, w, 84, 42); g.fillStyle = "rgba(10,10,12,0.9)"; g.fill();
+  g.restore();
+  if (ag) face((W - w) / 2 + 48, H - 108, 24, ag.color, { mood: "happy", talking: 0.5 + 0.5 * Math.abs(Math.sin(t * 12)), alpha: a });
+  text(c.text, (W - w) / 2 + 92, H - 97, { size: 32, weight: 600, font: BODY, alpha: a });
+}
+
+function chapterNow(t) {
+  let ch = null;
+  for (const it of ITEMS) if (it.type === "card" && it.chapter && it.from <= t) ch = it;
+  return ch;
+}
+
+function draw(t) {
+  background(t, 0.5);
+  const it = itemAt(t);
+  if (it.type === "card") card(it, t);
+  else {
+    const [a0, a1] = actOf(t);
+    const s = srcAt(it, t);
+    browser("take", t, a0, a1 - a0, { url: urlAt(s), zoomFrom: 1.0, zoomTo: 1.05, y0: 150 });
+    // the chapter, top left; the speed, top right
+    const ch = chapterNow(t);
+    const fa = Math.min(ease((t - a0) / 0.6), ease((a1 - t) / 0.4));
+    if (ch) text(`CHAPTER ${ch.number} · ${ch.chapter.title.toUpperCase()}`, 220, 108, { size: 22, weight: 600, font: MONO, color: ch.chapter.agent ? AG[ch.chapter.agent].color : LIVE, alpha: fa, spacing: 2 });
+    const fast = it.speed > 1.05;
+    g.save(); g.globalAlpha = fa;
+    const label = fast ? `▶▶ ${Math.round(it.speed)}×` : "● REAL TIME";
+    g.font = `600 22px ${MONO}`;
+    const lw = g.measureText(label).width + 36;
+    rrect(1700 - lw, 80, lw, 42, 21); g.fillStyle = fast ? "rgba(250,178,25,0.16)" : "rgba(108,203,148,0.16)"; g.fill();
+    g.restore();
+    text(label, 1700 - lw / 2, 109, { size: 22, weight: 600, font: MONO, color: fast ? "#fab219" : LIVE, align: "center", alpha: fa });
+    caption(t);
+  }
+  g.fillStyle = "rgba(255,255,255,0.08)"; g.fillRect(0, H - 4, W, 4);
+  g.fillStyle = LIVE; g.fillRect(0, H - 4, W * (t / TOTAL), 4);
+}
+
+// the frame of the run that belongs to output time t
+const cache = {};
+async function prepare(t) {
+  for (const k of Object.keys(current)) delete current[k];
+  const it = itemAt(t);
+  if (it.type !== "clip") return;
+  const i = frameIndex(srcAt(it, t));
+  const file = FR[i][1];
+  if (!cache[file]) {
+    const img = new Image();
+    img.src = DIR + file;
+    await img.decode();
+    cache[file] = img;
+  }
+  current.take = cache[file];
+  const keys = Object.keys(cache);
+  if (keys.length > 30) for (const k of keys.slice(0, keys.length - 15)) delete cache[k];
+}
+</script>
+</body>
+</html>

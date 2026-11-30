@@ -22,3 +22,4 @@ report/ad/*.mp4
 report/ad/frames/*/
 report/ad/build/
 report/ad/build-render.log
+report/ad/takes/

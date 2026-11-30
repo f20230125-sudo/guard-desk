@@ -222,6 +222,7 @@ def tools_for(ctx: CaseContext) -> list:
                 "severity": a.severity,
                 "cvss": a.cvss,
                 "cwe": a.cwes,
+                "what_to_check_for_this_weakness": checklist(a.cwes) or "no checklist for this weakness",
                 "summary": a.summary,
                 "details": a.details[:2500],
                 "fixed_in": a.fixed_in(ctx.ecosystem, ctx.package),
@@ -386,6 +387,11 @@ The verdicts, precisely:
 - requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.
 
 If case_brief says the sources disagree, say so in a claim and work with the stricter reading.
+If the repository is a library or framework, it is affected when its own code passes outside input to the
+vulnerable code: it is then the path every application built on it uses (a web framework that hands every
+request body to a vulnerable parser is affected). Do not answer not_affected just because it is a library.
+The installed version is in case_brief; when installed_version_in_affected_range is true, do not argue it away
+from the version ranges a manifest allows.
 Before you decide affected, answer two questions with evidence from this repository:
 - Who controls the input that reaches the vulnerable code here? Attacker-controlled input (an HTTP request, an
   uploaded file, a URL from a user) makes it reachable; data the project writes and reads itself does not.
@@ -442,6 +448,60 @@ def workaround(details: str | None) -> str | None:
     return text[:600] or None
 
 
+# What usually has to be true for a weakness class to be exploitable, beyond the version: the
+# question an analyst asks first. Shown to Trace in the case brief; the critic checks that an
+# "affected" verdict answered it. Keywords say what an answer looks like.
+CWE_CHECKS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "CWE-444": (
+        "Request smuggling needs a front-end proxy or load balancer in front of this server that parses requests "
+        "differently. Does the project define such a deployment? A server on its own, or a deployment the project does "
+        "not define, means requires_environment.",
+        ("proxy", "front-end", "frontend", "load balancer", "reverse", "deployment", "nginx", "in front"),
+    ),
+    "CWE-502": (
+        "Deserialization needs attacker-controlled data reaching the deserializer. Where does the data come from (who "
+        "writes it), and is this path enabled by default? An allow-list or setting that gates it (for example a list of "
+        "allowed classes) means requires_configuration; data the project writes and reads itself is not attacker-controlled.",
+        (
+            "allow",
+            "enabled",
+            "default",
+            "setting",
+            "config",
+            "who writes",
+            "written by",
+            "comes from",
+            "source of the data",
+        ),
+    ),
+    "CWE-400": (
+        "Resource exhaustion needs an attacker to send the input that reaches the code (a request body, an upload, a URL). "
+        "Code a framework runs on every request counts.",
+        ("request", "upload", "user", "attacker", "input", "url", "body"),
+    ),
+    "CWE-1333": (
+        "ReDoS needs attacker-controlled text reaching the regular expression.",
+        ("request", "user", "attacker", "input", "url", "header", "body"),
+    ),
+    "CWE-770": (
+        "Unbounded allocation needs an attacker to send the input that reaches it (a request body, an upload).",
+        ("request", "upload", "user", "attacker", "input", "body"),
+    ),
+    "CWE-489": (
+        "A debug feature is only exposed when debug mode is on. Is it on by default, or only with a flag?",
+        ("debug", "flag", "default", "enabled", "setting"),
+    ),
+    "CWE-22": (
+        "Path traversal needs user input reaching the path that is opened.",
+        ("request", "user", "input", "attacker", "param", "query", "url", "upload"),
+    ),
+}
+
+
+def checklist(cwes: list[str] | None) -> list[str]:
+    return [CWE_CHECKS[c][0] for c in (cwes or []) if c in CWE_CHECKS]
+
+
 def _is_external(citation: str) -> bool:
     return citation.startswith(("adv:", "fix:", "kb:", "log:", "http"))
 
@@ -475,6 +535,14 @@ def make_critic(ctx: CaseContext):
         if verdict["status"] == "affected":
             if verdict["justification"] != "vulnerable":
                 return "An affected verdict must use the justification 'vulnerable'."
+            needed = [CWE_CHECKS[c] for c in (getattr(ctx.advisory, "cwes", None) or []) if c in CWE_CHECKS]
+            text_of_conds = " ".join(c["condition"].lower() for c in conds)
+            missing = [q for q, words in needed if not any(w in text_of_conds for w in words)]
+            if missing:
+                return (
+                    "Before this counts as affected, answer the question for this kind of weakness as a condition, with "
+                    f"evidence from the repository: {missing[0]}"
+                )
             if wa and not any(
                 "workaround" in c["condition"].lower()
                 or "mitigat" in c["condition"].lower()
