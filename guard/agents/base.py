@@ -140,7 +140,17 @@ def run_agent(
                         )
                     )
                     continue
-                problem = critic(answer) if critic and critiques < max_critiques else None
+                problem = critic(answer) if critic else None
+                if problem and critiques >= max_critiques:
+                    # Out of critiques: keep the answer, but say plainly which check it still fails.
+                    answer["_unresolved"] = problem
+                    events.emit(
+                        "reflect",
+                        f"Accepted after {critiques} checks, still failing one: {problem}",
+                        agent=agent,
+                        data={"unresolved": problem},
+                    )
+                    problem = None
                 if problem:
                     critiques += 1
                     events.emit(

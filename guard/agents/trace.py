@@ -8,6 +8,7 @@ the fix diff to learn what the vulnerable code is, then searches the repository 
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -230,6 +231,7 @@ def tools_for(ctx: CaseContext) -> list:
                     in_osv_range(ctx.ecosystem, ctx.version, x) for x in a.affected_for(ctx.ecosystem, ctx.package)
                 ),
                 "vulnerable_functions_named_by_advisory": a.vulnerable_functions,
+                "workaround_named_by_advisory": workaround(a.details) or "none",
                 "sources_disagree": a.conflicts or "no",
                 "cite_as": f"adv:{a.id}#0",
             }
@@ -346,6 +348,10 @@ The verdicts, precisely:
 - requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.
 
 If case_brief says the sources disagree, say so in a claim and work with the stricter reading.
+If case_brief names a workaround (for example a minimum version of a sub-dependency), check whether the
+repository already meets it (the lockfile shows installed sub-dependency versions). If it does, the
+repository is not affected (code_not_reachable for a patched sub-dependency, requires_configuration for a
+setting).
 
 Cite every claim: code as path:line exactly as tool results show it (for example src/app/config.py:42),
 and advisory or fix evidence by its id (for example adv:GHSA-xxxx#0 or fix:GHSA-xxxx:symbols)."""
@@ -375,6 +381,22 @@ def _code_cites(cond: dict) -> list[str]:
     ]
 
 
+_WA_HEAD = re.compile(r"^#{1,4}\s*(workarounds?|mitigations?)\b.*$", re.I | re.M)
+
+
+def workaround(details: str | None) -> str | None:
+    """The advisory's own Workaround or Mitigation section, if it has one."""
+    if not details:
+        return None
+    m = _WA_HEAD.search(details)
+    if not m:
+        return None
+    rest = details[m.end() :]
+    nxt = re.search(r"^#{1,4}\s", rest, re.M)
+    text = " ".join(rest[: nxt.start() if nxt else None].split())
+    return text[:600] or None
+
+
 def make_critic(ctx: CaseContext):
     """Reflection: deterministic checks a verdict must pass before it is accepted."""
     declared = (
@@ -383,11 +405,27 @@ def make_critic(ctx: CaseContext):
         else False
     )
 
+    wa = workaround(ctx.advisory.details) if ctx.advisory else None
+    wa_terms = {t.lower() for t in re.findall(r"`([^`]{2,40})`", wa or "")}
+
     def critic(verdict: dict) -> str | None:
         conds = verdict.get("conditions") or []
+        if any(c["met"] == "yes" and not c.get("citations") for c in conds):
+            return "Every condition marked met: yes needs a citation showing where it is met."
         if verdict["status"] == "affected":
             if verdict["justification"] != "vulnerable":
                 return "An affected verdict must use the justification 'vulnerable'."
+            if wa and not any(
+                "workaround" in c["condition"].lower()
+                or "mitigat" in c["condition"].lower()
+                or any(t in c["condition"].lower() for t in wa_terms)
+                for c in conds
+            ):
+                return (
+                    f'The advisory names a workaround: "{wa[:300]}". Check whether this repository already meets it '
+                    "(for example a patched sub-dependency in the lockfile) and add it as a condition with evidence. "
+                    "If it is already met, the repository is not affected."
+                )
             if not any(c["met"] == "yes" and _code_cites(c) for c in conds):
                 return (
                     "Your affected verdict rests only on the version or the manifest. Being installed is not being exposed: "
@@ -441,6 +479,9 @@ def analyse(
         verdict["citation_validity"] = round(rate, 3)
         verdict["unsupported_claims"] = sum(1 for c in claims if not c["supported"])
         verdict["models"] = sorted(set(out.models))
+        if verdict.get("_unresolved"):
+            verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
+            verdict.setdefault("open_questions", []).append(f"Needs a person's look: {verdict['_unresolved']}")
         line = f"Verdict on {advisory_id}: {verdict['status'].replace('_', ' ')} ({verdict['justification'].replace('_', ' ')}), confidence {verdict['confidence']:.2f}. Citations valid: {rate:.0%}."
         events.emit("verdict", line, agent="trace", data={"verdict": verdict})
     else:

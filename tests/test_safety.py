@@ -151,6 +151,45 @@ def test_critic_rejects_affected_on_version_alone(tmp_path):
     assert critic(ok) is None
 
 
+ADV_WITH_WORKAROUND = (
+    "## Impact\n\nA memory bug in an upstream library can lead to RCE.\n\n"
+    "## Workaround\n\nEnsure the version of `sharp` used by Next.js is greater than or equal to `0.35.5`.\n\n"
+    "## Credits\n\nSomeone."
+)
+
+
+def test_workaround_section_is_found():
+    wa = trace.workaround(ADV_WITH_WORKAROUND)
+    assert wa.startswith("Ensure the version of `sharp`") and "Credits" not in wa
+    assert trace.workaround("## Impact\n\nNo workaround section here.") is None
+    assert trace.workaround(None) is None
+
+
+def test_critic_makes_affected_address_the_advisory_workaround(tmp_path):
+    from types import SimpleNamespace
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(details=ADV_WITH_WORKAROUND)
+    critic = trace.make_critic(ctx)
+    calls = {"condition": "serves images through the optimizer", "met": "yes", "citations": ["app.py:1"]}
+    assert "names a workaround" in critic(_verdict("affected", "vulnerable", [calls]))
+    checked = {"condition": "sharp is older than 0.35.5", "met": "yes", "citations": ["package-lock.json:7253"]}
+    assert critic(_verdict("affected", "vulnerable", [calls, checked])) is None
+
+
+def test_critic_wants_a_citation_for_every_met_condition(tmp_path):
+    critic = trace.make_critic(_ctx(tmp_path, True))
+    v = _verdict(
+        "affected",
+        "vulnerable",
+        [
+            {"condition": "calls the parser", "met": "yes", "citations": ["app.py:1"]},
+            {"condition": "runs on Linux", "met": "yes", "citations": []},
+        ],
+    )
+    assert "needs a citation" in critic(v)
+
+
 def test_critic_rejects_not_present_when_declared(tmp_path):
     critic = trace.make_critic(_ctx(tmp_path, True))
     v = _verdict("not_affected", "code_not_present", [{"condition": "x", "met": "no", "citations": []}])
