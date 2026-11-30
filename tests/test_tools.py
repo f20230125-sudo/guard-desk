@@ -1,0 +1,182 @@
+import json
+
+import pytest
+
+from guard.tools import advisories, manifests, versions
+from guard.tools.codesearch import Workspace
+
+# ---------- manifests ----------
+
+PACKAGE_JSON = json.dumps({"dependencies": {"next": "16.3.8", "react": "^19.2.0"}, "devDependencies": {"eslint": "^9"}})
+LOCK_V3 = json.dumps(
+    {
+        "lockfileVersion": 3,
+        "packages": {
+            "": {"dependencies": {"next": "16.3.8", "react": "^19.2.0"}, "devDependencies": {"eslint": "^9"}},
+            "node_modules/next": {"version": "16.3.8"},
+            "node_modules/react": {"version": "19.2.8"},
+            "node_modules/eslint": {"version": "9.30.0", "dev": True},
+            "node_modules/next/node_modules/postcss": {"version": "8.4.31"},
+            "node_modules/@img/sharp": {"version": "0.34.1", "name": "@img/sharp"},
+        },
+    }
+)
+
+
+def test_package_lock_v3_marks_direct_and_dev():
+    deps = manifests.parse_package_lock(LOCK_V3, "web/package-lock.json")
+    by = {d.name: d for d in deps}
+    assert by["next"].version == "16.3.8" and by["next"].direct and not by["next"].dev
+    assert by["eslint"].dev
+    assert not by["postcss"].direct  # nested: a dependency of next
+    assert by["@img/sharp"].version == "0.34.1"
+
+
+def test_merge_prefers_lockfile_and_keeps_declared_spec():
+    deps = manifests.merge({"web/package.json": PACKAGE_JSON, "web/package-lock.json": LOCK_V3})
+    react = next(d for d in deps if d.name == "react")
+    assert react.version == "19.2.8" and react.spec == "^19.2.0" and react.direct
+
+
+def test_requirements_and_pyproject():
+    reqs = manifests.parse_requirements(
+        "Flask==2.2.5\nrequests>=2.31  # http\n-e .\ngit+https://x\nJinja2 == 3.1.4 ; python_version>'3'\n",
+        "requirements.txt",
+    )
+    by = {d.name: d for d in reqs}
+    assert by["flask"].version == "2.2.5" and by["requests"].version is None and by["jinja2"].version == "3.1.4"
+    py = manifests.parse_pyproject(
+        '[project]\ndependencies=["httpx==0.28.1","pydantic>=2"]\n[project.optional-dependencies]\ndev=["pytest==8.3.0"]\n',
+        "pyproject.toml",
+    )
+    by = {d.name: d for d in py}
+    assert by["httpx"].version == "0.28.1" and by["pytest"].dev and by["pydantic"].version is None
+
+
+def test_uv_lock_and_go_mod():
+    lock = '[[package]]\nname = "Flask"\nversion = "3.0.0"\n[[package]]\nname = "me"\nversion = "0.1.0"\nsource = { editable = "." }\n'
+    assert [(d.name, d.version) for d in manifests.parse_toml_lock(lock, "uv.lock")] == [("flask", "3.0.0")]
+    gomod = "module x\n\ngo 1.22\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.9.1\n\tgolang.org/x/net v0.17.0 // indirect\n)\nrequire github.com/a/b v0.1.0\n"
+    deps = manifests.parse_go_mod(gomod, "go.mod")
+    assert ("github.com/gin-gonic/gin", "1.9.1", True) in [(d.name, d.version, d.direct) for d in deps]
+    assert ("golang.org/x/net", "0.17.0", False) in [(d.name, d.version, d.direct) for d in deps]
+    assert any(d.name == "github.com/a/b" for d in deps)
+
+
+def test_is_manifest_skips_vendored():
+    assert manifests.is_manifest("web/package-lock.json")
+    assert manifests.is_manifest("requirements-dev.txt")
+    assert not manifests.is_manifest("web/node_modules/x/package.json")
+    assert not manifests.is_manifest("tests/fixtures/package.json")
+
+
+# ---------- versions ----------
+
+
+def test_semver_ordering_with_prereleases():
+    p = versions.SemVer.parse
+    assert p("1.0.0-alpha") < p("1.0.0-alpha.1") < p("1.0.0-beta") < p("1.0.0")
+    assert p("16.4.1") > p("16.3.8") and p("v2.0.0") == p("2.0.0")
+
+
+NEXT_AFFECTED = {
+    "package": {"ecosystem": "npm", "name": "next"},
+    "ranges": [
+        {
+            "type": "SEMVER",
+            "events": [{"introduced": "10.0.0"}, {"fixed": "15.5.28"}, {"introduced": "16.0.0"}, {"fixed": "16.4.1"}],
+        }
+    ],
+}
+
+
+def test_osv_range_two_branches():
+    assert versions.in_osv_range("npm", "16.3.8", NEXT_AFFECTED)
+    assert not versions.in_osv_range("npm", "16.4.1", NEXT_AFFECTED)
+    assert versions.in_osv_range("npm", "15.5.27", NEXT_AFFECTED)
+    assert not versions.in_osv_range("npm", "15.5.28", NEXT_AFFECTED)
+    assert not versions.in_osv_range("npm", "9.9.9", NEXT_AFFECTED)
+
+
+def test_last_affected_and_open_ranges():
+    a = {"ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"last_affected": "2.2.5"}]}]}
+    assert versions.in_osv_range("PyPI", "2.2.5", a) and not versions.in_osv_range("PyPI", "2.2.6", a)
+    open_ = {"ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}]}]}
+    assert versions.in_osv_range("PyPI", "9.0", open_)
+
+
+def test_choose_upgrade_smallest_safe_and_respects_major_rule():
+    avail = ["16.3.8", "16.4.0", "16.4.1-canary.1", "16.4.1", "16.4.6", "17.0.0"]
+    c = versions.choose_upgrade("npm", "16.3.8", avail, [NEXT_AFFECTED])
+    assert (c.version, c.kind) == ("16.4.1", "minor")
+    c2 = versions.choose_upgrade("npm", "16.3.8", avail, [NEXT_AFFECTED], exclude={"16.4.1"})
+    assert c2.version == "16.4.6"
+    blocked = {"ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "17.0.0"}]}]}
+    c3 = versions.choose_upgrade("npm", "16.3.8", avail, [blocked], allow_major=False)
+    assert c3.version is None and "major" in c3.reason
+
+
+def test_bump_kind_zero_major():
+    assert versions.bump_kind("npm", "0.3.1", "0.4.0") == "major"
+    assert versions.bump_kind("PyPI", "2.2.5", "2.3.2") == "minor"
+    assert versions.bump_kind("PyPI", "3.1.4", "3.1.6") == "patch"
+
+
+# ---------- advisories ----------
+
+
+@pytest.mark.parametrize(
+    "vector,score",
+    [
+        ("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", 9.8),
+        ("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N", 6.1),
+        ("CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:L/I:N/A:N", 1.8),
+        ("CVSS:3.0/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N", 5.9),
+        ("CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H", 9.9),
+    ],
+)
+def test_cvss3_matches_published_scores(vector, score):
+    assert advisories.cvss3_base(vector) == score
+
+
+def test_cvss_rejects_v4_and_labels():
+    assert advisories.cvss3_base("CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N") is None
+    assert advisories.label_for(9.8) == "critical" and advisories.label_for(6.1) == "moderate"
+
+
+def _adv(id_, aliases):
+    return advisories.Advisory(id_, aliases, "", "", "high", None, None, [], None, None, [], [])
+
+
+def test_dedupe_prefers_ghsa():
+    out = advisories.dedupe(
+        [
+            _adv("PYSEC-2023-62", ["CVE-2023-30861", "GHSA-m2qf-hxjv-5gpq"]),
+            _adv("GHSA-m2qf-hxjv-5gpq", ["CVE-2023-30861"]),
+        ]
+    )
+    assert [a.id for a in out] == ["GHSA-m2qf-hxjv-5gpq"]
+
+
+# ---------- code search ----------
+
+
+def test_workspace_grep_read_imports(tmp_path):
+    (tmp_path / "web" / "src").mkdir(parents=True)
+    (tmp_path / "web" / "next.config.ts").write_text("export default { images: { unoptimized: true } }\n")
+    (tmp_path / "web" / "src" / "page.tsx").write_text(
+        "import Image from 'next/image';\nexport default () => <Image src='/a.svg' />;\n"
+    )
+    (tmp_path / "app.py").write_text("import yaml\nfrom flask import Flask\n\napp = Flask(__name__)\n")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "x.js").write_text("import Image from 'next/image'\n")
+    ws = Workspace(tmp_path)
+    assert "node_modules/x.js" not in ws.files()
+    assert [h.cite() for h in ws.imports_of("npm", "next")] == ["web/src/page.tsx:1"]
+    assert [h.cite() for h in ws.imports_of("PyPI", "pyyaml")] == ["app.py:1"]
+    assert [h.cite() for h in ws.imports_of("PyPI", "flask")] == ["app.py:2"]
+    assert ws.grep("unoptimized")[0].cite() == "web/next.config.ts:1"
+    assert "web/next.config.ts" in ws.config_files()
+    assert "    1  import yaml" in ws.read("app.py", 1, 2)
+    with pytest.raises(FileNotFoundError):
+        ws.read("../outside.txt")
