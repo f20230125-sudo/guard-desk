@@ -118,7 +118,7 @@ function draw(t) {
   else {
     const [a0, a1] = actOf(t);
     const s = srcAt(it, t);
-    browser("take", t, a0, a1 - a0, { url: urlAt(s), zoomFrom: 1.0, zoomTo: 1.05, y0: 150 });
+    browser("take", t, a0, a1 - a0, { url: urlAt(s), zoomFrom: 1.24, zoomTo: 1.28, y0: 150 });
     // the chapter, top left; the speed, top right
     const ch = chapterNow(t);
     const fa = Math.min(ease((t - a0) / 0.6), ease((a1 - t) / 0.4));
