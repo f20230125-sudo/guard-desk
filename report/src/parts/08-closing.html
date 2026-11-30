@@ -5,7 +5,7 @@
 <tr><td>1. Requirement understanding</td><td>Warden: goal to typed standing orders; asks when the answer changes the plan; assumptions listed</td><td>Floor (goal box, questions); Setup (orders); scenario S2</td></tr>
 <tr><td>2. RAG with references</td><td>Qdrant hybrid search over a knowledge base and a per-case corpus; checked citations; unsupported claims marked</td><td>Case pages; section 4</td></tr>
 <tr><td>3. Three or more collaborating agents</td><td>Five agents with own tools, state and typed answers; verdicts gate fixes; failures send work back</td><td>Team; the handoffs on the Floor</td></tr>
-<tr><td>4. Three or more tools, chosen by the agents</td><td>14 tools via native function calling</td><td>Run pages (every call); section 5</td></tr>
+<tr><td>4. Three or more tools, chosen by the agents</td><td>15 tools via native function calling</td><td>Run pages (every call); section 5</td></tr>
 <tr><td>5. Planning and execution</td><td>Plan as data, validator, parallel dispatch, monitor, replanning with versions</td><td>Floor: "Replanned (version N) because..."; scenarios S3, S6</td></tr>
 <tr><td>6. Human in the loop</td><td>Interrupts for questions, plan review and writes; approve, edit, reject with reasons that persist; write gate</td><td>Floor (waiting for you); scenario S7; tests</td></tr>
 <tr><td>7. Evaluation</td><td>VEX-Bench with expert labels and baselines; nine scenarios including failures and conflicts</td><td>Bench page; section 8</td></tr>
@@ -34,7 +34,7 @@
 
 <h1 id="ack">13. Acknowledgements and references</h1>
 <p><b>Data and services.</b> OSV.dev; GitHub Advisory Database; FIRST EPSS; NIST National Vulnerability Database; MITRE CWE; OWASP Cheat Sheet Series (CC BY-SA 4.0); OpenVEX specification (Apache-2.0); Semantic Versioning 2.0.0 (CC BY 3.0); npm, PyPI and Go module proxy registries; VEX-Bench (MIT): J. Shi et al., "VEX-Bench: Benchmarking LLM Agents for Assessing Exploitability of Software Supply Chain Vulnerabilities", EMNLP 2026, arXiv:2609.08040.</p>
-<p><b>Models.</b> Google Gemini 3.x Flash and Flash-Lite, Gemma 4, Gemini embeddings and text-to-speech (Google AI Studio free tier); Groq-hosted open models (free tier).</p>
+<p><b>Models.</b> Google Gemini 3.x Flash and Flash-Lite, Gemma 4, Gemini embeddings and text-to-speech (Google AI Studio free tier); Groq-hosted open models and Whisper, which transcribes every voice clip to check it says exactly its caption (free tier).</p>
 <p><b>Libraries and platforms.</b> LangGraph, LangChain, Qdrant client, FastAPI, SQLAlchemy, psycopg, httpx, pydantic, packaging, PyNaCl; Next.js, React, Tailwind CSS, lucide icons; Hubot Sans, Mona Sans and Martian Mono fonts (SIL OFL); Vercel, Neon, GitHub Actions; Playwright (to print this report).</p>
 <p><b>Course material.</b> C. Huyen, <em>AI Engineering</em> (O'Reilly), chapter 6 (agents: tools, planning, reflection, failure modes); N. Shinn et al., "Reflexion" (arXiv:2303.11366); the course's LangGraph, Qdrant and agents labs. The site's look reuses my earlier project Agent Desk. Claude (Anthropic) was used as a coding assistant.</p>
 </section>

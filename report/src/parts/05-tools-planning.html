@@ -1,6 +1,6 @@
 <section class="chap">
 <h1 id="tools">5. Tools</h1>
-<p class="lede">Fourteen tools, grouped as in Chip Huyen's <em>AI Engineering</em>, chapter 6: tools that bring knowledge in, tools that extend what the model can compute, and tools that act on the world. The models choose them through native function calling.</p>
+<p class="lede">Fifteen tools, grouped as in Chip Huyen's <em>AI Engineering</em>, chapter 6: tools that bring knowledge in, tools that extend what the model can compute, and tools that act on the world. The models choose them through native function calling.</p>
 <table>
 <tr><th>Tool</th><th>Kind</th><th>Used by</th><th>What it does</th></tr>
 <tr><td>Manifest reader</td><td>knowledge</td><td>Scout</td><td>package-lock v1-3, package.json, uv/poetry/Pipfile locks, requirements, pyproject, go.mod</td></tr>
@@ -11,6 +11,7 @@
 <tr><td>Registries (npm, PyPI, Go)</td><td>knowledge</td><td>Mend</td><td>Released versions, yanked/deprecated, peer requirements, source repository</td></tr>
 <tr><td>Release notes</td><td>knowledge</td><td>Mend</td><td>GitHub releases or CHANGELOG sections between two versions</td></tr>
 <tr><td>Code search, read file, find imports</td><td>knowledge</td><td>Trace</td><td>On an unpacked snapshot; every hit is a citable path:line</td></tr>
+<tr><td>Who uses it</td><td>knowledge</td><td>Trace</td><td>Which of the project's own dependencies pull the affected package in (registry metadata), and where the project imports them: the path for indirect use, such as Flask running Werkzeug</td></tr>
 <tr><td>Retrieval</td><td>knowledge</td><td>Trace</td><td>Hybrid search over the case corpus and the knowledge base</td></tr>
 <tr><td>CVSS 3.x calculator</td><td>capability</td><td>Scout</td><td>Base score from a vector (FIRST specification); tested against published scores</td></tr>
 <tr><td>Version resolver</td><td>capability</td><td>Mend</td><td>Semver/PEP 440 ordering, OSV range checks, smallest safe upgrade, bump kind</td></tr>

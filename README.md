@@ -33,6 +33,13 @@ Each agent has a voice: open the site and press **Meet the team**.
 6. **Human in the loop**: interrupts saved in Postgres for questions, plan review, and every write; approve, edit, or reject with a reason that becomes a standing order. `write()` re-reads the approval record; `tests/test_safety.py` proves no write happens without one. Dry-run by default.
 7. **Evaluation**: `guard/bench/vex.py` (VEX-Bench, expert labels, compared with version matching and the paper's agents) and `guard/bench/scenarios.py` (nine scenarios: ambiguous goal, changed requirements, advisory database down, model out of quota, CI failure, rejection with a reason, conflicting advisory sources, prompt injection, happy path). Results on the site's **Bench** page.
 
+## Watch it work
+
+- **Floor** (`/`): the five agents, the stamped log of every run, open cases, anything waiting for the owner. Press *Meet the team* and each agent introduces itself out loud.
+- **Live** (`/live`): the team's office as an isometric room. Bubbles say what each agent is doing, paper flies on every handoff, and below it each agent's last hour in plain words (built from the log by rules, not by a model).
+- **Fix a repo** (end of `/live`): pick one of my repositories and watch all five agents work on it at `/fix/<thread>`. Dry-run, three a day for visitors, and every write still needs the owner's approval.
+- **Brief** (`/brief`): each requirement of the assignment mapped to where it can be seen.
+
 ## Architecture
 
 ```

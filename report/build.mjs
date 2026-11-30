@@ -96,6 +96,7 @@ const SHOTS = [
   ["brief", "/brief", "The Brief page: each requirement of the assignment mapped to where it can be seen."],
   ["cases", "/cases", "Cases: one advisory meeting one repository, with Trace's verdict."],
   ["bench", "/bench", "The Bench page: VEX-Bench results against version matching, and every case."],
+  ["live", "/live", "The Live page: the agents at work in their office, and what each did in the last hour, in plain words."],
 ];
 if (process.env.SHOTS !== "0") {
   const browser = await chromium.launch();
