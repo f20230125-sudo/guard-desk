@@ -67,6 +67,7 @@ export type DeskEvent = {
   kind: string;
   text: string;
   data: Record<string, unknown>;
+  run_title?: string | null;
 };
 
 export type Run = {

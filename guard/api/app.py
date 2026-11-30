@@ -288,9 +288,21 @@ def list_events(
     if case:
         q = q.where(db.events.c.case_id == case)
     if after:
-        return _rows(q.order_by(db.events.c.id).limit(min(limit, 500)))
-    rows = _rows(q.order_by(db.events.c.id.desc()).limit(min(limit, 500)))
-    return list(reversed(rows))
+        rows = _rows(q.order_by(db.events.c.id).limit(min(limit, 500)))
+    else:
+        rows = list(reversed(_rows(q.order_by(db.events.c.id.desc()).limit(min(limit, 500)))))
+    return _with_run_titles(rows)
+
+
+def _with_run_titles(rows: list[dict]) -> list[dict]:
+    """Each event carries its run's title, so a run whose first events are out of the window still has a name."""
+    ids = {r["run_id"] for r in rows if r.get("run_id")}
+    if ids:
+        with db.tx() as conn:
+            titles = dict(conn.execute(select(db.runs.c.id, db.runs.c.title).where(db.runs.c.id.in_(ids))).all())
+        for r in rows:
+            r["run_title"] = titles.get(r.get("run_id"))
+    return rows
 
 
 @app.get("/api/runs")

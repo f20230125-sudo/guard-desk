@@ -85,7 +85,7 @@ export function RunCard({ g, all = false }: { g: RunGroup; all?: boolean }) {
   const shown = all ? g.events : g.events.filter((e) => FLOOR_KINDS.has(e.kind));
   const last = g.events[g.events.length - 1];
   const running = !["done", "failed"].includes(last.kind);
-  const title = g.first.text.replace(/^Started: /, "");
+  const title = g.first.run_title ?? g.first.text.replace(/^Started: /, "");
   const models = g.counts.model ?? 0;
   const tools = g.counts.tool ?? 0;
   return (
