@@ -78,6 +78,10 @@ def list_repos(owner: str) -> list[Repo]:
         page += 1
 
 
+class EmptyRepository(Exception):
+    """The repository has no commits yet, so there is nothing to check."""
+
+
 def head_sha(full_name: str, branch: str, etag: str | None = None) -> tuple[str | None, str | None, bool]:
     """(sha, etag, changed). A 304 answer costs no quota and means nothing changed.
     When the REST quota is used up, `git ls-remote` answers instead (it has no quota)."""
@@ -89,11 +93,14 @@ def head_sha(full_name: str, branch: str, etag: str | None = None) -> tuple[str 
             headers=_headers() | {"Accept": "application/vnd.github.sha"},
             etag=etag,
             retries=0,
+            ok=(200, 409),
         )
     except http.ToolUnavailable:
         sha = _git_head(full_name, branch)
         changed = etag != f"git:{sha}"
         return (sha if changed else None), f"git:{sha}", changed
+    if resp.status_code == 409:  # GitHub's answer for a repository with no commits
+        raise EmptyRepository(full_name)
     if resp.status_code == 304:
         return None, etag, False
     return resp.text.strip(), resp.headers.get("ETag"), True
@@ -113,6 +120,8 @@ def _git(*args: str, cwd: Path | None = None, timeout: int = 120) -> str:
 def _git_head(full_name: str, branch: str) -> str:
     out = _git("ls-remote", f"https://github.com/{full_name}.git", f"refs/heads/{branch}")
     if not out.strip():
+        if not _git("ls-remote", "--heads", f"https://github.com/{full_name}.git").strip():
+            raise EmptyRepository(full_name)
         raise http.ToolUnavailable("git", f"no branch {branch} on {full_name}")
     return out.split()[0]
 

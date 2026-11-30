@@ -47,8 +47,13 @@ def sweep_repo(full_name: str, branch: str, result: SweepResult, force: bool = F
     with db.tx() as conn:
         row = conn.execute(select(db.repos).where(db.repos.c.id == full_name)).mappings().first()
     etag = None if force or not row else row["etag"]
-    sha, new_etag, changed = github.head_sha(full_name, branch, etag)
     result.checked += 1
+    try:
+        sha, new_etag, changed = github.head_sha(full_name, branch, etag)
+    except github.EmptyRepository:
+        result.unchanged += 1
+        events.emit("tool", f"{full_name}: empty repository (no commits), nothing to check.", agent="scout")
+        return
     if not changed:
         result.unchanged += 1
         events.emit("tool", f"{full_name}: nothing changed since the last check (free 304).", agent="scout")

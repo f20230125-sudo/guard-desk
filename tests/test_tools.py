@@ -208,3 +208,27 @@ def test_conflicting_sources_keep_the_stricter_reading(monkeypatch):
     assert a.severity == "critical"
     assert any("Severity differs" in c for c in a.conflicts)
     assert any("1.2.0" in c and "1.3.0" in c for c in a.conflicts)
+
+
+def test_empty_repository_is_a_quiet_skip(tmp_path, monkeypatch):
+    import httpx
+
+    from guard import cases, db
+    from guard.config import reset_settings
+    from guard.tools import github, http
+
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 't.sqlite').as_posix()}")
+    reset_settings()
+    db.reset_engine()
+    db.init_db()
+    http.set_client(httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(409))))
+    try:
+        with pytest.raises(github.EmptyRepository):
+            github.head_sha("me/empty", "main")
+        res = cases.SweepResult()
+        cases.sweep_repo("me/empty", "main", res)
+        assert res.checked == 1 and res.unchanged == 1 and not res.failed
+    finally:
+        http.set_client(None)
+        db.reset_engine()
+        reset_settings()
