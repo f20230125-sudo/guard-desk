@@ -159,7 +159,7 @@ def choose_upgrade(
         candidates.append((v, text))
     candidates.sort()
     blocked_major = None
-    for v, text in candidates:
+    for _v, text in candidates:
         if any(in_osv_range(ecosystem, text, a) for a in affected_entries):
             continue
         kind = bump_kind(ecosystem, current, text)

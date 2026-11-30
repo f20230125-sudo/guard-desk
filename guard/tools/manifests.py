@@ -159,7 +159,7 @@ def parse_pyproject(text: str, path: str) -> list[Dep]:
     groups: list[tuple[list[str], bool]] = [(project.get("dependencies") or [], False)]
     for extra, reqs in (project.get("optional-dependencies") or {}).items():
         groups.append((reqs, extra in {"dev", "test", "tests", "lint", "docs"}))
-    for name, reqs in (data.get("dependency-groups") or {}).items():
+    for _group, reqs in (data.get("dependency-groups") or {}).items():
         groups.append(([r for r in reqs if isinstance(r, str)], True))
     for reqs, dev in groups:
         for r in reqs:
