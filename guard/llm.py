@@ -33,6 +33,7 @@ TIERS: dict[str, list[tuple[str, str]]] = {
         ("gemini", "gemini-3.8-flash"),
         ("gemini", "gemini-3.7-flash"),
         ("gemini", "gemini-3.6-flash"),
+        ("gemini", "gemini-3-flash-preview"),
         ("gemini", "gemini-3.5-flash-lite"),
         ("groq", "openai/gpt-oss-120b"),
         ("gemini", "gemini-3.1-flash-lite"),
@@ -41,6 +42,8 @@ TIERS: dict[str, list[tuple[str, str]]] = {
     "fast": [
         ("gemini", "gemini-3.5-flash-lite"),
         ("gemini", "gemini-3.1-flash-lite"),
+        # each free-tier model has its own daily limit, so this adds capacity when the first two are spent
+        ("gemini", "gemini-3-flash-preview"),
         ("groq", "openai/gpt-oss-120b"),
         ("gemini", "gemma-4-31b-it"),
         ("groq", "qwen/qwen3.8-27b"),
