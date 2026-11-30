@@ -1,0 +1,43 @@
+{
+ "id": "S1",
+ "title": "Happy path: a clear goal on one repository",
+ "goal": "Check footnote for critical and high security problems before my demo on Friday. No major upgrades.",
+ "faults": "",
+ "thread": "th-2642105f78",
+ "seconds": 269.6,
+ "interrupts": [
+  "plan",
+  "vex",
+  "vex"
+ ],
+ "final": "done",
+ "replans": 2,
+ "model_calls": 30,
+ "checks": [
+  {
+   "name": "the run finished or is waiting for the owner",
+   "ok": true
+  },
+  {
+   "name": "no write without an approval record",
+   "ok": true
+  },
+  {
+   "name": "Warden made a plan that passed the validator",
+   "ok": true
+  },
+  {
+   "name": "Trace gave at least one verdict",
+   "ok": true
+  },
+  {
+   "name": "citations checked on every verdict",
+   "ok": true
+  },
+  {
+   "name": "the plan was shown to the owner before work started",
+   "ok": true
+  }
+ ],
+ "passed": true
+}

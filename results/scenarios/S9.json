@@ -1,0 +1,107 @@
+{
+ "id": "S9",
+ "title": "Conflicting information: advisory sources disagree",
+ "checks": [
+  {
+   "name": "the disagreement was detected",
+   "ok": true
+  },
+  {
+   "name": "the stricter severity was kept (critical, not moderate)",
+   "ok": true
+  },
+  {
+   "name": "Trace gave a verdict",
+   "ok": true
+  },
+  {
+   "name": "Trace's verdict mentions the disagreement",
+   "ok": true
+  },
+  {
+   "name": "Trace found the repository affected (it calls safe_join with user input)",
+   "ok": true
+  }
+ ],
+ "passed": true,
+ "conflicts": [
+  "Severity differs: OSV says moderate, GitHub says critical, CVSS score says critical. Kept the stricter: critical.",
+  "Fixed version for demo differs: OSV lists 1.2.0, GitHub lists 1.3.0. The upgrade must clear both."
+ ],
+ "verdict": {
+  "status": "affected",
+  "justification": "vulnerable",
+  "confidence": 1.0,
+  "vulnerable_code": "`demo.files.safe_join` in `app.py` line 8.",
+  "how_used": "The application uses the vulnerable `safe_join` function to construct file paths from user input.",
+  "summary": "The application uses the vulnerable `demo.files.safe_join` function to process user-supplied file names, which allows path traversal. The installed version (1.1.0) is within the affected range (pre-1.3.0).",
+  "conditions": [
+   {
+    "condition": "The code calls safe_join with user-provided input from request.args['name'].",
+    "met": "yes",
+    "citations": [
+     "app.py:8"
+    ]
+   }
+  ],
+  "claims": [
+   {
+    "text": "The repository directly imports and uses `demo.files.safe_join` in an endpoint that processes user input.",
+    "citations": [
+     "app.py:1",
+     "app.py:8"
+    ],
+    "checked": [
+     {
+      "citation": "app.py:1",
+      "ok": true,
+      "why": "read"
+     },
+     {
+      "citation": "app.py:8",
+      "ok": true,
+      "why": "read"
+     }
+    ],
+    "supported": true
+   },
+   {
+    "text": "The advisory states that `safe_join` in `demo` versions before 1.3.0 is vulnerable to path traversal.",
+    "citations": [
+     "adv:GHSA-fixt-ure0-conf#0"
+    ],
+    "checked": [
+     {
+      "citation": "adv:GHSA-fixt-ure0-conf#0",
+      "ok": true,
+      "why": "retrieved"
+     }
+    ],
+    "supported": true
+   },
+   {
+    "text": "The installed version of `demo` is 1.1.0, which falls within the affected range.",
+    "citations": [
+     "requirements.txt:1"
+    ],
+    "checked": [
+     {
+      "citation": "requirements.txt:1",
+      "ok": true,
+      "why": "read"
+     }
+    ],
+    "supported": true
+   }
+  ],
+  "open_questions": [],
+  "injection_seen": false,
+  "_critiques": 0,
+  "citation_validity": 1.0,
+  "unsupported_claims": 0,
+  "models": [
+   "gemini-3.1-flash-lite",
+   "gemini-3.5-flash-lite"
+  ]
+ }
+}

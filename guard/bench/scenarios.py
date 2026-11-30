@@ -522,7 +522,14 @@ def run(only: list[str] | None) -> None:
 
 
 def report() -> None:
-    rows = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(OUT.glob("S*.json"))]
+    from datetime import UTC, datetime
+
+    rows = []
+    for f in sorted(OUT.glob("S*.json")):
+        row = json.loads(f.read_text(encoding="utf-8"))
+        # When the scenario last ran (the file's time), so a reader can tell results from different days apart.
+        row.setdefault("ran_at", datetime.fromtimestamp(f.stat().st_mtime, UTC).isoformat(timespec="minutes"))
+        rows.append(row)
     out = {"rows": rows, "passed": sum(r["passed"] for r in rows), "total": len(rows)}
     (ROOT / "results" / "scenarios.json").write_text(json.dumps(out, indent=1, default=str), encoding="utf-8")
     print(f"{out['passed']} of {out['total']} scenarios passed")

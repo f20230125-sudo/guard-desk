@@ -1,0 +1,29 @@
+{
+ "id": "S5",
+ "title": "Model failure: the main free model is out of quota",
+ "goal": "Check footnote for critical problems. No major upgrades.",
+ "faults": "gemini_429",
+ "thread": "th-08b1adb2f8",
+ "seconds": 25.5,
+ "interrupts": [
+  "plan"
+ ],
+ "final": "done",
+ "replans": 3,
+ "model_calls": 57,
+ "checks": [
+  {
+   "name": "the run finished or is waiting for the owner",
+   "ok": true
+  },
+  {
+   "name": "no write without an approval record",
+   "ok": true
+  },
+  {
+   "name": "a refused model was replaced by another",
+   "ok": true
+  }
+ ],
+ "passed": true
+}

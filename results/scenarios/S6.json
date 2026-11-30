@@ -1,0 +1,39 @@
+{
+ "id": "S6",
+ "title": "CI failure: the chosen upgrade breaks the build",
+ "goal": "Fix the critical next advisory in footnote that Trace already confirmed. No major upgrades.",
+ "faults": "ci_fail",
+ "thread": "th-73aa989a12",
+ "seconds": 66.7,
+ "interrupts": [],
+ "final": "done",
+ "replans": 2,
+ "model_calls": 15,
+ "checks": [
+  {
+   "name": "the run finished or is waiting for the owner",
+   "ok": true
+  },
+  {
+   "name": "no write without an approval record",
+   "ok": true
+  },
+  {
+   "name": "Mend chose a version and CI ran it",
+   "ok": true
+  },
+  {
+   "name": "the failed CI run was seen",
+   "ok": true
+  },
+  {
+   "name": "Warden replanned after the failure",
+   "ok": true
+  },
+  {
+   "name": "the failed version was recorded so it is not tried again",
+   "ok": true
+  }
+ ],
+ "passed": true
+}
