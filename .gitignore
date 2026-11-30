@@ -19,3 +19,6 @@ report/ad/footage/*.webm
 report/ad/*.webm
 report/ad/preview/
 report/ad/*.mp4
+report/ad/frames/*/
+report/ad/build/
+report/ad/build-render.log

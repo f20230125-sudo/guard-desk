@@ -1,11 +1,12 @@
-// Renders the ad: serves the repository locally, opens studio.html in Chromium with the real
-// numbers and voice timings, and saves what the page records (canvas + synthesised music + the
-// agents' voices) to guard-desk-ad.webm.
+// Renders the ad, frame by frame: serves the repository locally, opens studio.html in Chromium
+// with the real numbers and voice timings, receives every encoded frame and the offline-rendered
+// soundtrack, then lets FFmpeg make the final MP4 (H.264 at 60 fps, AAC audio).
 //
-//   node render.mjs              (record the ad)
-//   node render.mjs preview 3 12 30   (still frames at those seconds, to check the layout)
+//   node render.mjs                    (the ad: guard-desk-ad.mp4)
+//   node render.mjs preview 3 12 30    (still frames at those seconds)
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { appendFileSync, createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 
@@ -14,9 +15,21 @@ const ROOT = path.join(here, "..", "..");
 const require = createRequire("D:/claude-workspace/flowboard/package.json");
 const { chromium } = require("playwright");
 const API = process.env.API ?? "https://guard-desk-api.vercel.app";
+const FFMPEG = process.env.FFMPEG ?? findFfmpeg();
 
-// ---------- a small static server (with byte ranges, so the videos can seek) ----------
-const TYPES = { ".html": "text/html", ".webm": "video/webm", ".wav": "audio/wav", ".json": "application/json", ".js": "text/javascript" };
+function findFfmpeg() {
+  const base = path.join(process.env.LOCALAPPDATA ?? "", "Microsoft", "WinGet", "Packages");
+  if (existsSync(base))
+    for (const d of readdirSync(base).filter((x) => x.startsWith("Gyan.FFmpeg")))
+      for (const sub of readdirSync(path.join(base, d))) {
+        const exe = path.join(base, d, sub, "bin", "ffmpeg.exe");
+        if (existsSync(exe)) return exe;
+      }
+  return "ffmpeg";
+}
+
+// ---------- a small static server ----------
+const TYPES = { ".html": "text/html", ".jpg": "image/jpeg", ".wav": "audio/wav", ".json": "application/json" };
 const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
   const file = path.join(ROOT, rel);
@@ -24,31 +37,18 @@ const server = http.createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
-  const size = statSync(file).size;
-  const type = TYPES[path.extname(file)] ?? "application/octet-stream";
-  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
-  if (range) {
-    const start = range[1] ? Number(range[1]) : 0;
-    const end = range[2] ? Number(range[2]) : size - 1;
-    res.writeHead(206, { "Content-Type": type, "Content-Range": `bytes ${start}-${end}/${size}`, "Accept-Ranges": "bytes", "Content-Length": end - start + 1 });
-    createReadStream(file, { start, end }).pipe(res);
-  } else {
-    res.writeHead(200, { "Content-Type": type, "Content-Length": size, "Accept-Ranges": "bytes" });
-    createReadStream(file).pipe(res);
-  }
+  res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream", "Content-Length": statSync(file).size });
+  createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(4777, "127.0.0.1", r));
 
 // ---------- what the ad says: real numbers and real voice lines ----------
-const clips = JSON.parse(readFileSync(path.join(here, "footage", "clips.json"), "utf8"));
+const clips = JSON.parse(readFileSync(path.join(here, "frames", "clips.json"), "utf8"));
 const seg = JSON.parse(readFileSync(path.join(here, "segments.json"), "utf8"));
 const vex = JSON.parse(readFileSync(path.join(ROOT, "results", "vex_bench.json"), "utf8"));
 const scen = JSON.parse(readFileSync(path.join(ROOT, "results", "scenarios.json"), "utf8"));
 const floor = await (await fetch(`${API}/api/floor`)).json();
-const pick = (who, firstIdx, lastIdx = firstIdx) => {
-  const s = seg[who];
-  return { from: s[firstIdx].start, to: s[lastIdx].end, text: s.slice(firstIdx, lastIdx + 1).map((x) => x.text).join(" ") };
-};
+const pick = (who, a, b = a) => ({ from: seg[who][a].start, to: seg[who][b].end, text: seg[who].slice(a, b + 1).map((x) => x.text).join(" ") });
 const chosen = {
   warden_hi: ["warden", pick("warden", 0, 1)],
   trace_panic: ["trace", pick("trace", 1, 2)],
@@ -70,35 +70,106 @@ const config = {
 };
 console.log("numbers:", config.numbers);
 
-const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
 await page.addInitScript((c) => (window.__CONFIG = c), config);
 
 if (process.argv[2] === "preview") {
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.addStyleTag({ content: "" }).catch(() => {});
   await page.goto("http://127.0.0.1:4777/report/ad/studio.html", { waitUntil: "networkidle" });
   await page.addStyleTag({ content: "canvas{width:1920px!important;height:1080px!important}" });
-  await page.evaluate(() => document.fonts.ready);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.evaluate(() => window.__fonts());
+  mkdirSync(path.join(here, "preview"), { recursive: true });
   for (const t of process.argv.slice(3).map(Number)) {
-    await page.evaluate((t) => window.__frame(t), t);
+    await page.evaluate(async (t) => {
+      await window.__prepare(t);
+      window.__frame(t);
+    }, t);
     await page.locator("canvas").screenshot({ path: path.join(here, "preview", `t${String(t).padStart(3, "0")}.png`) });
   }
   console.log("total seconds:", await page.evaluate(() => window.__total()));
 } else {
-  let out = null;
-  await page.exposeFunction("saveChunk", (b64) => appendFileSync(out, Buffer.from(b64, "base64")));
+  const build = path.join(here, "build");
+  mkdirSync(build, { recursive: true });
+  const audioParts = [];
+  const frames = [];
+  let kind = null;
+  let expected = 0;
+  let done;
+  const finished = new Promise((r) => (done = r));
+  const started = Date.now();
+  await page.exposeFunction("sink", (what, data, n) => {
+    if (what === "audio") audioParts.push(Buffer.from(data, "base64"));
+    else if (what === "begin") {
+      kind = data;
+      expected = n;
+      console.log(`encoding ${n} frames (${kind}) ...`);
+    } else if (what === "frame") frames.push({ ts: n, buf: Buffer.from(data, "base64") });
+    else if (what === "progress") console.log(`  frame ${data} of ${n} (${((Date.now() - started) / 1000).toFixed(0)} s)`);
+    else if (what === "end") done();
+  });
   await page.goto("http://127.0.0.1:4777/report/ad/studio.html", { waitUntil: "networkidle" });
-  const mime = await page.evaluate(() => window.__mime());
-  out = path.join(here, `guard-desk-ad.${mime.startsWith("video/mp4") ? "mp4" : "webm"}`);
-  writeFileSync(out, "");
-  console.log("format:", mime);
   const total = await page.evaluate(() => window.__total());
-  console.log(`recording ${total.toFixed(1)} s ...`);
-  await page.evaluate(() => window.__start());
-  await page.waitForFunction(() => window.__done === true, null, { timeout: (total + 120) * 1000, polling: 1000 });
-  await new Promise((r) => setTimeout(r, 1500));
+  console.log(`rendering ${total.toFixed(1)} s at 60 fps`);
+  try {
+    await page.evaluate(() => window.__render());
+  } catch (e) {
+    console.error("render failed:", e);
+    process.exit(1);
+  }
+  await finished;
+  await browser.close();
+  server.close();
+
+  // write the soundtrack and the encoded picture
+  writeFileSync(path.join(build, "audio.wav"), Buffer.concat(audioParts));
+  frames.sort((a, b) => a.ts - b.ts);
+  let videoFile;
+  if (kind === "ivf") {
+    const head = Buffer.alloc(32);
+    head.write("DKIF", 0);
+    head.writeUInt16LE(0, 4);
+    head.writeUInt16LE(32, 6);
+    head.write("VP90", 8);
+    head.writeUInt16LE(1920, 12);
+    head.writeUInt16LE(1080, 14);
+    head.writeUInt32LE(60, 16); // time base: 1/60 s
+    head.writeUInt32LE(1, 20);
+    head.writeUInt32LE(frames.length, 24);
+    const parts = [head];
+    for (const f of frames) {
+      const fh = Buffer.alloc(12);
+      fh.writeUInt32LE(f.buf.length, 0);
+      fh.writeBigUInt64LE(BigInt(Math.round((f.ts * 60) / 1e6)), 4);
+      parts.push(fh, f.buf);
+    }
+    videoFile = path.join(build, "video.ivf");
+    writeFileSync(videoFile, Buffer.concat(parts));
+  } else {
+    videoFile = path.join(build, "video.h264");
+    writeFileSync(videoFile, Buffer.concat(frames.map((f) => f.buf)));
+  }
+  console.log(`${frames.length} of ${expected} frames encoded in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+
+  // FFmpeg: the final MP4 (x264, 60 fps, AAC), web-friendly
+  const out = path.join(here, "guard-desk-ad.mp4");
+  const input = kind === "ivf" ? ["-i", videoFile] : ["-f", "h264", "-r", "60", "-i", videoFile];
+  execFileSync(
+    FFMPEG,
+    [
+      "-y", "-hide_banner", "-loglevel", "error",
+      ...input,
+      "-i", path.join(build, "audio.wav"),
+      "-map", "0:v:0", "-map", "1:a:0",
+      "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", "60",
+      "-c:a", "aac", "-b:a", "192k",
+      "-shortest", "-movflags", "+faststart",
+      out,
+    ],
+    { stdio: "inherit" },
+  );
   console.log("saved", out, (statSync(out).size / 1e6).toFixed(1), "MB");
+  process.exit(0);
 }
 await browser.close();
 server.close();

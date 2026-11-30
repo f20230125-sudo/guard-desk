@@ -111,9 +111,9 @@ function background(t, glow = 0.5) {
 }
 
 // ---------- footage in a browser window ----------
-const videos = {};
+const current = {}; // clip -> the decoded frame for the time being drawn
 function browser(name, t, start, dur, { url = "guard-desk.vercel.app", zoomFrom = 1, zoomTo = 1.05, y0 = 175 } = {}) {
-  const v = videos[name];
+  const v = current[name];
   const k = clamp((t - start) / dur);
   const appear = ease((t - start) / 0.7);
   const leave = ease((start + dur - t) / 0.5);
@@ -130,11 +130,11 @@ function browser(name, t, start, dur, { url = "guard-desk.vercel.app", zoomFrom 
   for (const [i, c] of ["#3a3a40", "#3a3a40", "#3a3a40"].entries()) { g.beginPath(); g.arc(x + 26 + i * 22, y + bar / 2, 6, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
   rrect(x + fw / 2 - 230, y + 9, 460, bar - 18, 13); g.fillStyle = "#26262a"; g.fill();
   text(url, x + fw / 2, y + bar / 2 + 6, { size: 16, weight: 500, font: BODY, color: MUTED, align: "center" });
-  if (v && v.readyState >= 2) {
+  if (v && v.naturalWidth) {
     const z = zoomFrom + (zoomTo - zoomFrom) * easeInOut(k);
     const cw = fw, ch = fh - bar;
-    const sw = v.videoWidth / z, sh = v.videoHeight / z;
-    const sx = (v.videoWidth - sw) / 2, sy = (v.videoHeight - sh) / 2;
+    const sw = v.naturalWidth / z, sh = v.naturalHeight / z;
+    const sx = (v.naturalWidth - sw) / 2, sy = (v.naturalHeight - sh) / 2;
     g.drawImage(v, sx, sy, sw, sh, x, y + bar, cw, ch);
   }
   g.restore();
@@ -434,41 +434,47 @@ function music(ctx, out, t0) {
   }
 }
 
-// ---------- run: load, schedule, record ----------
-async function main() {
-  await document.fonts.load(`800 80px "Hubot Sans"`);
-  for (const f of [`500 30px "Mona Sans"`, `700 34px "Mona Sans"`, `600 28px "Mona Sans"`, `400 30px "Mona Sans"`, `700 52px "Hubot Sans"`, `400 26px "Martian Mono"`]) await document.fonts.load(f);
-  await document.fonts.load(`600 20px "Martian Mono"`);
-  for (const [name, c] of Object.entries(CFG.clips)) {
-    const v = document.createElement("video");
-    v.src = "footage/" + c.file; v.muted = true; v.preload = "auto"; v.playsInline = true;
-    await new Promise((r) => { v.oncanplay = r; v.onerror = r; v.load(); });
-    videos[name] = v;
+// ---------- render: every frame at an exact time, then the soundtrack offline ----------
+// Nothing here runs in real time, so no frame can be dropped: each of the 60 frames a second
+// is drawn, encoded and handed over before the next one starts.
+const FPS = 60;
+const SHOT_CLIP = { live: "live", case: "case", run: "run", bench: "bench", fix: "fix", approve: "floor" };
+const cache = {};
+async function frameAt(clip, i) {
+  const c = CFG.clips[clip];
+  const k = Math.max(0, Math.min(c.frames - 1, i));
+  const key = clip + ":" + k;
+  if (!cache[key]) {
+    const img = new Image();
+    img.src = `frames/${c.dir}/${String(k).padStart(5, "0")}.jpg`;
+    await img.decode();
+    cache[key] = img;
   }
-  const ctx = new AudioContext({ sampleRate: 48000 });
-  const dest = ctx.createMediaStreamDestination();
-  const master = ctx.createGain(); master.gain.value = 0.9; master.connect(dest);
+  return cache[key];
+}
+async function prepare(t) {
+  for (const k of Object.keys(current)) delete current[k];
+  for (const [n, clip] of Object.entries(SHOT_CLIP)) {
+    if (!T[n] || !CFG.clips[clip]) continue;
+    const [st, du] = T[n];
+    if (t < st - 0.1 || t > st + du + 0.1) continue;
+    current[clip] = await frameAt(clip, Math.floor((t - st) * FPS));
+  }
+  // keep the cache small: frames are used once
+  const keys = Object.keys(cache);
+  if (keys.length > 40) for (const k of keys.slice(0, keys.length - 20)) delete cache[k];
+}
+
+async function fonts() {
+  for (const f of [`800 80px "Hubot Sans"`, `700 52px "Hubot Sans"`, `500 30px "Mona Sans"`, `700 34px "Mona Sans"`, `600 28px "Mona Sans"`, `400 30px "Mona Sans"`, `600 20px "Martian Mono"`, `400 26px "Martian Mono"`]) await document.fonts.load(f);
+}
+
+function soundtrack(ctx, out, buffers) {
+  const t0 = 0;
+  const master = ctx.createGain(); master.gain.value = 0.9; master.connect(out);
   const musicBus = ctx.createGain(); musicBus.connect(master);
   const voiceBus = ctx.createGain(); voiceBus.gain.value = 1.15; voiceBus.connect(master);
-  const buffers = {};
-  for (const who of ["warden", "scout", "trace", "mend", "herald"]) {
-    const ab = await (await fetch(`/web/public/voices/${who}.wav`)).arrayBuffer();
-    buffers[who] = await ctx.decodeAudioData(ab);
-  }
-  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
-  const rec = new MediaRecorder(stream, { mimeType: window.__mime(), videoBitsPerSecond: 12_000_000, audioBitsPerSecond: 192_000 });
-  rec.ondataavailable = async (e) => {
-    if (e.data.size) {
-      const b = new Uint8Array(await e.data.arrayBuffer());
-      let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-      await window.saveChunk(btoa(s));
-    }
-  };
-  const stopped = new Promise((r) => (rec.onstop = r));
-
-  const t0 = ctx.currentTime + 0.4;
   music(ctx, musicBus, t0);
-  // voices, with the music ducked under each line
   musicBus.gain.setValueAtTime(1, t0);
   for (const [who, a, b, at] of LINES) {
     const src = ctx.createBufferSource(); src.buffer = buffers[who];
@@ -478,32 +484,78 @@ async function main() {
   }
   master.gain.setValueAtTime(0.9, t0 + TOTAL - 1.4);
   master.gain.linearRampToValueAtTime(0, t0 + TOTAL);
-
-  rec.start(1000);
-  let started = {};
-  const frame = () => {
-    const t = ctx.currentTime - t0;
-    // start each footage clip just before its scene
-    for (const [n] of SCENES) {
-      const clip = n === "approve" ? "floor" : n;
-      const v = videos[clip];
-      if (v && !started[n] && T[n] && t >= T[n][0] - 0.6) {
-        started[n] = true;
-        v.currentTime = CFG.clips[clip].start;
-        v.play();
-      }
-    }
-    draw(Math.max(0, t));
-    if (t < TOTAL + 0.3) requestAnimationFrame(frame);
-    else rec.stop();
-  };
-  requestAnimationFrame(frame);
-  await stopped;
-  window.__done = true;
 }
-// MP4 (H.264 + AAC) plays everywhere, from PowerPoint to phones; WebM is the fallback.
-window.__mime = () => ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/webm;codecs=vp9,opus"].find((m) => MediaRecorder.isTypeSupported(m));
-window.__start = main;
+
+function b64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function wav(buf) {
+  const ch = buf.numberOfChannels, len = buf.length, rate = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + len * ch * 2));
+  const str = (o, x) => { for (let i = 0; i < x.length; i++) out.setUint8(o + i, x.charCodeAt(i)); };
+  str(0, "RIFF"); out.setUint32(4, 36 + len * ch * 2, true); str(8, "WAVEfmt ");
+  out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, ch, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
+  str(36, "data"); out.setUint32(40, len * ch * 2, true);
+  const data = [...Array(ch).keys()].map((c) => buf.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  return new Uint8Array(out.buffer);
+}
+
+async function render() {
+  await fonts();
+  // the soundtrack first (offline, sample-accurate)
+  const octx = new OfflineAudioContext(2, Math.ceil((TOTAL + 0.3) * 48000), 48000);
+  const buffers = {};
+  for (const who of ["warden", "scout", "trace", "mend", "herald"]) {
+    buffers[who] = await octx.decodeAudioData(await (await fetch(`/web/public/voices/${who}.wav`)).arrayBuffer());
+  }
+  soundtrack(octx, octx.destination, buffers);
+  const audio = wav(await octx.startRendering());
+  for (let i = 0; i < audio.length; i += 4 << 20) await window.sink("audio", b64(audio.subarray(i, i + (4 << 20))), 0);
+
+  // then the picture, frame by frame
+  const options = [
+    { kind: "ivf", conf: { codec: "vp09.00.41.08", width: W, height: H, bitrate: 18_000_000, framerate: FPS, latencyMode: "quality" } },
+    { kind: "h264", conf: { codec: "avc1.640033", width: W, height: H, bitrate: 18_000_000, framerate: FPS, latencyMode: "quality", avc: { format: "annexb" } } },
+  ];
+  let chosen = null;
+  for (const o of options) if ((await VideoEncoder.isConfigSupported(o.conf)).supported) { chosen = o; break; }
+  await window.sink("begin", chosen.kind, Math.ceil(TOTAL * FPS));
+  const sends = [];
+  let failure = null;
+  const enc = new VideoEncoder({
+    output: (chunk) => {
+      const b = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(b);
+      sends.push(window.sink("frame", b64(b), chunk.timestamp));
+    },
+    error: (e) => (failure = e),
+  });
+  enc.configure(chosen.conf);
+  const frames = Math.ceil(TOTAL * FPS);
+  for (let i = 0; i < frames; i++) {
+    const t = i / FPS;
+    await prepare(t);
+    draw(t);
+    const vf = new VideoFrame(cv, { timestamp: Math.round((i * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+    enc.encode(vf, { keyFrame: i % 120 === 0 });
+    vf.close();
+    if (failure) throw failure;
+    while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2));
+    if (i % 300 === 0) await window.sink("progress", String(i), frames);
+  }
+  await enc.flush();
+  await Promise.all(sends);
+  await window.sink("end", "", 0);
+}
+
+window.__render = render;
+window.__fonts = fonts;
+window.__prepare = prepare;
 window.__frame = (t) => draw(t); // for still previews
 window.__total = () => TOTAL;
 </script>

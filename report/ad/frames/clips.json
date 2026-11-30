@@ -1,0 +1,51 @@
+{
+ "live": {
+  "dir": "live",
+  "frames": 660,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ },
+ "floor": {
+  "dir": "floor",
+  "frames": 600,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ },
+ "brief": {
+  "dir": "brief",
+  "frames": 480,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ },
+ "case": {
+  "dir": "case",
+  "frames": 600,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ },
+ "run": {
+  "dir": "run",
+  "frames": 540,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ },
+ "bench": {
+  "dir": "bench",
+  "frames": 540,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ },
+ "fix": {
+  "dir": "fix",
+  "frames": 660,
+  "fps": 60,
+  "width": 2400,
+  "height": 1350
+ }
+}
