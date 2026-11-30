@@ -3,7 +3,7 @@ web
 .local
 spikes
 tests
-results
+results/vex
 node_modules
 .github
 *.md

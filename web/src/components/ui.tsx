@@ -20,12 +20,11 @@ export function severityColor(severity: Severity): string {
   return statusColor(SEVERITY_STATUS[severity]);
 }
 
-/** "1 high · 3 medium · 1 low", each with its mark. Info-level notes are advice, so they aren't counted. */
-export function SeverityCounts({ counts }: { counts: Partial<Record<Severity, number>> }) {
-  const shown = SEVERITIES.filter((s) => s !== "info" && (counts[s] ?? 0) > 0);
+/** "1 critical · 3 moderate", each with its mark. */
+export function SeverityCounts({ counts, empty = "Nothing open" }: { counts: Partial<Record<Severity, number>>; empty?: string }) {
+  const shown = SEVERITIES.filter((s) => (counts[s] ?? 0) > 0);
   if (!shown.length) {
-    const notes = counts.info ?? 0;
-    return <span className="text-xs text-faint">{notes ? plural(notes, "note") : "Nothing to fix"}</span>;
+    return <span className="text-xs text-faint">{empty}</span>;
   }
   return (
     <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
@@ -40,8 +39,8 @@ export function SeverityCounts({ counts }: { counts: Partial<Record<Severity, nu
 }
 
 export function findingTotal(counts: Partial<Record<Severity, number>>): string {
-  const n = SEVERITIES.filter((s) => s !== "info").reduce((sum, s) => sum + (counts[s] ?? 0), 0);
-  return plural(n, "finding");
+  const n = SEVERITIES.reduce((sum, s) => sum + (counts[s] ?? 0), 0);
+  return plural(n, "open case");
 }
 
 /** A score out of 100 as a thin meter. The track is a dimmer step of the fill's own colour. */

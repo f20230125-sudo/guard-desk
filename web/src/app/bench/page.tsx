@@ -1,0 +1,128 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Notice } from "@/components/ui";
+import { api } from "@/lib/api";
+import { justificationText } from "@/lib/format";
+
+type Metrics = { accuracy: number; precision: number; recall: number; f1: number; n?: number };
+type VexSummary = {
+  updated: string;
+  subset: string;
+  runs: number;
+  ours: { status: Metrics; justification: { accuracy: number; macro_f1: number; weighted_f1: number }; failed_runs: number; citation_validity_mean: number | null };
+  baselines: Record<string, Metrics & { note?: string }>;
+  paper_agents: Record<string, { f1: number; note?: string }>;
+  cases: { task_id: string; gold_status: string; gold_category: string; pred_status: string | null; pred_category: string | null; models?: string[]; seconds?: number; steps?: number }[];
+};
+
+const pct = (x: number | null | undefined) => (x == null ? "-" : `${(x * 100).toFixed(1)}%`);
+
+export default function BenchPage() {
+  const [data, setData] = useState<Record<string, unknown> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.bench().then(setData).catch((e) => setError(String(e)));
+  }, []);
+  const vex = data?.vex_bench as VexSummary | undefined;
+  const scenarios = data?.scenarios as { rows: { id: string; title: string; passed: boolean; checks: { name: string; ok: boolean }[] }[]; passed: number; total: number } | undefined;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <p className="eyebrow">Evaluation</p>
+        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">How often Trace is right.</h1>
+        <p className="mt-3 max-w-[76ch] text-sm leading-relaxed text-muted">
+          VEX-Bench (Shi et al., EMNLP 2026, MIT licence) gives 75 real repositories, each with a CVE in one of its dependencies, labelled by five
+          security experts: exploitable or not, and why. Version matching flags every one of them. Trace has to read the code.
+        </p>
+      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+      {!vex && !error && <p className="text-sm text-muted">{data ? "No benchmark run has been published yet." : "Loading."}</p>}
+      {vex && (
+        <>
+          <section className="panel overflow-x-auto p-5">
+            <h2 className="eyebrow">Status: affected or not ({vex.subset}, {vex.cases.length} cases)</h2>
+            <table className="mt-3 w-full min-w-[560px] text-sm">
+              <thead className="text-left text-xs text-faint">
+                <tr>
+                  <th className="py-2 font-medium">Method</th>
+                  <th className="font-medium">Accuracy</th>
+                  <th className="font-medium">Precision</th>
+                  <th className="font-medium">Recall</th>
+                  <th className="font-medium">F1</th>
+                </tr>
+              </thead>
+              <tbody className="tabular divide-y divide-line">
+                <tr className="font-medium">
+                  <td className="py-2">Guard Desk (Trace, free models)</td>
+                  <td>{pct(vex.ours.status.accuracy)}</td>
+                  <td>{pct(vex.ours.status.precision)}</td>
+                  <td>{pct(vex.ours.status.recall)}</td>
+                  <td>{pct(vex.ours.status.f1)}</td>
+                </tr>
+                {Object.entries(vex.baselines).map(([k, m]) => (
+                  <tr key={k} className="text-muted">
+                    <td className="py-2">{k}{m.note ? <span className="block text-xs text-faint">{m.note}</span> : null}</td>
+                    <td>{pct(m.accuracy)}</td>
+                    <td>{pct(m.precision)}</td>
+                    <td>{pct(m.recall)}</td>
+                    <td>{pct(m.f1)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-3 text-xs text-faint">
+              For reference, the paper&apos;s frontier agents score status F1 of{" "}
+              {Object.entries(vex.paper_agents).map(([k, v], i, all) => `${k} ${pct(v.f1)}${i < all.length - 1 ? ", " : ""}`)} on all 75 cases.
+              Justification: accuracy {pct(vex.ours.justification.accuracy)}, macro-F1 {pct(vex.ours.justification.macro_f1)}. Citations that check
+              out: {pct(vex.ours.citation_validity_mean)}. Runs without a verdict: {vex.ours.failed_runs}.
+            </p>
+          </section>
+          <section className="panel overflow-x-auto p-5">
+            <h2 className="eyebrow">Every case</h2>
+            <table className="mt-3 w-full min-w-[640px] text-sm">
+              <thead className="text-left text-xs text-faint">
+                <tr>
+                  <th className="py-2 font-medium">Case</th>
+                  <th className="font-medium">Experts</th>
+                  <th className="font-medium">Trace</th>
+                  <th className="font-medium">Seconds</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {vex.cases.map((c) => {
+                  const right = c.pred_status === c.gold_status;
+                  return (
+                    <tr key={c.task_id}>
+                      <td className="py-2 font-mono text-xs">{c.task_id}</td>
+                      <td className="text-xs text-muted">{c.gold_status.replace("_", " ")}: {justificationText(c.gold_category)}</td>
+                      <td className="text-xs">
+                        <span className={right ? "" : "font-medium"}>{right ? "right" : "wrong"}</span>
+                        <span className="text-muted"> · {c.pred_status ? `${c.pred_status.replace("_", " ")}: ${justificationText(c.pred_category ?? "")}` : "no verdict"}</span>
+                      </td>
+                      <td className="tabular text-xs text-muted">{c.seconds ?? "-"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        </>
+      )}
+      {scenarios && (
+        <section className="panel p-5">
+          <h2 className="eyebrow">Scenarios ({scenarios.passed} of {scenarios.total} passed)</h2>
+          <ul className="mt-3 flex flex-col divide-y divide-line">
+            {scenarios.rows.map((r) => (
+              <li key={r.id} className="py-2.5 text-sm">
+                <p><span className="font-medium">{r.passed ? "Pass" : "Fail"}</span> · {r.title}</p>
+                <p className="mt-1 text-xs text-muted">{r.checks.map((c) => `${c.ok ? "ok" : "no"}: ${c.name}`).join(" · ")}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

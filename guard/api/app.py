@@ -1,23 +1,108 @@
-"""The desk's HTTP API. The site calls it; GitHub Actions calls it to report CI results."""
+"""The desk's HTTP API. The site (same origin through a rewrite) reads everything here;
+the owner, signed in with the passcode, starts goals, answers questions and approves.
+
+Reads are public: anyone may watch the desk work. Anything that spends model quota or
+could change a repository needs the owner's session.
+"""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import platform
 import time
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from fastapi import FastAPI
-from sqlalchemy import text
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from pydantic import BaseModel
+from sqlalchemy import func, select, text
 
-from .. import __version__, db
-from ..config import settings
+from .. import __version__, cases, db, events, runner
+from ..agents.personas import ALL as PERSONAS
+from ..config import ROOT, settings
+from ..tools import github, http
 
 app = FastAPI(title="Guard Desk API", version=__version__)
 _STARTED = time.time()
+COOKIE = "guard_owner"
+AGENTS = ["warden", "scout", "trace", "mend", "herald"]
 
 
 @app.on_event("startup")
 def _startup() -> None:
     db.init_db()
+
+
+def _iso(value: Any) -> str:
+    """Datetimes as ISO 8601 in UTC (SQLite returns them without a zone; they are UTC)."""
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    return str(value)
+
+
+def _rows(q) -> list[dict]:
+    with db.tx() as conn:
+        return [json.loads(json.dumps(dict(r), default=_iso)) for r in conn.execute(q).mappings()]
+
+
+# ---------- owner session ----------
+
+
+def _sign(value: str) -> str:
+    return hmac.new(settings().session_secret.encode(), value.encode(), hashlib.sha256).hexdigest()
+
+
+def is_owner(request: Request) -> bool:
+    raw = request.cookies.get(COOKIE, "")
+    if "." not in raw:
+        return False
+    ts, sig = raw.split(".", 1)
+    try:
+        fresh = time.time() - float(ts) < 30 * 24 * 3600
+    except ValueError:
+        return False
+    return fresh and hmac.compare_digest(sig, _sign(ts))
+
+
+def owner(request: Request) -> None:
+    if not is_owner(request):
+        raise HTTPException(401, "Sign in with the owner passcode to do this.")
+
+
+class Login(BaseModel):
+    passcode: str
+
+
+@app.post("/api/login")
+def login(body: Login, response: Response) -> dict:
+    pc = settings().owner_passcode
+    if not pc or not hmac.compare_digest(body.passcode, pc):
+        time.sleep(1.0)
+        raise HTTPException(401, "Wrong passcode.")
+    ts = str(time.time())
+    response.set_cookie(
+        COOKIE, f"{ts}.{_sign(ts)}", httponly=True, secure=True, samesite="lax", max_age=30 * 24 * 3600, path="/"
+    )
+    return {"owner": True}
+
+
+@app.post("/api/logout")
+def logout(response: Response) -> dict:
+    response.delete_cookie(COOKIE, path="/")
+    return {"owner": False}
+
+
+@app.get("/api/me")
+def me(request: Request) -> dict:
+    return {"owner": is_owner(request), "config": settings().public_status()}
+
+
+# ---------- reading the desk ----------
 
 
 @app.get("/api/health")
@@ -33,3 +118,275 @@ def health() -> dict[str, object]:
         "uptime_s": round(time.time() - _STARTED, 1),
         "config": settings().public_status(),
     }
+
+
+def _agent_status() -> dict[str, dict]:
+    since = db.now() - timedelta(minutes=10)
+    recent = _rows(
+        select(db.events.c.agent, func.max(db.events.c.at).label("at"))
+        .where(db.events.c.at >= since)
+        .group_by(db.events.c.agent)
+    )
+    active = {r["agent"] for r in recent}
+    running = _rows(select(db.runs).where(db.runs.c.status.in_(["running", "waiting"])))
+    waiting = any(r["status"] == "waiting" for r in running)
+    pending = _rows(select(db.approvals).where(db.approvals.c.status == "pending"))
+    out = {}
+    for name in AGENTS:
+        last = _rows(
+            select(db.events)
+            .where(
+                db.events.c.agent == name,
+                db.events.c.kind.in_(["say", "verdict", "plan", "approval", "done", "submit"]),
+            )
+            .order_by(db.events.c.id.desc())
+            .limit(1)
+        )
+        status = (
+            "working"
+            if name in active and running and not waiting
+            else ("waiting" if name in ("warden", "herald") and pending else "idle")
+        )
+        out[name] = {
+            "name": PERSONAS[name].name,
+            "role": PERSONAS[name].role,
+            "status": status,
+            "text": (last[0]["text"] if last else "Nothing yet."),
+            "at": last[0]["at"] if last else None,
+        }
+    return out
+
+
+def _posture() -> dict:
+    open_ = cases.listing(
+        status=[
+            "open",
+            "queued",
+            "analysing",
+            "analysed",
+            "fixing",
+            "fixed_pending_review",
+            "awaiting_approval",
+            "blocked",
+        ]
+    )
+    real = [c for c in open_ if (c.get("verdict") or {}).get("status") != "not_affected"]
+    sev = Counter(c["severity"] for c in real)
+    score = max(
+        0,
+        100
+        - 25 * sev.get("critical", 0)
+        - 10 * sev.get("high", 0)
+        - 3 * sev.get("moderate", 0)
+        - 1 * sev.get("low", 0),
+    )
+    mood = "happy" if score >= 80 else "sad" if score < 60 else "normal"
+    return {"score": score, "mood": mood, "open": len(open_), "by_severity": dict(sev)}
+
+
+@app.get("/api/floor")
+def floor(request: Request) -> dict:
+    today = db.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    runs_today = _rows(select(db.runs).where(db.runs.c.started_at >= today))
+    counts: Counter = Counter()
+    for r in runs_today:
+        counts.update({k: v for k, v in (r["counts"] or {}).items() if isinstance(v, int)})
+    last_sweep = _rows(select(db.runs).where(db.runs.c.kind == "sweep").order_by(db.runs.c.started_at.desc()).limit(1))
+    return {
+        "agents": _agent_status(),
+        "posture": _posture(),
+        "today": {
+            "runs": len(runs_today),
+            "model_calls": counts.get("model_calls", 0),
+            "cached_calls": counts.get("model_calls_cached", 0),
+            "tool_calls": counts.get("tool_calls", 0),
+            "github_requests": counts.get("github_requests", 0)
+            + counts.get("raw_requests", 0)
+            + counts.get("codeload_requests", 0),
+            "advisory_lookups": counts.get("osv_requests", 0),
+            "tokens_in": counts.get("tokens_in", 0),
+            "tokens_out": counts.get("tokens_out", 0),
+        },
+        "approvals": _rows(
+            select(db.approvals).where(db.approvals.c.status == "pending").order_by(db.approvals.c.created_at.desc())
+        ),
+        "last_sweep": last_sweep[0] if last_sweep else None,
+        "owner": is_owner(request),
+        "config": settings().public_status(),
+    }
+
+
+@app.get("/api/events")
+def list_events(
+    after: int = 0, thread: str | None = None, run: str | None = None, case: str | None = None, limit: int = 200
+) -> list[dict]:
+    q = select(db.events).where(db.events.c.id > after)
+    if thread:
+        q = q.where(db.events.c.thread_id == thread)
+    if run:
+        q = q.where(db.events.c.run_id == run)
+    if case:
+        q = q.where(db.events.c.case_id == case)
+    if after:
+        return _rows(q.order_by(db.events.c.id).limit(min(limit, 500)))
+    rows = _rows(q.order_by(db.events.c.id.desc()).limit(min(limit, 500)))
+    return list(reversed(rows))
+
+
+@app.get("/api/runs")
+def list_runs(limit: int = 30) -> list[dict]:
+    return _rows(select(db.runs).order_by(db.runs.c.started_at.desc()).limit(min(limit, 200)))
+
+
+@app.get("/api/runs/{run_id}")
+def get_run(run_id: str) -> dict:
+    r = _rows(select(db.runs).where(db.runs.c.id == run_id))
+    if not r:
+        raise HTTPException(404, "No such run.")
+    return {
+        "run": r[0],
+        "events": _rows(select(db.events).where(db.events.c.run_id == run_id).order_by(db.events.c.id)),
+        "model_calls": _rows(select(db.llm_calls).where(db.llm_calls.c.run_id == run_id).order_by(db.llm_calls.c.id)),
+    }
+
+
+@app.get("/api/cases")
+def list_cases(status: str | None = None, repo: str | None = None) -> list[dict]:
+    rows = cases.listing(status=status.split(",") if status else None, repos=[repo] if repo else None)
+    return json.loads(json.dumps(rows, default=_iso))
+
+
+@app.get("/api/cases/{case_id}")
+def get_case(case_id: str) -> dict:
+    c = cases.get(case_id)
+    if not c:
+        raise HTTPException(404, "No such case.")
+    out = json.loads(json.dumps(c, default=_iso))
+    out["events"] = _rows(select(db.events).where(db.events.c.case_id == case_id).order_by(db.events.c.id))
+    out["approvals"] = _rows(select(db.approvals).where(db.approvals.c.case_id == case_id))
+    return out
+
+
+@app.get("/api/repos")
+def list_repos() -> list[dict]:
+    repos = _rows(select(db.repos))
+    all_cases = cases.listing()
+    for r in repos:
+        mine = [c for c in all_cases if c["repo"] == r["id"]]
+        open_ = [c for c in mine if c["status"] not in ("gone", "fixed", "not_affected", "pr_open")]
+        r["open_by_severity"] = dict(
+            Counter(c["severity"] for c in open_ if (c.get("verdict") or {}).get("status") != "not_affected")
+        )
+        r["not_affected"] = sum(1 for c in mine if (c.get("verdict") or {}).get("status") == "not_affected")
+        r["cases"] = len(mine)
+    return repos
+
+
+@app.get("/api/approvals")
+def list_approvals(status: str = "pending") -> list[dict]:
+    return _rows(select(db.approvals).where(db.approvals.c.status == status).order_by(db.approvals.c.created_at.desc()))
+
+
+@app.get("/api/threads/{thread_id}")
+def get_thread(thread_id: str) -> dict:
+    try:
+        return runner.state(thread_id)
+    except Exception as exc:  # an unknown thread has no checkpoint
+        raise HTTPException(404, f"No such thread ({type(exc).__name__}).") from exc
+
+
+@app.get("/api/threads")
+def list_threads(limit: int = 20) -> list[dict]:
+    return _rows(
+        select(db.runs).where(db.runs.c.thread_id.is_not(None)).order_by(db.runs.c.started_at.desc()).limit(limit)
+    )
+
+
+@app.get("/api/orders")
+def get_orders() -> list[dict]:
+    return _rows(select(db.orders).order_by(db.orders.c.id.desc()).limit(20))
+
+
+@app.get("/api/agents/{name}")
+def get_agent(name: str) -> dict:
+    p = PERSONAS.get(name.lower())
+    if not p:
+        raise HTTPException(404, "No such agent.")
+    calls = _rows(
+        select(
+            db.llm_calls.c.model,
+            func.count().label("n"),
+            func.sum(db.llm_calls.c.tokens_in).label("tin"),
+            func.sum(db.llm_calls.c.tokens_out).label("tout"),
+        )
+        .where(db.llm_calls.c.agent == name.lower())
+        .group_by(db.llm_calls.c.model)
+    )
+    recent = _rows(select(db.events).where(db.events.c.agent == name.lower()).order_by(db.events.c.id.desc()).limit(40))
+    return {"name": p.name, "role": p.role, "voice": p.voice, "duty": p.duty, "models": calls, "recent": recent}
+
+
+@app.get("/api/bench")
+def bench() -> dict:
+    out: dict[str, Any] = {}
+    for f in sorted((ROOT / "results").glob("*.json")):
+        out[f.stem] = json.loads(f.read_text(encoding="utf-8"))
+    return out
+
+
+# ---------- acting (owner only) ----------
+
+
+class Goal(BaseModel):
+    text: str
+    review_plan: bool = True
+
+
+class Answer(BaseModel):
+    answer: dict[str, Any]
+
+
+def _handoff(result: dict) -> dict:
+    """On Vercel the graph stops before heavy work; the GitHub Actions worker continues it."""
+    if result.get("status") != "handed_over":
+        return result
+    if settings().github_token:
+        try:
+            github.dispatch_workflow("worker.yml", "main", {"thread": result["thread_id"]})
+            events.emit(
+                "handoff",
+                "The work continues in the GitHub Actions worker (it starts within a minute).",
+                agent="warden",
+            )
+            result["worker"] = "dispatched"
+            return result
+        except http.ToolUnavailable as exc:
+            result["worker"] = f"could not start: {exc.detail}"
+    # No token: continue here, within this function's time.
+    return runner.advance(result["thread_id"])
+
+
+@app.post("/api/goal", dependencies=[Depends(owner)])
+def post_goal(body: Goal) -> dict:
+    if not body.text.strip():
+        raise HTTPException(400, "Say what you want the desk to do.")
+    return _handoff(runner.start_goal(body.text.strip()[:2000], review_plan=body.review_plan))
+
+
+@app.post("/api/threads/{thread_id}/resume", dependencies=[Depends(owner)])
+def post_resume(thread_id: str, body: Answer) -> dict:
+    return _handoff(runner.resume(thread_id, body.answer))
+
+
+@app.post("/api/check", dependencies=[Depends(owner)])
+def post_check() -> dict:
+    if settings().github_token:
+        github.dispatch_workflow("sweep.yml", "main", {})
+        return {"status": "dispatched"}
+    events.start_run("sweep", "Check now", agent="scout", where=runner.where())
+    r = cases.sweep()
+    events.finish_run(
+        "done",
+        f"Checked {r.checked} repositories ({r.unchanged} unchanged): {len(r.new_cases)} new cases, {r.open_cases} open.",
+    )
+    return {"status": "done", "checked": r.checked, "new_cases": len(r.new_cases)}

@@ -153,6 +153,23 @@ def main() -> None:
         print(json.dumps(advance(sys.argv[2]), indent=1, default=str))
     elif cmd == "state":
         print(json.dumps(state(sys.argv[2]), indent=1, default=str)[:20000])
+    elif cmd == "watch":
+        # The scheduled job: a rules-only sweep; when it finds new cases, the team takes
+        # them on under the standing orders (no plan review; approvals still apply).
+        from . import cases
+
+        db.init_db()
+        events.start_run("sweep", "Scheduled check", agent="scout", where=where())
+        r = cases.sweep()
+        events.finish_run(
+            "done",
+            f"Checked {r.checked} repositories ({r.unchanged} unchanged): {len(r.new_cases)} new cases, {r.open_cases} open.",
+        )
+        print(r)
+        if r.new_cases:
+            names = sorted({c.split(":")[0] for c in r.new_cases})
+            goal = f"The scheduled check found {len(r.new_cases)} new advisory matches. Triage them under the standing orders and analyse what matters."
+            print(json.dumps(start_goal(goal, review_plan=False), default=str)[:2000], names)
     elif cmd == "sweep":
         from . import cases
 

@@ -1,4 +1,4 @@
-import type { Severity } from "./types";
+import type { AgentId, Severity } from "./types";
 
 export function plural(n: number, word: string, pluralWord?: string): string {
   return `${n} ${n === 1 ? word : (pluralWord ?? `${word}s`)}`;
@@ -13,7 +13,8 @@ export function shortDate(ts: string): string {
 }
 
 /** How long ago something happened: "just now", "4 min ago", "3 h ago", "2 d ago". */
-export function ago(ts: string, now: number): string {
+export function ago(ts: string | null | undefined, now: number): string {
+  if (!ts) return "never";
   const seconds = Math.max(0, (now - new Date(ts).getTime()) / 1000);
   if (seconds < 60) return "just now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
@@ -21,26 +22,7 @@ export function ago(ts: string, now: number): string {
   return `${Math.floor(seconds / 86400)} d ago`;
 }
 
-/** How long until a moment given in seconds since the epoch: "any moment", "in about 4 min". */
-export function until(epochSeconds: number, now: number): string {
-  const seconds = epochSeconds - now / 1000;
-  if (seconds < 45) return "any moment";
-  if (seconds < 3600) return `in about ${Math.max(1, Math.round(seconds / 60))} min`;
-  return `in about ${Math.round(seconds / 3600)} h`;
-}
-
-/**
- * When a usage limit resets, given in seconds since the epoch: "at 21:20" if that is today,
- * else "on 11 Oct at 16:00". Only used on data that arrives after the page is live.
- */
-export function resetTime(epochSeconds: number): string {
-  const moment = new Date(epochSeconds * 1000);
-  const time = moment.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  if (moment.toDateString() === new Date().toDateString()) return `at ${time}`;
-  return `on ${moment.toLocaleDateString([], { day: "numeric", month: "short" })} at ${time}`;
-}
-
-/** "f20230125-sudo/Quant-Trading-copilot" -> "Quant-Trading-copilot" */
+/** "f20230125-sudo/footnote" -> "footnote" */
 export function shortRepo(fullName: string): string {
   return fullName.split("/").pop() ?? fullName;
 }
@@ -55,15 +37,56 @@ export function statusColor(status: Status): string {
 export const SEVERITY_STATUS: Record<Severity, Status> = {
   critical: "critical",
   high: "serious",
-  medium: "warning",
+  moderate: "warning",
   low: "neutral",
-  info: "neutral",
+  unknown: "neutral",
 };
 
-/** Which band a health score falls in. The number is always shown beside the mark. */
 export function scoreStatus(score: number): Status {
   if (score >= 85) return "good";
-  if (score >= 60) return "neutral";
-  if (score >= 40) return "warning";
+  if (score >= 60) return "warning";
   return "critical";
+}
+
+export function agentColor(agent: string): string {
+  return ["warden", "scout", "trace", "mend", "herald"].includes(agent) ? `var(--agent-${agent})` : "var(--fg-faint)";
+}
+
+export function agentName(agent: string): string {
+  return agent ? agent[0].toUpperCase() + agent.slice(1) : "Desk";
+}
+
+export const AGENT_ORDER: AgentId[] = ["warden", "scout", "trace", "mend", "herald"];
+
+const JUSTIFICATION: Record<string, string> = {
+  vulnerable: "vulnerable",
+  code_not_present: "code not present",
+  code_not_reachable: "code not reachable",
+  requires_configuration: "needs a configuration it does not have",
+  requires_environment: "needs an environment it does not have",
+};
+
+export function justificationText(j: string): string {
+  return JUSTIFICATION[j] ?? j.replaceAll("_", " ");
+}
+
+const CASE_STATUS: Record<string, string> = {
+  open: "Open",
+  queued: "Queued for Trace",
+  analysing: "Trace is analysing",
+  analysed: "Analysed",
+  fixing: "Mend is verifying a fix",
+  fixed_pending_review: "Waiting for Herald",
+  awaiting_approval: "Waiting for you",
+  blocked: "Blocked: needs a decision",
+  pr_open: "Pull request open",
+  approved_dry_run: "Approved (rehearsal)",
+  approved_unverified: "Approved, not verified",
+  not_affected: "Not affected (VEX recorded)",
+  gone: "Gone (dependency changed)",
+  fixed: "Fixed",
+};
+
+export function caseStatusText(s: string): string {
+  return CASE_STATUS[s] ?? s.replaceAll("_", " ");
 }
