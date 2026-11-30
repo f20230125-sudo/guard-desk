@@ -322,3 +322,24 @@ def test_watch_takes_on_the_backlog_once_a_day():
     assert runner.watch_goal(r) is None  # one backlog run a day
     r.new_cases = ["case-new"]
     assert "new advisory" in runner.watch_goal(r)
+
+
+def test_plan_check_triages_once_and_analyses_the_queue():
+    from guard import graph
+
+    p = {
+        "tasks": [
+            {"id": "t1", "agent": "scout", "action": "triage", "target": "me/site", "depends_on": []},
+            {"id": "t2", "agent": "trace", "action": "analyse", "target": "case-a", "depends_on": ["t1"]},
+            {"id": "t3", "agent": "warden", "action": "report", "target": "all", "depends_on": ["t1", "t2"]},
+        ]
+    }
+    state = {"results": {"triage:all": {"ok": True}}, "queued": ["case-a", "case-b"]}
+    out = graph.repair(p, state)
+    actions = [(t["action"], t["target"]) for t in out["tasks"]]
+    assert ("triage", "me/site") not in actions
+    assert ("analyse", "case-a") in actions and ("analyse", "case-b") in actions
+    report = next(t for t in out["tasks"] if t["action"] == "report")
+    added = next(t for t in out["tasks"] if t["target"] == "case-b")
+    assert added["id"] in report["depends_on"] and "t1" not in report["depends_on"]
+    assert graph.repair(out, state)["tasks"] == out["tasks"]  # nothing more to add

@@ -121,9 +121,48 @@ def node_plan(state: State) -> dict:
 
 
 def repair(p: dict, state: State) -> dict:
-    """Deterministic safety net: untriaged cases in scope always get a triage task."""
+    """Deterministic safety net under Warden's plan: untriaged cases get one triage per goal,
+    and every case Scout queued gets an analyse task."""
+    results = state.get("results", {})
+    triaged = any(k.startswith("triage:") for k in results)
+    if triaged:
+        repeat = {t["id"] for t in p["tasks"] if t["action"] == "triage" and key(t) not in results}
+        if repeat:
+            p["tasks"] = [t for t in p["tasks"] if t["id"] not in repeat]
+            for t in p["tasks"]:
+                t["depends_on"] = [d for d in t["depends_on"] if d not in repeat]
+            events.emit(
+                "plan",
+                f"Plan check: Scout already triaged in this goal, so {len(repeat)} repeat triage tasks were dropped.",
+                agent="warden",
+            )
+        planned = {t["target"] for t in p["tasks"] if t["action"] == "analyse"}
+        planned |= {k.split(":", 1)[1] for k in results if k.startswith("analyse:")}
+        missing = [c for c in state.get("queued", []) if c not in planned]
+        if missing:
+            n = max([int(t["id"][1:]) for t in p["tasks"] if t["id"][1:].isdigit()] or [0])
+            new_ids = []
+            for i, cid in enumerate(missing, start=1):
+                new_ids.append(f"t{n + i}")
+                p["tasks"].append(
+                    {
+                        "id": f"t{n + i}",
+                        "agent": "trace",
+                        "action": "analyse",
+                        "target": cid,
+                        "depends_on": [],
+                        "why": "Scout queued it (added by the plan check)",
+                    }
+                )
+            for t in p["tasks"]:
+                if t["action"] == "report":
+                    t["depends_on"] = sorted(set(t["depends_on"]) | set(new_ids))
+            events.emit(
+                "plan",
+                f"Plan check: {len(missing)} queued cases had no analyse task, so they were added.",
+                agent="warden",
+            )
     actions = {t["action"] for t in p["tasks"]}
-    triaged = any(k.startswith("triage:") for k in state.get("results", {}))
     untriaged = cases.listing(status=["open"])
     if untriaged and not triaged and not actions & {"triage", "analyse"}:
         tid = f"t{len(p['tasks']) + 1}"
@@ -272,6 +311,8 @@ def run_task(t: dict, orders: dict, queued: list[str]) -> dict:
         scope = orders.get("repos") or []
         rows = cases.listing(status=["open", "queued"])
         rows = [c for c in rows if not scope or c["repo"].split("/")[1] in scope or c["repo"] in scope]
+        if target != "all":  # a triage aimed at one repository looks only at that repository
+            rows = [c for c in rows if target.lower() in (c["repo"].lower(), c["repo"].split("/")[1].lower())]
         if not rows:
             return {"ok": True, "queue": [], "defer": []}
         tri = team.scout_triage([c["id"] for c in rows], orders)

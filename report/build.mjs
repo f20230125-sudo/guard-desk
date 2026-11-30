@@ -112,14 +112,14 @@ tokens.screens = SHOTS.filter(([n]) => existsSync(path.join(IMG, `${n}.png`)))
   .map(([n, , cap], i) => `<figure class="avoid shot"><img src="img/${n}.png" style="width:100%;border:1pt solid #d8dce6;border-radius:4pt"><figcaption class="cap">Figure ${i + 2}. ${cap}</figcaption></figure>`)
   .join("");
 
-const fill = (s) => s.replace(/\{\{([a-z_.]+)\}\}/g, (m, k) => (k in tokens ? String(tokens[k]) : m));
+const fill = (s) => s.replace(/\{\{([a-z0-9_.]+)\}\}/g, (m, k) => (k in tokens ? String(tokens[k]) : m));
 
 const css = readFileSync(path.join(here, "src", "style.css"), "utf8") +
   `\ntable{width:100%;border-collapse:collapse;margin:4pt 0 8pt;font-size:8.6pt;break-inside:auto}th,td{border:0.8pt solid #d8dce6;padding:3pt 5pt;text-align:left;vertical-align:top}th{background:#f4f5f9;font-weight:600}tr{break-inside:avoid}pre.trace{font:7.4pt Consolas,monospace;background:#f4f5f9;border:1pt solid #d8dce6;border-radius:4pt;padding:6pt 8pt;white-space:pre-wrap;line-height:1.35}figure{margin:6pt 0 10pt}.shot{break-inside:avoid}`;
 const cover = fill(readFileSync(path.join(here, "src", "cover.html"), "utf8"));
 const parts = readdirSync(path.join(here, "src", "parts")).filter((f) => f.endsWith(".html")).sort();
 const body = fill(parts.map((f) => readFileSync(path.join(here, "src", "parts", f), "utf8")).join("\n"));
-const left = [...body.matchAll(/\{\{([a-z_.]+)\}\}/g)].map((m) => m[1]);
+const left = [...body.matchAll(/\{\{([a-z0-9_.]+)\}\}/g)].map((m) => m[1]);
 if (left.length) console.warn("unfilled tokens:", [...new Set(left)].join(", "));
 
 const strip = (s) => s.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();

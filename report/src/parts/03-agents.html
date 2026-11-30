@@ -27,6 +27,9 @@
 <li>An <em>affected</em> verdict must cite at least one place in the repository's own code where a trigger condition is met. A verdict that rests on the version or the manifest alone is sent back: being installed is not being exposed.</li>
 <li><em>Code not present</em> is refused when the package is declared in a manifest; the right answer is then <em>code not reachable</em> or a configuration/environment reason.</li>
 <li>A <em>not affected</em> verdict must name the trigger condition that is not met, with evidence.</li>
+<li>Every condition marked as met must cite where it is met.</li>
+<li>If the advisory itself names a workaround (for example "make sure <code>sharp</code> is 0.35.5 or later"), an <em>affected</em> verdict must show it checked whether the repository already meets it.</li>
 </ul>
-<p>The critique goes back to the agent as a tool result; it investigates further and submits again (at most twice).</p>
+<p>The critique goes back to the agent as a tool result; it investigates further and submits again. After two critiques an answer that still fails a check is kept but not trusted: its confidence is capped at 0.5 and the failed check becomes an open question on the case page, so a person looks at it.</p>
+<p>The workaround rule came from the live desk, not from the benchmark. On 30 November Trace marked my portfolio site <em>affected</em> by the critical Next.js image-optimiser advisory, while marking two other sites with the same Next.js version <em>not affected</em> because their lockfiles already had the patched <code>sharp</code>. The portfolio lockfile has the same patched <code>sharp</code>. The critic had objected twice, and the third answer was accepted without a check; both gaps are now closed, and the re-run gives <em>not affected</em> because the installed <code>sharp</code> meets the workaround.</p>
 </section>

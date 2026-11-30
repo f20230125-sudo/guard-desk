@@ -5,6 +5,7 @@ answer; the graph (guard.graph) decides when each runs."""
 from __future__ import annotations
 
 import json
+import os
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -33,7 +34,13 @@ class Triage(BaseModel):
 
 
 TRIAGE_SHOWN = 25  # rows the model sees
-QUEUE_MAX = 6  # cases Trace takes per run (free model quota)
+QUEUE_MAX = 6  # cases Trace takes per run (free model quota); GUARD_QUEUE_MAX overrides it
+
+
+def queue_max() -> int:
+    return int(os.environ.get("GUARD_QUEUE_MAX") or QUEUE_MAX)
+
+
 RANK = {"low": 1, "moderate": 2, "high": 3, "critical": 4}
 
 
@@ -87,7 +94,7 @@ def scout_triage(case_ids: list[str], orders: dict) -> dict:
 
     task = (
         f"Standing orders: {json.dumps(orders)}\n\nOpen cases from the sweep:\n{json.dumps(table, indent=1, default=str)}\n\n"
-        f"Queue at most {QUEUE_MAX} cases Trace should analyse now (the most urgent and most likely to matter) and defer the rest, following the standing orders "
+        f"Queue at most {queue_max()} cases Trace should analyse now (the most urgent and most likely to matter) and defer the rest, following the standing orders "
         "(severity threshold, whether dev-only dependencies count, scope). Several cases for the same package and version "
         "can be queued together; Trace looks at each advisory separately."
     )
@@ -108,7 +115,7 @@ def scout_triage(case_ids: list[str], orders: dict) -> dict:
             r["case_id"]
             for r in table
             if rank.get(r["severity"] or "", 0) >= floor and (orders.get("include_dev", False) or not r["dev_only"])
-        ][:QUEUE_MAX]
+        ][: queue_max()]
         events.emit(
             "say", f"Triage by rule (no model answered): {len(q)} queued by the severity threshold.", agent="scout"
         )
@@ -123,7 +130,7 @@ def scout_triage(case_ids: list[str], orders: dict) -> dict:
         }
     ans = out.answer
     valid = {r["case_id"] for r in table}
-    ans["queue"] = [c for c in ans["queue"] if c in valid][:QUEUE_MAX]
+    ans["queue"] = [c for c in ans["queue"] if c in valid][: queue_max()]
     ans["defer"] = [d for d in ans["defer"] if d["case_id"] in valid]
     events.emit("say", ans["note"], agent="scout")
     return ans

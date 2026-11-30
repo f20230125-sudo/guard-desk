@@ -72,6 +72,7 @@ def _rows(table, where) -> list[dict]:
 
 def play(s: Scenario) -> World:
     os.environ["GUARD_FAULTS"] = s.faults
+    os.environ.setdefault("GUARD_QUEUE_MAX", "2")  # scenarios test behaviour, not volume
     os.environ["GUARD_DRY_RUN"] = "1"
     reset_settings()
     t0 = time.time()

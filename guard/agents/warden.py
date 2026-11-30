@@ -296,7 +296,9 @@ def plan(orders: dict, situation: str, phase: str, queued: list[str], previous: 
     task = (
         f"Standing orders: {json.dumps(orders)}\nWhat just happened: {situation}\nPhase: {phase}\n"
         f"Queued cases: {queued}\nPrevious plan (may be null): {json.dumps(previous)[:3000] if previous else 'null'}\n\n"
-        "Untriaged cases always need a triage task (Scout) before anything else happens to them. "
+        "If Scout has not triaged in this goal yet (no queued cases), untriaged cases need a triage task first. "
+        "Once Scout has queued cases, triage is done for this goal: give each queued case an analyse task; "
+        "the cases Scout deferred wait for a later run. "
         "Write the plan as tasks with dependencies. Actions: sweep (scout, target all or a repository), triage (scout), "
         "analyse (trace, a case), fix (mend, a case, after its analyse), review (herald, a case, after fix, or after analyse when "
         "the case may be not affected), report (warden, last). Independent cases can run in parallel. Keep finished work; "
