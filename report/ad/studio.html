@@ -335,9 +335,25 @@ function music(ctx, out, t0) {
   busComp.threshold.value = -16; busComp.ratio.value = 3;
   busComp.connect(out);
 
-  const padBus = ctx.createBiquadFilter(); padBus.type = "lowpass"; padBus.frequency.value = 1400; padBus.Q.value = 0.4;
-  const padGain = ctx.createGain(); padGain.gain.value = 0.11;
-  padBus.connect(padGain); padGain.connect(busComp);
+  // a room reverb from a generated impulse (decaying stereo noise)
+  const verb = ctx.createConvolver();
+  const ir = ctx.createBuffer(2, ctx.sampleRate * 2.6, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2);
+  }
+  verb.buffer = ir;
+  const verbGain = ctx.createGain(); verbGain.gain.value = 0.32;
+  verb.connect(verbGain); verbGain.connect(busComp);
+
+  const padBus = ctx.createBiquadFilter(); padBus.type = "lowpass"; padBus.frequency.value = 950; padBus.Q.value = 0.5;
+  const padGain = ctx.createGain(); padGain.gain.value = 0.13;
+  padBus.connect(padGain); padGain.connect(busComp); padGain.connect(verb);
+  // the pads breathe with the kick (a gentle pump), once the beat is in
+  for (let bt = t0 + T.problem[0]; bt < t0 + T.end[0]; bt += beat) {
+    padGain.gain.setValueAtTime(0.06, bt);
+    padGain.gain.linearRampToValueAtTime(0.13, bt + beat * 0.6);
+  }
   // a simple stereo-ish delay for space
   const delay = ctx.createDelay(1); delay.delayTime.value = beat * 0.75;
   const fb = ctx.createGain(); fb.gain.value = 0.28; const wet = ctx.createGain(); wet.gain.value = 0.22;
@@ -367,7 +383,7 @@ function music(ctx, out, t0) {
       const n = CH[ci][i % 3] + 12 + (i % 6 === 5 ? 12 : 0);
       const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = N2F(n);
       const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, bt); e.gain.exponentialRampToValueAtTime(0.07, bt + 0.01); e.gain.exponentialRampToValueAtTime(0.0001, bt + 0.28);
-      o.connect(e); e.connect(busComp); e.connect(delay); o.start(bt); o.stop(bt + 0.3);
+      o.connect(e); e.connect(busComp); e.connect(delay); e.connect(verb); o.start(bt); o.stop(bt + 0.3);
     }
   }
   // drums
@@ -389,12 +405,32 @@ function music(ctx, out, t0) {
       h.connect(hp); hp.connect(e); e.connect(busComp); h.start(ht); h.stop(ht + 0.07);
     }
   }
+  // a soft whoosh on each scene change
+  const long = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate);
+  const ld = long.getChannelData(0); for (let i = 0; i < ld.length; i++) ld[i] = Math.random() * 2 - 1;
+  for (const [n] of SCENES.slice(1)) {
+    const at = t0 + T[n][0] - 0.45;
+    const src = ctx.createBufferSource(); src.buffer = long;
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(400, at); bp.frequency.exponentialRampToValueAtTime(3200, at + 0.45); bp.frequency.exponentialRampToValueAtTime(900, at + 0.9);
+    const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, at); e.gain.exponentialRampToValueAtTime(0.09, at + 0.4); e.gain.exponentialRampToValueAtTime(0.0001, at + 0.95);
+    src.connect(bp); bp.connect(e); e.connect(busComp); e.connect(verb); src.start(at); src.stop(at + 1);
+  }
+  // a short riser into the end card
+  {
+    const at = t0 + T.end[0] - 2.2;
+    const o = ctx.createOscillator(); o.type = "sawtooth";
+    o.frequency.setValueAtTime(110, at); o.frequency.exponentialRampToValueAtTime(880, at + 2.1);
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(300, at); lp.frequency.exponentialRampToValueAtTime(4000, at + 2.1);
+    const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, at); e.gain.exponentialRampToValueAtTime(0.05, at + 2.0); e.gain.exponentialRampToValueAtTime(0.0001, at + 2.25);
+    o.connect(lp); lp.connect(e); e.connect(busComp); e.connect(verb); o.start(at); o.stop(at + 2.3);
+  }
   // a last chord that rings out on the end card
   const endAt = t0 + tStart("end") + 0.2;
   for (const n of [57, 60, 64, 69]) {
     const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = N2F(n);
     const e = ctx.createGain(); e.gain.setValueAtTime(0.0001, endAt); e.gain.exponentialRampToValueAtTime(0.09, endAt + 0.05); e.gain.exponentialRampToValueAtTime(0.0001, endAt + 6);
-    o.connect(e); e.connect(busComp); e.connect(delay); o.start(endAt); o.stop(endAt + 6.2);
+    o.connect(e); e.connect(busComp); e.connect(delay); e.connect(verb); o.start(endAt); o.stop(endAt + 6.2);
   }
 }
 
