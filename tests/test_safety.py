@@ -380,3 +380,9 @@ def test_ready_work_runs_before_approvals_are_asked_for():
     assert graph.route_monitor(state) == "dispatch"
     state["results"] = {"analyse:case-b": {"ok": True}}
     assert graph.route_monitor(state) == "approve"  # only the report is left: ask now, report after
+
+
+def test_warden_may_not_guess_a_repository():
+    assert warden.guessed_repos("Make my site safe.", ["site-health-monitor"]) == ["site-health-monitor"]
+    assert warden.guessed_repos("Check footnote before Friday", ["footnote"]) == []
+    assert warden.guessed_repos("look at the drug price watch repo", ["drug-price-watch"]) == []

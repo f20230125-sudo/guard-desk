@@ -91,6 +91,12 @@ def watched_repos() -> list[dict]:
     ]
 
 
+def guessed_repos(goal: str, chosen: list[str]) -> list[str]:
+    """Repositories in the orders that the goal never names (by name, or the name with spaces)."""
+    text = goal.lower()
+    return [n for n in chosen if n.lower() not in text and n.lower().replace("-", " ") not in text]
+
+
 def intake(goal: str, answers: list[str], current: dict | None) -> dict | None:
     repos = watched_repos()
 
@@ -125,6 +131,13 @@ def intake(goal: str, answers: list[str], current: dict | None) -> dict | None:
     known = {r["name"].lower(): r["name"] for r in repos} | {r["full_name"].lower(): r["name"] for r in repos}
     ans["orders"]["repos"] = [known.get(n.lower().split("/")[-1], n) for n in ans["orders"]["repos"]]
     unknown = [n for n in ans["orders"]["repos"] if n.lower() not in known]
+    guessed = guessed_repos(goal, ans["orders"]["repos"]) if not answers else []
+    if guessed and not ans["questions"]:
+        # Warden may not guess a repository the developer never named: a wrong guess sends the
+        # whole team to the wrong place. It asks instead.
+        ans["questions"] = [
+            f"Which repository do you mean? I would have guessed {', '.join(guessed)}, but you did not name it."
+        ]
     if unknown and repos:
         ans["questions"] = [
             *ans["questions"],

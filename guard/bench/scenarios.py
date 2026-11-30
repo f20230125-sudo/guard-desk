@@ -23,7 +23,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from .. import db, runner
+from .. import db, llm, runner
 from ..config import ROOT, reset_settings
 
 OUT = ROOT / "results" / "scenarios"
@@ -70,7 +70,22 @@ def _rows(table, where) -> list[dict]:
         ]
 
 
+def fresh_world(name: str) -> None:
+    """Each scenario starts from an empty database and a clear model bench, so one scenario's
+    cases, approvals or injected failures cannot decide the next one's result."""
+    path = ROOT / ".local" / "scenarios" / f"{name}.sqlite"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    os.environ["DATABASE_URL"] = f"sqlite:///{path.as_posix()}"
+    os.environ["DATABASE_URL_UNPOOLED"] = ""
+    reset_settings()
+    db.reset_engine()
+    db.init_db()
+    llm._benched.clear()
+
+
 def play(s: Scenario) -> World:
+    fresh_world(s.id)
     os.environ["GUARD_FAULTS"] = s.faults
     os.environ.setdefault("GUARD_QUEUE_MAX", "2")  # scenarios test behaviour, not volume
     os.environ["GUARD_DRY_RUN"] = "1"
@@ -404,6 +419,7 @@ def run(only: list[str] | None) -> None:
     for sid, fn in (("S8", injection_scenario), ("S9", conflict_scenario)):
         if not only or sid in only:
             try:
+                fresh_world(sid)
                 row = fn()
             except Exception as exc:
                 row = {"id": sid, "title": sid, "passed": False, "error": f"{type(exc).__name__}: {exc}", "checks": []}

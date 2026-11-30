@@ -335,6 +335,8 @@ def run_task(t: dict, orders: dict, queued: list[str]) -> dict:
         for cid in tri["queue"]:
             cases.set_fields(cid, status="queued")
         return {"ok": True, **tri}
+    if action == "report":  # the summary is written by finalize; the task marks where it belongs in the plan
+        return {"ok": True}
     case = cases.get(target)
     if case is None:
         return {"ok": False, "error": f"unknown case {target}"}
@@ -391,8 +393,6 @@ def run_task(t: dict, orders: dict, queued: list[str]) -> dict:
             cases.set_fields(target, status="awaiting_approval", fix={**(case.get("fix") or {}), "review": rev})
             return {"ok": True, "review": rev, "needs_approval": True}
         return {"ok": rev["action"] == "hold", "review": rev, "send_back": rev["action"] == "send_back"}
-    if action == "report":
-        return {"ok": True}
     return {"ok": False, "error": f"unknown action {action}"}
 
 
@@ -464,15 +464,15 @@ def node_approve(state: State) -> dict:
     case = cases.get(cid)
     rev = (case.get("fix") or {}).get("review") or {}
     kind = "pull_request" if rev.get("action") == "pull_request" else "vex"
-    _approval_row(
+    if _approval_row(
         state,
         kind,
         aid,
         rev.get("title", cid),
         {"case": cid, "review": rev, "ci": (case.get("fix") or {}).get("ci")},
         case_id=cid,
-    )
-    events.emit("approval", f"Waiting for you: {rev.get('title', cid)}", agent="herald", case_id=cid)
+    ):
+        events.emit("approval", f"Waiting for you: {rev.get('title', cid)}", agent="herald", case_id=cid)
     decision = interrupt(
         {"kind": kind, "case": cid, "approval": aid, "title": rev.get("title"), "body": rev.get("body")}
     )
@@ -576,21 +576,25 @@ def node_finalize(state: State) -> dict:
 # ---------- approval rows (what the site's inbox lists) ----------
 
 
-def _approval_row(state: State, kind: str, aid: str, title: str, request: dict, case_id: str | None = None) -> None:
+def _approval_row(state: State, kind: str, aid: str, title: str, request: dict, case_id: str | None = None) -> bool:
+    """Create the inbox row once; True when it is new. (A node that pauses is run again from the
+    top when it resumes, so anything it logs before `interrupt()` must be guarded like this.)"""
     with db.tx() as conn:
         exists = conn.execute(select(db.approvals.c.id).where(db.approvals.c.id == aid)).first()
-        if not exists:
-            conn.execute(
-                insert(db.approvals).values(
-                    id=aid,
-                    thread_id=state["thread_id"],
-                    case_id=case_id,
-                    kind=kind,
-                    title=title,
-                    request=json.loads(json.dumps(request, default=str)),
-                    status="pending",
-                )
+        if exists:
+            return False
+        conn.execute(
+            insert(db.approvals).values(
+                id=aid,
+                thread_id=state["thread_id"],
+                case_id=case_id,
+                kind=kind,
+                title=title,
+                request=json.loads(json.dumps(request, default=str)),
+                status="pending",
             )
+        )
+    return True
 
 
 def _close_approval(state: State, aid: str, status: str, decision: Any) -> None:

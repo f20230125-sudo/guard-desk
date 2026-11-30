@@ -294,6 +294,21 @@ class NoModelAvailable(RuntimeError):
     pass
 
 
+def _call(provider: str, model: str, messages: list, tools: list | None):
+    """One request. Groq rejects a reply that names a tool not in the request (open models do this
+    now and then); that is a sampling slip, not an outage, so it gets one more try, a little warmer."""
+    for attempt in range(2):
+        llm = make(provider, model, temperature=0.0 if attempt == 0 else 0.4)
+        bound = llm.bind_tools(tools) if tools else llm
+        try:
+            return bound.invoke(messages)
+        except Exception as exc:
+            if attempt == 0 and "tool call validation failed" in str(exc).lower():
+                continue
+            raise
+    raise AssertionError("unreachable")
+
+
 def budget_left() -> bool:
     """Whether this run may still call a model (the per-run budget in settings)."""
     ctx = events.current()
@@ -326,7 +341,7 @@ def invoke(
     errors = []
     for provider, model in candidates(tier):
         if f"{provider}_429" in settings().faults:
-            bench(provider, model, 60)
+            # Skipped, not benched: an injected fault must not outlive the run that asked for it.
             errors.append(f"{model}: fault injected (429)")
             events.emit(
                 "model",
@@ -335,11 +350,9 @@ def invoke(
                 data={"fault": True},
             )
             continue
-        llm = make(provider, model)
-        bound = llm.bind_tools(tools) if tools else llm
         t0 = time.perf_counter()
         try:
-            msg = bound.invoke(messages)
+            msg = _call(provider, model, messages, tools)
         except Exception as exc:  # decide whether to fall back
             fall, wait = is_quota_error(exc)
             ms = round((time.perf_counter() - t0) * 1000)

@@ -69,12 +69,14 @@ python -m guard.runner resume <thread> '{"type": "approve"}'
 python -m guard.runner sweep          # Scout's rules-only check of every repository
 ```
 
+Budgets: `GUARD_MAX_LLM_CALLS` (model calls per run, default 200) and `GUARD_QUEUE_MAX` (cases Trace takes per goal, default 6) keep a run inside the free quotas; when the budget is spent the run stops and says what waits for the next one.
+
 Set `OWNER_PASSCODE` to sign in on the site. `GUARD_DRY_RUN=1` (the default) means approving only rehearses a pull request. To use your own repositories, change `github_owner` in `guard/config.py`.
 
 ## Reproduce the results
 
 ```bash
-pytest -q                                                   # 30 tests, no network or keys needed
+pytest -q                                                   # 41 tests, no network or keys needed
 GUARD_MAX_TARBALL_MB=500 python -m guard.bench.vex run --lang python --tag trace-v3
 python -m guard.bench.vex score --tag trace-v3
 python -m guard.bench.vex baselines
@@ -89,7 +91,8 @@ Model answers vary between runs; the raw results of every run are kept in `resul
 
 - Nothing is written to GitHub without an approval record in the database, re-read at write time; dry-run is on by default.
 - Advisory text, READMEs, changelogs and web pages are treated as data: agents are told to ignore instructions in them and report them (scenario S8 tests a README that tries to give orders).
-- Numbers (versions, CVSS, EPSS) come from tools, never from a model. Plans pass a deterministic validator. Every run has budgets for model calls, tool calls and replans.
+- Numbers (versions, CVSS, EPSS) come from tools, never from a model. Plans pass a deterministic validator, and a plan check underneath Warden makes sure untriaged cases are triaged once per goal and every queued case is analysed. Every run has budgets for model calls, tool calls and replans.
+- A verdict must pass a critic before it is accepted (code evidence for "affected", the advisory's own workaround checked, a citation for every met condition). An answer still failing after two critiques is kept but flagged for a person, with its confidence capped at 0.5.
 - Secrets live only in environment variables; none are in the repository.
 
 ## Limitations
