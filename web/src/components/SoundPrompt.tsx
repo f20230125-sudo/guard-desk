@@ -32,7 +32,7 @@ function write(v: string) {
 }
 
 export function SoundPrompt() {
-  const { speaking, captions, playAll, stop, touring, blocked } = useVoice();
+  const { speaking, captions, playAll, stop, touring, blocked, played } = useVoice();
   const [state, setState] = useState<"unknown" | "offer" | "done">("unknown");
   const tried = useRef(false);
 
@@ -53,14 +53,15 @@ export function SoundPrompt() {
     return () => clearTimeout(t);
   }, [playAll]);
 
-  // The tour started: remember it, so the next visit is quiet.
+  // Sound really came out: remember it, so the next visit is quiet. (Not when the tour merely
+  // started: the browser may still refuse, and then the visitor needs the button.)
   useEffect(() => {
-    if (touring && state === "offer") {
+    if (played && state === "offer") {
       write("heard");
       const t = setTimeout(() => setState("done"), 0);
       return () => clearTimeout(t);
     }
-  }, [touring, state]);
+  }, [played, state]);
 
   // Blocked by the browser: the first click or key press anywhere starts it.
   useEffect(() => {

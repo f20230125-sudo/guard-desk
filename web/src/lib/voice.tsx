@@ -20,15 +20,18 @@ type Voice = {
   touring: boolean;
   /** The browser refused to play before the visitor interacted with the page. */
   blocked: boolean;
+  /** Sound has actually come out at least once in this visit. */
+  played: boolean;
 };
 
-const VoiceContext = createContext<Voice>({ speaking: null, captions: {}, playOne: () => {}, playAll: () => {}, stop: () => {}, touring: false, blocked: false });
+const VoiceContext = createContext<Voice>({ speaking: null, captions: {}, playOne: () => {}, playAll: () => {}, stop: () => {}, touring: false, blocked: false, played: false });
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
   const [speaking, setSpeaking] = useState<AgentId | null>(null);
   const [captions, setCaptions] = useState<Partial<Record<AgentId, Caption>>>({});
   const [touring, setTouring] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const [played, setPlayed] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const queue = useRef<AgentId[]>([]);
 
@@ -63,7 +66,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       a.onerror = () => step.current();
       setSpeaking(agent);
       a.play()
-        .then(() => setBlocked(false))
+        .then(() => {
+          setBlocked(false);
+          setPlayed(true);
+        })
         .catch((e: unknown) => {
           setSpeaking(null);
           setTouring(false);
@@ -92,7 +98,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => audio.current?.pause(), []);
 
-  return <VoiceContext.Provider value={{ speaking, captions, playOne, playAll, stop, touring, blocked }}>{children}</VoiceContext.Provider>;
+  return <VoiceContext.Provider value={{ speaking, captions, playOne, playAll, stop, touring, blocked, played }}>{children}</VoiceContext.Provider>;
 }
 
 export function useVoice(): Voice {
