@@ -88,7 +88,10 @@ ${[["Scout", "sweep, triage", "#2f5fd0", 20], ["Trace", "exposure verdict", "#a1
 <text x="430" y="94" font-size="11" fill="#566074" font-family="Segoe UI, sans-serif">every write waits for the owner</text></svg>`;
 
 // A real trace, exported from the database by trace.py.
-tokens.trace_excerpt = existsSync(path.join(BUILD, "trace.txt")) ? esc(readFileSync(path.join(BUILD, "trace.txt"), "utf8")) : "(run: python report/trace.py)";
+const TRACES = path.join(here, "traces");
+const traceFile = (name) => (existsSync(path.join(TRACES, name)) ? esc(readFileSync(path.join(TRACES, name), "utf8")) : "(run: python report/trace.py)");
+tokens.trace_excerpt = traceFile("trace.txt");
+tokens.trace_excerpt2 = traceFile("trace-s6.txt");
 
 // Screenshots of the live site.
 const SHOTS = [

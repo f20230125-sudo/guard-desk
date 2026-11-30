@@ -10,7 +10,7 @@
 </ul>
 
 <h2 id="hosting">7.2 Where it runs</h2>
-<p>The API is a Vercel function with a 300-second limit; an analysis can take longer. On Vercel the graph therefore stops before heavy work and hands the thread to a GitHub Actions worker that continues from the same Postgres checkpoint. A scheduled job (every three hours) sweeps all repositories with rules only and, when it finds new cases, starts a run under the standing orders. CI verification is a separate workflow that checks out the target repository, applies the upgrade, and uploads the result and the changed manifest files; it never pushes. To stay within GitHub's API quota without a personal token, Scout falls back to <code>git ls-remote</code> and blob-less clones.</p>
+<p>The API is a Vercel function with a 300-second limit; an analysis can take longer. On Vercel the graph therefore stops before heavy work and hands the thread to a GitHub Actions worker that continues from the same Postgres checkpoint. A scheduled job (every three hours) sweeps all repositories with rules only and, when it finds new cases, starts a run under the standing orders; once a day it also takes on the backlog of unchecked cases the orders care about, within the run's budget. CI verification is a separate workflow that checks out the target repository, applies the upgrade, and uploads the result and the changed manifest files; it never pushes. To stay within GitHub's API quota without a personal token, Scout falls back to <code>git ls-remote</code> and blob-less clones.</p>
 
 <h2 id="guardrails">7.3 Guardrails</h2>
 <ul>
