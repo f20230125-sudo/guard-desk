@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 import traceback
 from collections import Counter
@@ -41,6 +42,9 @@ def tasks(lang: str | None = None) -> list[dict]:
 
 def gold_status(task: dict) -> str:
     return "affected" if task["ground_truth"] == "exploitable" else "not_affected"
+
+
+os.environ.setdefault("GUARD_PATIENCE", "240")  # nobody is waiting on a benchmark: wait for busy models
 
 
 def run_one(task: dict) -> dict:

@@ -522,3 +522,18 @@ def test_no_fix_without_a_verdict(monkeypatch):
     monkeypatch.setattr(team, "mend_choose", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Mend must not run")))
     r = graph.run_task({"id": "t1", "agent": "mend", "action": "fix", "target": "case-nv", "depends_on": []}, {}, [])
     assert r["ok"] and r["skipped"] == "no verdict yet"
+
+
+def test_critic_wants_repository_evidence_for_a_met_condition(tmp_path):
+    critic = trace.make_critic(_ctx(tmp_path, True))
+    v = _verdict(
+        "affected",
+        "vulnerable",
+        [
+            {"condition": "calls the parser", "met": "yes", "citations": ["app.py:1"]},
+            {"condition": "reads data from untrusted sources", "met": "yes", "citations": ["adv:GHSA-x#0"]},
+        ],
+    )
+    assert "cite only the advisory" in critic(v)
+    v["conditions"][1]["citations"] = ["adv:GHSA-x#0", "app.py:1"]
+    assert critic(v) is None

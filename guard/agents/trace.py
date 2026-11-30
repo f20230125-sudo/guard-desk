@@ -386,6 +386,13 @@ The verdicts, precisely:
 - requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.
 
 If case_brief says the sources disagree, say so in a claim and work with the stricter reading.
+Before you decide affected, answer two questions with evidence from this repository:
+- Who controls the input that reaches the vulnerable code here? Attacker-controlled input (an HTTP request, an
+  uploaded file, a URL from a user) makes it reachable; data the project writes and reads itself does not.
+- Does the vulnerability need a setting or a deployment, and does this project set it up? Debug mode, an opt-in
+  feature flag, a reverse proxy in front of the server (HTTP request smuggling), a particular OS or platform. If it
+  depends on configuration the project does not enable, the answer is requires_configuration; if it depends on a
+  deployment or runtime the project does not define, requires_environment.
 If case_brief names a workaround (for example a minimum version of a sub-dependency), check whether the
 repository already meets it (the lockfile shows installed sub-dependency versions). If it does, the
 repository is not affected (code_not_reachable for a patched sub-dependency, requires_configuration for a
@@ -435,6 +442,10 @@ def workaround(details: str | None) -> str | None:
     return text[:600] or None
 
 
+def _is_external(citation: str) -> bool:
+    return citation.startswith(("adv:", "fix:", "kb:", "log:", "http"))
+
+
 def make_critic(ctx: CaseContext):
     """Reflection: deterministic checks a verdict must pass before it is accepted."""
     declared = (
@@ -450,6 +461,17 @@ def make_critic(ctx: CaseContext):
         conds = verdict.get("conditions") or []
         if any(c["met"] == "yes" and not c.get("citations") for c in conds):
             return "Every condition marked met: yes needs a citation showing where it is met."
+        advisory_only = [
+            c["condition"]
+            for c in conds
+            if c["met"] == "yes" and c.get("citations") and all(_is_external(x) for x in c["citations"])
+        ]
+        if advisory_only:
+            return (
+                f"These conditions are marked met but cite only the advisory, the fix or the knowledge base: {advisory_only[:3]}. "
+                "The advisory says what is needed; only this repository can show it is there. Cite the code, configuration or "
+                "lockfile line where each holds, or mark it no or unknown."
+            )
         if verdict["status"] == "affected":
             if verdict["justification"] != "vulnerable":
                 return "An affected verdict must use the justification 'vulnerable'."

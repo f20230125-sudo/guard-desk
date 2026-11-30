@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -346,7 +347,10 @@ def invoke(
         raise NoModelAvailable(f"this run reached its budget of {settings().max_llm_calls} model calls")
     tier = tier or AGENT_TIER.get(agent, "fast")
     errors = []
-    waited = False
+    waits = 0
+    # How long one call may wait for busy models: short when someone is watching, longer for the
+    # benchmark and the worker (GUARD_PATIENCE seconds per wait, up to three waits).
+    patience = float(os.environ.get("GUARD_PATIENCE") or 75)
     while True:
         for provider, model in candidates(tier):
             if f"{provider}_429" in settings().faults:
@@ -391,9 +395,9 @@ def invoke(
             return Reply(msg, provider, model, False)
         # Every model refused. If they are only resting for a per-minute limit, wait once.
         wait = soonest_free(tier) - time.time()
-        if waited or not (0 < wait <= 75) or not budget_left():
+        if waits >= (3 if patience > 75 else 1) or not (0 < wait <= patience) or not budget_left():
             break
-        waited = True
+        waits += 1
         events.emit("model", f"Every model is at its per-minute limit; waiting {wait:.0f} s.", agent=agent)
         time.sleep(wait + 1)
     raise NoModelAvailable("every model in the tier is out of quota or failing: " + "; ".join(errors[-4:]))
