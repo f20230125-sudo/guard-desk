@@ -159,6 +159,19 @@ def _agent_status() -> dict[str, dict]:
     return out
 
 
+def _model_health(minutes: int = 20) -> dict:
+    """How the free models have been answering lately: when most recent calls failed (daily limits,
+    overload), the site says so instead of leaving a visitor with an empty run."""
+    since = db.now() - timedelta(minutes=minutes)
+    with db.tx() as conn:
+        rows = conn.execute(
+            select(db.llm_calls.c.error).where(db.llm_calls.c.at >= since, db.llm_calls.c.cached.is_(False))
+        ).all()
+    failed = sum(1 for (e,) in rows if e)
+    ok = len(rows) - failed
+    return {"ok": ok, "failed": failed, "busy": failed >= 5 and ok < failed * 0.5}
+
+
 def _posture() -> dict:
     """Confirmed exposures count fully; unchecked version matches count a little (capped), so a flood of
     unchecked alerts reads as work to do, not as an emergency."""
@@ -269,6 +282,7 @@ def floor(request: Request) -> dict:
         ),
         "last_sweep": last_sweep[0] if last_sweep else None,
         "auto": auto.state(),
+        "models": _model_health(),
         "activity": {
             **(act := _activity()),
             "mood": "annoyed" if (act.get("days") or 0) > ANNOYED_AFTER_DAYS else "happy",

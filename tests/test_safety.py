@@ -547,6 +547,10 @@ def test_critic_asks_the_weakness_question_before_affected(tmp_path):
     critic = trace.make_critic(ctx)
     served = {"condition": "gunicorn serves the requests", "met": "yes", "citations": ["app.py:1"]}
     assert "front-end proxy" in critic(_verdict("affected", "vulnerable", [served]))
-    proxy = {"condition": "a reverse proxy in front parses requests differently", "met": "yes", "citations": ["app.py:1"]}
+    proxy = {
+        "condition": "a reverse proxy in front parses requests differently",
+        "met": "yes",
+        "citations": ["app.py:1"],
+    }
     assert critic(_verdict("affected", "vulnerable", [served, proxy])) is None
     assert trace.checklist(["CWE-502", "CWE-79"])[0].startswith("Deserialization")

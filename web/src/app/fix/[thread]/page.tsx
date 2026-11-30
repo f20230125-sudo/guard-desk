@@ -248,6 +248,12 @@ function Fix() {
           {finished || waitingForOwner ? (
             <div className="mt-3 flex flex-col gap-4 text-sm">
               {finished && <p className="leading-relaxed">{finished.text}</p>}
+              {finished && events.some((e) => e.kind === "error" && /out of quota or failing/.test(e.text)) && (
+                <p className="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">
+                  Some alerts got no verdict because the free AI models were busy or at their daily limit. They reset every day at
+                  12:00 Dubai time; a later run picks those alerts up again.
+                </p>
+              )}
               {waitingForOwner && (
                 <p className="leading-relaxed text-muted">
                   Herald has written up what the team found and asked Uzair to approve it. Nothing is written until he says yes.

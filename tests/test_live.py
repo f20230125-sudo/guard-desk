@@ -202,3 +202,22 @@ def test_auto_switch_is_owner_only_and_starts_a_run(monkeypatch):
     )
     assert c.get("/api/floor").json()["auto"]["on"] is True
     assert c.post("/api/auto", json={"on": False}).json()["on"] is False
+
+
+def test_model_health_says_busy_when_most_recent_calls_fail():
+    from guard.api.app import _model_health
+
+    assert _model_health() == {"ok": 0, "failed": 0, "busy": False}
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.llm_calls),
+            [
+                {"run_id": "r", "agent": "trace", "provider": "gemini", "model": "m", "error": "429 RESOURCE_EXHAUSTED"}
+                for _ in range(6)
+            ],
+        )
+        conn.execute(
+            insert(db.llm_calls), [{"run_id": "r", "agent": "trace", "provider": "gemini", "model": "m", "error": None}]
+        )
+    h = _model_health()
+    assert h["failed"] == 6 and h["ok"] == 1 and h["busy"] is True

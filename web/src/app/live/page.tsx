@@ -308,6 +308,8 @@ export default function LivePage() {
 
 function FixARepo() {
   const router = useRouter();
+  const { floor } = useLive();
+  const busy = !!floor?.models?.busy;
   const [open, setOpen] = useState(false);
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [q, setQ] = useState("");
@@ -332,6 +334,12 @@ function FixARepo() {
         Mend finds safe upgrades and Herald writes it up. It runs in dry-run, so nothing is written to GitHub, and anything that would be waits for my
         approval. Visitors can start three a day (the models run on free quotas).
       </p>
+      {busy && (
+        <p className="mt-4 rounded-lg border border-line-strong bg-surface-2 px-4 py-3 text-sm leading-relaxed">
+          The free AI models the desk runs on are busy or at their daily limit right now, so a fix started now may end without
+          verdicts. They reset every day at 12:00 Dubai time (08:00 UTC).
+        </p>
+      )}
       {!open ? (
         <Button variant="primary" className="mt-5" onClick={() => setOpen(true)}>
           <Wrench size={15} aria-hidden /> Fix a repo

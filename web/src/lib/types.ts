@@ -42,6 +42,7 @@ export type Floor = {
   approvals: Approval[];
   last_sweep: Run | null;
   auto?: { on: boolean; since: string | null };
+  models?: { ok: number; failed: number; busy: boolean };
   activity?: { last_push_at: string | null; repo: string | null; days: number | null; mood: string; annoyed_after_days: number };
   owner: boolean;
   config: Config;
