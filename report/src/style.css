@@ -1,0 +1,194 @@
+/* AI.AT.Core interview guide: print stylesheet (A4). */
+:root {
+  --ink: #1b1f2a;
+  --muted: #566074;
+  --faint: #7b8497;
+  --rule: #d8dce6;
+  --accent: #2a45c9;
+  --accent-soft: #eef1fd;
+  --green: #11663f;
+  --green-soft: #e8f5ee;
+  --amber: #7d5200;
+  --amber-soft: #fff4dc;
+  --red: #9b2226;
+  --red-soft: #fcebeb;
+  --code-bg: #f4f5f9;
+}
+
+@page {
+  size: A4;
+  margin: 17mm 16mm 19mm 16mm;
+  @bottom-left {
+    content: "Guard Desk: technical report, Mohammad Uzair Khan, 2023A7PS0125U";
+    font: 7.5pt "Segoe UI", sans-serif;
+    color: #8a93a6;
+  }
+  @bottom-right {
+    content: counter(page);
+    font: 8pt "Segoe UI", sans-serif;
+    color: #566074;
+  }
+}
+@page :first {
+  margin: 0;
+  @bottom-left { content: none; }
+  @bottom-right { content: none; }
+}
+
+* { box-sizing: border-box; }
+html { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-size: 9.6pt; line-height: 1.45; font-variant-ligatures: common-ligatures; }
+
+p { margin: 0 0 6pt; orphans: 3; widows: 3; }
+ul, ol { margin: 0 0 6pt; padding-left: 15pt; }
+li { margin: 0 0 2.5pt; }
+li > p { margin: 0 0 2pt; }
+strong { font-weight: 650; }
+a { color: var(--accent); text-decoration: none; }
+em { color: inherit; }
+
+h1, h2, h3, h4 { font-family: "Segoe UI Semibold", "Segoe UI", sans-serif; font-weight: 600; line-height: 1.2; color: var(--ink); break-after: avoid; }
+h1 { font-size: 21pt; margin: 0 0 4pt; letter-spacing: -0.2pt; }
+h2 { font-size: 13.2pt; margin: 15pt 0 5pt; padding-top: 7pt; border-top: 1.2pt solid var(--rule); color: var(--accent); }
+h2:first-of-type { }
+h3 { font-size: 10.6pt; margin: 11pt 0 3pt; }
+h4 { font-size: 9.6pt; margin: 8pt 0 2pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5pt; font-size: 8pt; }
+
+.chap { break-before: page; }
+.chap > h1 { padding-bottom: 6pt; border-bottom: 2.4pt solid var(--accent); margin-bottom: 8pt; }
+.chap > h2:first-of-type, .chap > .lede + h2 { margin-top: 10pt; }
+.eyebrow { font: 600 8pt "Segoe UI", sans-serif; letter-spacing: 1.2pt; text-transform: uppercase; color: var(--faint); margin: 0 0 3pt; }
+.lede { font-size: 10.6pt; color: var(--muted); margin: 0 0 8pt; line-height: 1.45; }
+
+/* ---------- cover ---------- */
+.cover { height: 297mm; padding: 34mm 22mm 20mm 24mm; position: relative; break-after: page; background: #fff; }
+.cover::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 9mm; background: var(--accent); }
+.cover .kicker { font: 600 9.5pt "Segoe UI"; letter-spacing: 2pt; text-transform: uppercase; color: var(--accent); margin: 0 0 12pt; }
+.cover .title { font-size: 36pt; line-height: 1.08; letter-spacing: -0.8pt; border: 0; margin: 0 0 12pt; padding: 0; }
+.cover .sub { font-size: 13pt; color: var(--muted); max-width: 135mm; margin: 0 0 24pt; line-height: 1.4; }
+.cover .who { font-size: 10.5pt; margin: 0 0 3pt; }
+.cover .who b { font-weight: 650; }
+.cover .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9pt; margin-top: 30pt; max-width: 150mm; }
+.cover .card { border: 1pt solid var(--rule); border-radius: 5pt; padding: 8pt 10pt; background: #fbfbfd; }
+.cover .card .h { margin: 0 0 3pt; font-size: 9.5pt; color: var(--accent); }
+.cover .card p { margin: 0; font-size: 8.8pt; color: var(--muted); line-height: 1.4; }
+.cover .foot { position: absolute; left: 24mm; right: 22mm; bottom: 16mm; font-size: 8.3pt; color: var(--faint); border-top: 1pt solid var(--rule); padding-top: 6pt; }
+
+/* ---------- contents ---------- */
+.toc-title { font: 600 21pt "Segoe UI Semibold", "Segoe UI"; margin: 0 0 10pt; padding-bottom: 6pt; border-bottom: 2.4pt solid var(--accent); }
+.toc { list-style: none; padding: 0; margin: 0; }
+.toc li { display: flex; align-items: baseline; gap: 6pt; margin: 0; }
+.toc li .t { flex: none; }
+.toc li .dots { flex: 1; border-bottom: 1pt dotted #b9bfce; transform: translateY(-2pt); min-width: 12pt; }
+.toc li .pg { flex: none; min-width: 16pt; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.toc li.l1 { margin-top: 8pt; font-weight: 650; font-size: 10.2pt; }
+.toc li.l1 .pg { color: var(--ink); font-weight: 650; }
+.toc li.l2 { padding-left: 14pt; font-size: 9pt; color: #353b4b; }
+.toc li.part { margin-top: 13pt; font: 600 8pt "Segoe UI"; letter-spacing: 1.2pt; text-transform: uppercase; color: var(--accent); border-bottom: 1pt solid var(--rule); padding-bottom: 2pt; }
+
+/* ---------- part divider ---------- */
+.part-page { break-before: page; break-after: page; display: flex; flex-direction: column; justify-content: center; height: 245mm; }
+.part-page .no { font: 700 64pt "Segoe UI"; color: var(--accent-soft); line-height: 1; margin: 0 0 6pt; letter-spacing: -2pt; -webkit-text-stroke: 1.5pt var(--accent); color: transparent; }
+.part-page h1 { font-size: 30pt; border: 0; margin: 0 0 10pt; letter-spacing: -0.5pt; }
+.part-page p { font-size: 11.5pt; color: var(--muted); max-width: 130mm; }
+.part-page ul { color: var(--muted); font-size: 10.5pt; }
+
+/* ---------- callouts ---------- */
+.box { border-radius: 4pt; padding: 7pt 10pt 6pt; margin: 7pt 0 9pt; border: 1pt solid var(--rule); border-left-width: 3.2pt; break-inside: avoid; }
+.box > :last-child { margin-bottom: 0; }
+.box .tag { font: 700 7.6pt "Segoe UI"; letter-spacing: 1pt; text-transform: uppercase; margin: 0 0 3pt; display: block; }
+.box.say { background: var(--green-soft); border-color: #bfe1cf; border-left-color: var(--green); }
+.box.say .tag { color: var(--green); }
+.box.know { background: var(--accent-soft); border-color: #cfd6f6; border-left-color: var(--accent); }
+.box.know .tag { color: var(--accent); }
+.box.warn { background: var(--amber-soft); border-color: #f0dba5; border-left-color: #c58a00; }
+.box.warn .tag { color: var(--amber); }
+.box.stop { background: var(--red-soft); border-color: #f1c4c6; border-left-color: var(--red); }
+.box.stop .tag { color: var(--red); }
+.box.todo { background: #fff; border: 1pt dashed #aab1c4; border-left: 3.2pt dashed #aab1c4; }
+.box.todo .tag { color: var(--muted); }
+.box.todo .lines { height: 54pt; background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 17pt, #d3d7e2 17pt, #d3d7e2 18pt); margin-top: 4pt; }
+.box.todo .lines.s { height: 20pt; }
+.script { font-size: 9.8pt; line-height: 1.5; }
+.script p { margin-bottom: 5pt; }
+
+/* ---------- Q and A ---------- */
+.qa { margin: 0 0 8pt; padding: 0 0 0 9pt; border-left: 2.2pt solid var(--rule); break-inside: avoid; }
+.qa .q { font-weight: 650; margin: 0 0 2pt; color: var(--ink); }
+.qa .q::before { content: "Q  "; color: var(--accent); font-weight: 700; font-size: 8.2pt; letter-spacing: 0.6pt; }
+.qa .a { margin: 0 0 3pt; }
+.qa .a::before { content: "A  "; color: var(--green); font-weight: 700; font-size: 8.2pt; letter-spacing: 0.6pt; }
+.qa ul { margin-top: 2pt; }
+.qa.long { break-inside: auto; }
+.qa .tip { color: var(--muted); font-size: 8.8pt; margin: 0 0 2pt; }
+.qa .tip::before { content: "If pushed:  "; font-weight: 650; color: var(--amber); }
+
+/* ---------- tables ---------- */
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 9pt; font-size: 8.8pt; line-height: 1.38; }
+th, td { text-align: left; vertical-align: top; padding: 4pt 6pt; border-bottom: 0.8pt solid var(--rule); }
+th { font-weight: 650; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.5pt; color: var(--muted); border-bottom: 1.4pt solid var(--ink); background: #f7f8fb; }
+tr { break-inside: avoid; }
+td:first-child { font-weight: 600; }
+table.plain td:first-child { font-weight: 400; }
+table.nofirst td:first-child { font-weight: 400; }
+td p { margin: 0 0 2pt; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------- code ---------- */
+code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 0.9em; background: var(--code-bg); border-radius: 2pt; padding: 0 2pt; color: #20263a; }
+pre { font-family: Consolas, "Cascadia Mono", monospace; font-size: 7.9pt; line-height: 1.38; background: var(--code-bg); border: 0.8pt solid #e1e4ee; border-radius: 4pt; padding: 6pt 8pt; margin: 4pt 0 8pt; white-space: pre-wrap; overflow-wrap: anywhere; break-inside: avoid; color: #1d2336; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: #6b7488; }
+.cap { font-size: 8pt; color: var(--faint); margin: -4pt 0 8pt; }
+
+/* ---------- flow diagrams (boxes and arrows) ---------- */
+.flow { display: flex; align-items: stretch; gap: 0; margin: 6pt 0 10pt; break-inside: avoid; }
+.flow .n { flex: 1; border: 1pt solid #bcc5ee; background: var(--accent-soft); border-radius: 4pt; padding: 5pt 6pt; font-size: 8.4pt; line-height: 1.3; text-align: center; position: relative; }
+.flow .n b { display: block; font-size: 8.8pt; color: var(--accent); margin-bottom: 1pt; }
+.flow .n.alt { background: #f4f5f9; border-color: var(--rule); }
+.flow .n.alt b { color: var(--muted); }
+.flow .n.ok { background: var(--green-soft); border-color: #bfe1cf; }
+.flow .n.ok b { color: var(--green); }
+.flow .ar { flex: none; width: 13pt; display: flex; align-items: center; justify-content: center; color: #8a93a6; font-size: 10pt; }
+.flow.col { flex-direction: column; }
+.flow.col .ar { width: auto; height: 11pt; transform: rotate(90deg); }
+
+/* ---------- chips and misc ---------- */
+.chips { margin: 0 0 8pt; }
+.chip { display: inline-block; font-size: 7.9pt; padding: 1.2pt 6pt; border-radius: 9pt; background: #eef0f6; color: #3a4258; margin: 0 3pt 3pt 0; }
+.chip.live { background: var(--green-soft); color: var(--green); }
+.meta { display: grid; grid-template-columns: auto 1fr; gap: 1pt 10pt; font-size: 8.8pt; margin: 0 0 8pt; padding: 6pt 9pt; background: #f7f8fb; border: 1pt solid var(--rule); border-radius: 4pt; break-inside: avoid; }
+.meta dt { color: var(--muted); font-weight: 600; }
+.meta dd { margin: 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14pt; }
+.two > * { min-width: 0; }
+.avoid { break-inside: avoid; }
+.pb { break-before: page; }
+.small { font-size: 8.6pt; color: var(--muted); }
+.kbd { font-family: Consolas, monospace; font-size: 0.88em; border: 0.8pt solid #c9cedb; border-bottom-width: 1.6pt; border-radius: 3pt; padding: 0 3pt; background: #fff; }
+hr { border: 0; border-top: 1pt solid var(--rule); margin: 9pt 0; }
+
+/* requirement cards */
+table.reqt { margin: 2pt 0 5pt; }
+table.reqt td:first-child { width: 12%; color: var(--muted); font-weight: 650; font-size: 7.6pt; text-transform: uppercase; letter-spacing: 0.5pt; padding-top: 5.5pt; }
+table.reqt td { border-bottom: 0.8pt solid var(--rule); }
+.chap h3 + table.reqt, .chap h3 + .box { margin-top: 2pt; }
+
+/* contents in two columns; long practice code may split across pages; keep a caption with its code */
+.toc { column-count: 2; column-gap: 12mm; }
+.toc li { break-inside: avoid; font-size: 8.8pt; }
+.toc li.l1 { font-size: 9.4pt; break-after: avoid; }
+.toc li.l2 { font-size: 8.4pt; padding-left: 10pt; }
+.toc li.part { break-after: avoid; margin-top: 10pt; }
+.practice pre { break-inside: auto; }
+pre:has(+ .cap) { break-after: avoid; }
+
+/* long contents titles may wrap, but the page number must never be clipped */
+.toc li .t { flex: 0 1 auto; min-width: 0; }
+.toc li .pg { flex: none; }
+.box.todo .lines.s { height: 28pt; }
+
+/* tighter contents so it fits two pages */
+.toc li { line-height: 1.3; }
+.toc li.l1 { margin-top: 4.5pt; }
+.toc li.part { margin-top: 7pt; }

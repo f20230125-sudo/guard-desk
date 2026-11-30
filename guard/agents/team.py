@@ -32,8 +32,34 @@ class Triage(BaseModel):
     note: str = Field(description="One or two sentences for the Floor.")
 
 
+TRIAGE_SHOWN = 25  # rows the model sees
+QUEUE_MAX = 6  # cases Trace takes per run (free model quota)
+RANK = {"low": 1, "moderate": 2, "high": 3, "critical": 4}
+
+
+def prefilter(rows: list[dict], orders: dict) -> tuple[list[dict], list[dict]]:
+    """Rules first: drop what the orders exclude, rank the rest by severity and exploit probability."""
+    floor = RANK.get(orders.get("severity_min", "high"), 3)
+    keep, drop = [], []
+    for r in rows:
+        dev = (r.get("fix") or {}).get("dev")
+        if RANK.get(r["severity"] or "", 0) < floor or (dev and not orders.get("include_dev", False)):
+            drop.append(r)
+        else:
+            keep.append(r)
+    keep.sort(key=lambda r: (-RANK.get(r["severity"] or "", 0), -(r.get("epss") or 0)))
+    return keep, drop
+
+
 def scout_triage(case_ids: list[str], orders: dict) -> dict:
-    rows = [c for c in cases.listing() if c["id"] in set(case_ids)]
+    allrows = [c for c in cases.listing() if c["id"] in set(case_ids)]
+    keep, dropped = prefilter(allrows, orders)
+    rows = keep[:TRIAGE_SHOWN]
+    events.emit(
+        "say",
+        f"{len(allrows)} open cases: {len(dropped)} set aside by the standing orders (severity, dev-only), {len(keep)} ranked; showing the top {len(rows)}.",
+        agent="scout",
+    )
     table = [
         {
             "case_id": r["id"],
@@ -61,7 +87,7 @@ def scout_triage(case_ids: list[str], orders: dict) -> dict:
 
     task = (
         f"Standing orders: {json.dumps(orders)}\n\nOpen cases from the sweep:\n{json.dumps(table, indent=1, default=str)}\n\n"
-        "Queue the cases Trace should analyse now and defer the rest, following the standing orders "
+        f"Queue at most {QUEUE_MAX} cases Trace should analyse now (the most urgent and most likely to matter) and defer the rest, following the standing orders "
         "(severity threshold, whether dev-only dependencies count, scope). Several cases for the same package and version "
         "can be queued together; Trace looks at each advisory separately."
     )
@@ -82,7 +108,7 @@ def scout_triage(case_ids: list[str], orders: dict) -> dict:
             r["case_id"]
             for r in table
             if rank.get(r["severity"] or "", 0) >= floor and (orders.get("include_dev", False) or not r["dev_only"])
-        ]
+        ][:QUEUE_MAX]
         events.emit(
             "say", f"Triage by rule (no model answered): {len(q)} queued by the severity threshold.", agent="scout"
         )
@@ -97,7 +123,7 @@ def scout_triage(case_ids: list[str], orders: dict) -> dict:
         }
     ans = out.answer
     valid = {r["case_id"] for r in table}
-    ans["queue"] = [c for c in ans["queue"] if c in valid]
+    ans["queue"] = [c for c in ans["queue"] if c in valid][:QUEUE_MAX]
     ans["defer"] = [d for d in ans["defer"] if d["case_id"] in valid]
     events.emit("say", ans["note"], agent="scout")
     return ans

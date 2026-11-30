@@ -280,13 +280,23 @@ def plan(orders: dict, situation: str, phase: str, queued: list[str], previous: 
         if c["id"] in set(queued) or c["status"] in ("analysed", "fixing", "awaiting_approval")
     ]
 
+    untriaged = [c for c in cases.listing(status=["open"])]
+    summary: dict[str, dict[str, int]] = {}
+    for c in untriaged:
+        summary.setdefault(c["repo"].split("/")[-1], {}).setdefault(c["severity"] or "unknown", 0)
+        summary[c["repo"].split("/")[-1]][c["severity"] or "unknown"] += 1
+
     def open_cases() -> str:
-        """Open cases with their status and Trace's verdict so far."""
-        return json.dumps(table, indent=1)
+        """Cases in progress (queued, analysed, fixing, awaiting approval) with their verdicts, and a count of the
+        cases nobody has triaged yet, by repository and severity. Untriaged cases need a triage task first."""
+        return json.dumps(
+            {"in_progress": table, "untriaged_by_repository": summary, "untriaged_total": len(untriaged)}, indent=1
+        )
 
     task = (
         f"Standing orders: {json.dumps(orders)}\nWhat just happened: {situation}\nPhase: {phase}\n"
         f"Queued cases: {queued}\nPrevious plan (may be null): {json.dumps(previous)[:3000] if previous else 'null'}\n\n"
+        "Untriaged cases always need a triage task (Scout) before anything else happens to them. "
         "Write the plan as tasks with dependencies. Actions: sweep (scout, target all or a repository), triage (scout), "
         "analyse (trace, a case), fix (mend, a case, after its analyse), review (herald, a case, after fix, or after analyse when "
         "the case may be not affected), report (warden, last). Independent cases can run in parallel. Keep finished work; "

@@ -1,0 +1,36 @@
++    0.0s  warden  start    Started: Check footnote for serious security problems before my demo on Friday. No major upgrades.
++   28.6s  warden  submit   Warden submitted.
++   28.6s  warden  say      The developer wants to scan the footnote repository for high or critical vulnerabilities without allowing major version upgrades.
++   30.8s  warden  submit   Warden submitted.
++   30.8s  warden  plan     Plan with 1 tasks. Initial plan for footnote repository to check for high severity vulnerabilities before Friday demo, adhering to no major upgrades.
++   44.1s  warden  handoff  Warden hands sweep of footnote to Scout.
++   49.3s  scout   say      Checked 1 repositories (0 unchanged). 11 new cases, 0 closed, 11 open.
++  293.6s  warden  submit   Warden submitted.
++  293.6s  warden  plan     Plan with 2 tasks. Scout completed the sweep of footnote, identifying 11 open cases. The sweep task is complete. Scout must now triage these 11 cases 
++  293.6s  warden  plan     Replanned (version 2) because: sweep-found: Scout's sweep left 11 open cases (11 new); they need triage.
++  293.6s  warden  handoff  Warden hands triage of footnote to Scout.
++  299.3s  scout   submit   Scout submitted.
++  299.3s  scout   say      Queued high and critical severity cases for Trace. Moderate cases deferred per standing orders.
++  306.2s  warden  submit   Warden submitted.
++  306.2s  warden  plan     Plan with 5 tasks. Scout triaged open cases and queued 4 cases meeting severity threshold (high/critical) for deep analysis. Trace must analyse each c
++  306.2s  warden  plan     Replanned (version 3) because: Scout queued 4 cases for analysis.
++  306.2s  warden  handoff  Warden hands analyse of case-d5d5bebb02 to Trace.
++  306.2s  warden  handoff  Warden hands analyse of case-771edb0653 to Trace.
++  306.2s  warden  handoff  Warden hands analyse of case-c72dee4249 to Trace.
++  306.2s  warden  handoff  Warden hands analyse of case-4b84532479 to Trace.
++  313.2s  warden  tool     Embeddings unavailable (ValueError: zip() argument 2 is shorter than argument 1); searching by keywords only.
++  313.2s  trace   tool     Built the evidence for GHSA-p3m5-59mp-jv5r: 15 chunks (9 from the code, 0 from the fix).
++  313.2s  trace   handoff  Trace takes GHSA-p3m5-59mp-jv5r on f20230125-sudo/footnote.
++  313.6s  warden  tool     Embeddings unavailable (ValueError: zip() argument 2 is shorter than argument 1); searching by keywords only.
++  313.6s  trace   tool     Built the evidence for GHSA-2464-fhr4-w9xw: 19 chunks (9 from the code, 4 from the fix).
++  313.6s  trace   handoff  Trace takes GHSA-2464-fhr4-w9xw on f20230125-sudo/footnote.
++  319.1s  warden  tool     Embeddings unavailable (ValueError: zip() argument 2 is shorter than argument 1); searching by keywords only.
++  319.1s  trace   tool     Built the evidence for GHSA-mrhx-c7xc-m3w5: 18 chunks (2 from the code, 10 from the fix).
++  319.1s  trace   handoff  Trace takes GHSA-mrhx-c7xc-m3w5 on f20230125-sudo/footnote.
++  324.8s  trace   submit   Trace submitted.
++  324.8s  trace   verdict  Verdict on GHSA-2464-fhr4-w9xw: affected (vulnerable), confidence 1.00. Citations valid: 100%.
++  329.9s  trace   submit   Trace submitted.
++  329.9s  trace   verdict  Verdict on GHSA-p3m5-59mp-jv5r: not affected (code not reachable), confidence 1.00. Citations valid: 100%.
++  368.8s  trace   say      The repository is affected by the uncontrolled resource consumption vulnerability in `zod` 4.6.5 (GHSA-mrhx-c7xc-m3w5).  The application frequently us
++  371.9s  trace   submit   Trace submitted.
++  371.9s  trace   verdict  Verdict on GHSA-mrhx-c7xc-m3w5: affected (vulnerable), confidence 1.00. Citations valid: 100%.

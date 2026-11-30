@@ -157,7 +157,11 @@ def sweep(repo_names: list[str] | None = None, owner: str | None = None, force: 
         with db.tx() as conn:
             known = conn.execute(select(db.repos)).mappings().all()
         repos = [github.Repo(r["id"], r["default_branch"] or "main", False, None, None, False, False) for r in known]
-        events.emit("tool", f"GitHub's listing is rate-limited; checking the {len(repos)} repositories already known.", agent="scout")
+        events.emit(
+            "tool",
+            f"GitHub's listing is rate-limited; checking the {len(repos)} repositories already known.",
+            agent="scout",
+        )
     if repo_names:
         wanted = {n.lower() for n in repo_names}
         repos = [r for r in repos if r.full_name.lower() in wanted or r.full_name.split("/")[1].lower() in wanted]

@@ -158,6 +158,8 @@ def _agent_status() -> dict[str, dict]:
 
 
 def _posture() -> dict:
+    """Confirmed exposures count fully; unchecked version matches count a little (capped), so a flood of
+    unchecked alerts reads as work to do, not as an emergency."""
     open_ = cases.listing(
         status=[
             "open",
@@ -170,18 +172,23 @@ def _posture() -> dict:
             "blocked",
         ]
     )
-    real = [c for c in open_ if (c.get("verdict") or {}).get("status") != "not_affected"]
-    sev = Counter(c["severity"] for c in real)
-    score = max(
-        0,
-        100
-        - 25 * sev.get("critical", 0)
-        - 10 * sev.get("high", 0)
-        - 3 * sev.get("moderate", 0)
-        - 1 * sev.get("low", 0),
-    )
+    confirmed = [c for c in open_ if (c.get("verdict") or {}).get("status") == "affected"]
+    unchecked = [c for c in open_ if not c.get("verdict")]
+    w = {"critical": 25, "high": 10, "moderate": 3, "low": 1}
+    load = sum(w.get(c["severity"] or "", 1) for c in confirmed)
+    load += min(40, sum(1 for c in unchecked if c["severity"] in ("critical", "high")))
+    score = max(0, 100 - load)
     mood = "happy" if score >= 80 else "sad" if score < 60 else "normal"
-    return {"score": score, "mood": mood, "open": len(open_), "by_severity": dict(sev)}
+    sev = Counter(c["severity"] for c in open_ if (c.get("verdict") or {}).get("status") != "not_affected")
+    return {
+        "score": score,
+        "mood": mood,
+        "open": len(open_),
+        "confirmed": len(confirmed),
+        "unchecked": len(unchecked),
+        "not_affected": sum(1 for c in cases.listing() if (c.get("verdict") or {}).get("status") == "not_affected"),
+        "by_severity": dict(sev),
+    }
 
 
 ANNOYED_AFTER_DAYS = 10

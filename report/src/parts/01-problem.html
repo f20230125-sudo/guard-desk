@@ -1,0 +1,23 @@
+<section class="chap">
+<h1 id="problem">1. The problem and why it matters</h1>
+<p class="lede">Every modern project stands on hundreds of open-source packages. When one of them gets a security advisory, the project's owner has to answer one question: <em>am I actually exposed?</em> Today's tools cannot answer it, so they answer a different one.</p>
+
+<h2 id="alerts">1.1 Alerts that are mostly noise</h2>
+<p>A dependency scanner (GitHub's Dependabot, OSV-Scanner, Trivy) reads a project's lockfile and flags every installed version that falls inside an advisory's affected range. That is version matching: it knows a vulnerable package is <em>installed</em>, not whether the project ever <em>runs</em> the vulnerable code. A web framework with a flaw in its SVG image optimiser is harmless to a site that never serves images through that optimiser; a parser bug in a library is harmless if the project only uses another part of it.</p>
+<p>On VEX-Bench, a 2026 benchmark of 75 real cases from popular GitHub projects labelled by five security experts, <b>70.7% of the flagged dependencies were not exploitable</b>, half of them because the vulnerable code is never reached. Version-matching tools score a status F1 of 40.5% (OSV-Scanner) and 36.1% (Trivy) on that benchmark. Maintainers learn to ignore the alerts, and the few that matter get ignored with them.</p>
+
+<h2 id="mine">1.2 It is my problem too</h2>
+<p>I maintain about forty public repositories. On the day this project started, the scanner view of a single one of them (Footnote, a Next.js site) showed <b>9 advisories against <code>next@16.3.8</code></b>, two of them critical, plus two more on other packages. Reading each advisory and each repository by hand to decide which ones matter takes an evening per repository. Guard Desk's first verdict on the critical one (an image-optimiser remote code execution) was <em>not affected</em>: Footnote never imports <code>next/image</code> and does not enable SVG optimisation, with the file and line cited.</p>
+
+<h2 id="users">1.3 Intended users</h2>
+<ul>
+<li><b>Individual developers and small teams</b> with many repositories and no security staff: they need to know which alerts to act on this week.</li>
+<li><b>Maintainers of open-source projects</b>, who receive scanner alerts from users and need an evidence-backed "not affected" statement (OpenVEX) to close them.</li>
+<li><b>Me</b>: Guard Desk runs on my own GitHub account, every three hours, for real.</li>
+</ul>
+
+<h2 id="solution">1.4 The proposed solution</h2>
+<p>Guard Desk is a team of five agents that does what a careful engineer would. It reads the advisory and the upstream fix to learn what the vulnerable code actually is, checks whether the repository reaches it, and cites the evidence. Only when a repository is really affected does it pick the smallest safe upgrade, run the project's own build and tests in CI, and ask the owner to approve a pull request. When a repository is not affected, it writes a machine-readable VEX statement saying why, so nobody has to look at that alert again.</p>
+<div class="box know"><span class="tag">Why agents and not a chatbot or a fixed pipeline</span>
+<p>The answer depends on evidence that has to be <em>found</em> (which file calls which function, which option is turned on), on a plan that changes with what is found (an unaffected case needs no upgrade; a failed build needs another version), and on decisions that must stay with a person (anything written to GitHub). A chatbot cannot read the repository; a fixed pipeline cannot skip, retry or replan. Section 11 measures both alternatives.</p></div>
+</section>

@@ -1,0 +1,49 @@
+<section class="chap">
+<h1 id="tools">5. Tools</h1>
+<p class="lede">Fourteen tools, grouped as in Chip Huyen's <em>AI Engineering</em>, chapter 6: tools that bring knowledge in, tools that extend what the model can compute, and tools that act on the world. The models choose them through native function calling.</p>
+<table>
+<tr><th>Tool</th><th>Kind</th><th>Used by</th><th>What it does</th></tr>
+<tr><td>Manifest reader</td><td>knowledge</td><td>Scout</td><td>package-lock v1-3, package.json, uv/poetry/Pipfile locks, requirements, pyproject, go.mod</td></tr>
+<tr><td>OSV batch query and lookup</td><td>knowledge</td><td>Scout, Trace</td><td>Which advisories touch an installed version; affected ranges, references</td></tr>
+<tr><td>GitHub advisories</td><td>knowledge</td><td>Scout, Trace</td><td>CWE, CVSS, named vulnerable functions</td></tr>
+<tr><td>EPSS</td><td>knowledge</td><td>Scout</td><td>Probability of exploitation in 30 days (ranking)</td></tr>
+<tr><td>NVD</td><td>knowledge</td><td>Trace</td><td>Fallback when OSV and GitHub do not know a CVE</td></tr>
+<tr><td>Registries (npm, PyPI, Go)</td><td>knowledge</td><td>Mend</td><td>Released versions, yanked/deprecated, peer requirements, source repository</td></tr>
+<tr><td>Release notes</td><td>knowledge</td><td>Mend</td><td>GitHub releases or CHANGELOG sections between two versions</td></tr>
+<tr><td>Code search, read file, find imports</td><td>knowledge</td><td>Trace</td><td>On an unpacked snapshot; every hit is a citable path:line</td></tr>
+<tr><td>Retrieval</td><td>knowledge</td><td>Trace</td><td>Hybrid search over the case corpus and the knowledge base</td></tr>
+<tr><td>CVSS 3.x calculator</td><td>capability</td><td>Scout</td><td>Base score from a vector (FIRST specification); tested against published scores</td></tr>
+<tr><td>Version resolver</td><td>capability</td><td>Mend</td><td>Semver/PEP 440 ordering, OSV range checks, smallest safe upgrade, bump kind</td></tr>
+<tr><td>Plan validator</td><td>capability</td><td>Warden</td><td>Rejects invalid plans before they run</td></tr>
+<tr><td>CI verification</td><td>action</td><td>Mend</td><td>Dispatches a GitHub Actions job that applies the upgrade and runs the project's install, build, lint and tests</td></tr>
+<tr><td>Pull request, OpenVEX statement</td><td>action (approval-gated)</td><td>Herald</td><td>Branch, commit and pull request; or a signed-off "not affected" statement</td></tr>
+</table>
+<p>Every tool call goes through one HTTP layer with timeouts, polite retries on 429/5xx, conditional requests (an unchanged repository costs nothing), and fault switches used by the evaluation (<code>osv_down</code>, <code>ci_fail</code>, <code>gemini_429</code>, ...). A failed tool returns a readable message the agent can reason about ("TOOL FAILED: ... decide whether another tool can get this"), rather than crashing the run.</p>
+</section>
+
+<section class="chap">
+<h1 id="planning">6. Planning and execution</h1>
+<p class="lede">The plan is data that Warden writes, a validator checks and a graph executes; it changes when the world does.</p>
+
+<h2 id="plan">6.1 The plan</h2>
+<p>A plan is a list of tasks, each with an id, an agent, an action (sweep, triage, analyse, fix, review, report), a target (a repository or a case) and the ids it depends on. Warden writes it from the standing orders, the situation and the open cases. Before anything runs, a deterministic validator rejects plans with an action given to the wrong agent, an unknown case or repository, a fix that does not depend on the analysis of the same case, a review with nothing before it, or a dependency cycle. Warden gets one chance to repair a rejected plan; then a rule-based plan is used, so the desk never stalls on a bad plan.</p>
+
+<h2 id="exec">6.2 Execution and progress</h2>
+<p>LangGraph runs the plan as a state machine: <code>intake → clarify* → plan → review → dispatch → work* → monitor → (plan | approve | dispatch | finalize)</code>. The dispatcher sends every task whose dependencies are done, in parallel (<code>Send</code>). Each result is stored under its task; the monitor compares results with the plan and decides what is next. Progress, plan versions and pending approvals are part of the graph's state, saved after every step in Postgres, so a run survives a restart and can be resumed from another machine (the site, the GitHub Actions worker, my laptop).</p>
+
+<h2 id="replan">6.3 Adapting the plan</h2>
+<table>
+<tr><th>Event</th><th>What happens</th></tr>
+<tr><td>Scout's sweep or triage finds cases</td><td>Replan: analysis tasks per queued case, in parallel</td></tr>
+<tr><td>Trace: not affected</td><td>Fix task skipped; review becomes a VEX statement</td></tr>
+<tr><td>CI fails on the chosen version</td><td>Version recorded as tried; replan: next candidate or ask the owner</td></tr>
+<tr><td>Owner sends the plan back or rejects a write</td><td>Replan with the owner's reason; optionally a new standing order</td></tr>
+<tr><td>A tool or model fails</td><td>The agent works around it or the task fails cleanly; replan around the failure</td></tr>
+<tr><td>Herald sends a case back</td><td>Replan: the missing step for that case</td></tr>
+</table>
+<p>Replans are budgeted (three per run), each run has budgets for model and tool calls, and every plan version is kept with the reason for it. Section 10 shows a real trace.</p>
+
+<h2 id="hitl">6.4 Human in the loop</h2>
+<p>The run pauses with LangGraph's <code>interrupt()</code> at four kinds of points: Warden's questions; the first plan (approve, drop tasks, or send back with a reason); a decision when no acceptable upgrade exists; and every write. A pull request or VEX statement can be approved, edited first, or rejected with a reason that Warden replans with and that can become a standing order. On the site these are the "waiting for you" cards; visitors see them but only the owner (passcode session) can answer.</p>
+<div class="box stop"><span class="tag">The write gate</span><p>The only function that changes anything outside the desk re-reads the approval record from the database and refuses without an approved one, even if the graph reached it some other way. Dry-run is on by default: approving rehearses the pull request without sending it. <code>tests/test_safety.py</code> proves both.</p></div>
+</section>

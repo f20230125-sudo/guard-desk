@@ -104,6 +104,7 @@ def node_plan(state: State) -> dict:
     situation = "; ".join(triggers) if triggers else "a new goal"
     queued = state.get("queued", [])
     p = warden.plan(orders, situation, phase, queued, state.get("plan"))
+    p = repair(p, state)
     done = state.get("results", {})
     for t in p["tasks"]:
         t["status"] = "done" if key(t) in done else "pending"
@@ -117,6 +118,32 @@ def node_plan(state: State) -> dict:
         "handled_triggers": len(state.get("triggers", [])),
         "replans": replans,
     }
+
+
+def repair(p: dict, state: State) -> dict:
+    """Deterministic safety net: untriaged cases in scope always get a triage task."""
+    actions = {t["action"] for t in p["tasks"]}
+    triaged = any(k.startswith("triage:") for k in state.get("results", {}))
+    untriaged = cases.listing(status=["open"])
+    if untriaged and not triaged and not actions & {"triage", "analyse"}:
+        tid = f"t{len(p['tasks']) + 1}"
+        deps = [t["id"] for t in p["tasks"] if t["action"] == "sweep"]
+        p["tasks"].append(
+            {
+                "id": tid,
+                "agent": "scout",
+                "action": "triage",
+                "target": "all",
+                "depends_on": deps,
+                "why": "open cases need triage (added by the plan check)",
+            }
+        )
+        events.emit(
+            "plan",
+            f"Plan check: {len(untriaged)} untriaged cases and no triage task, so one was added.",
+            agent="warden",
+        )
+    return p
 
 
 def route_plan(state: State) -> str:

@@ -1,0 +1,32 @@
+<section class="chap">
+<h1 id="architecture">2. System architecture</h1>
+<p class="lede">Five agents with distinct jobs, coordinated by a planning graph that can pause for a person, all running on free infrastructure.</p>
+
+<figure class="avoid">{{diagram}}</figure>
+<p class="cap">Figure 1. The owner talks to Warden; Warden's plan is executed by a LangGraph state machine whose checkpoints live in Postgres, so a run can pause for the owner and resume later in another process. The four specialists call tools and retrieval; every write passes through the owner.</p>
+
+<h2 id="stack">2.1 Components and technologies</h2>
+<table>
+<tr><th>Part</th><th>Technology</th><th>Role</th></tr>
+<tr><td>Orchestration</td><td>LangGraph 1.2 (state graph, <code>Send</code> fan-out, <code>interrupt()</code>, Postgres checkpointer)</td><td>Plans, dispatch, parallel work, pauses for the owner, replanning</td></tr>
+<tr><td>Agents</td><td>LangChain chat models with native tool calling; our own agent loop</td><td>Each agent: persona, tools, typed answer, critic</td></tr>
+<tr><td>Models</td><td>Gemini 3.5/3.1 Flash-Lite, Gemini 3.x Flash, Gemma 4 31B, Groq (gpt-oss-120b, Qwen); all free tiers</td><td>Fallback chain across providers (section 7.1)</td></tr>
+<tr><td>Retrieval</td><td>Qdrant (local mode), Gemini embeddings, hashed BM25 sparse vectors, RRF fusion</td><td>Knowledge base and per-case evidence (section 4)</td></tr>
+<tr><td>Data</td><td>OSV, GitHub Advisory DB, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, GitHub</td><td>Tools (section 5)</td></tr>
+<tr><td>API</td><td>FastAPI on Vercel (Python 3.12, 300 s functions)</td><td>Reads for the site; owner actions</td></tr>
+<tr><td>Site</td><td>Next.js 16, React 19, Tailwind 4 on Vercel</td><td>The live desk: Floor, cases, runs, bench, brief</td></tr>
+<tr><td>Database</td><td>Neon Postgres (free); SQLite locally</td><td>Cases, runs, events, approvals, orders, model calls, checkpoints</td></tr>
+<tr><td>Worker and CI</td><td>GitHub Actions</td><td>Scheduled watch (every 3 h), long analyses, upgrade verification</td></tr>
+</table>
+
+<h2 id="flow">2.2 What happens on a goal</h2>
+<ol>
+<li><b>Intake</b> (Warden): the goal becomes standing orders; missing information becomes a question to the owner (an interrupt).</li>
+<li><b>Plan</b> (Warden): tasks with dependencies, checked by a validator; optionally shown to the owner for review.</li>
+<li><b>Dispatch</b>: ready tasks run, independent ones in parallel: Scout's sweep and triage, Trace's analyses, Mend's fixes, Herald's reviews.</li>
+<li><b>Monitor</b>: results are compared with the plan; anything unexpected (new cases, a failed build, a rejection, an outage) triggers a replan, up to a budget.</li>
+<li><b>Approve and write</b>: Herald's pull request or VEX statement waits for the owner, who approves, edits or rejects with a reason.</li>
+<li><b>Finalize</b>: a summary of what was analysed, fixed, rejected and replanned.</li>
+</ol>
+<p>Everything is logged as events (who, what, when, with which data) and shown live on the site's Floor, so the agentic process is visible, not only its result.</p>
+</section>

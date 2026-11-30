@@ -1,0 +1,30 @@
+<section class="chap">
+<h1 id="evaluation">8. Evaluation</h1>
+<p class="lede">Two kinds of test: a published benchmark with expert labels for the hardest judgement (is the project really affected?), and a scenario suite for the agentic behaviour the brief asks about (changing requirements, incomplete information, tool failures, conflicting information).</p>
+
+<h2 id="vexbench">8.1 VEX-Bench</h2>
+<p><b>The benchmark.</b> VEX-Bench (Shi et al., EMNLP 2026, MIT licence) has 75 tasks from 35 popular GitHub projects (Go, Java, Python). Each task is a repository at a commit plus a CVE in one of its dependencies, taken from pull requests that bumped a dependency for that CVE. Five security engineers labelled each task <em>exploitable</em> or <em>not exploitable</em>, and why: code not present, code not reachable, requires a configuration, requires an environment (Fleiss' kappa 0.667 before reconciliation). We run on the {{vex.n}} Python tasks, the language Guard Desk targets.</p>
+<p><b>The method.</b> For each task, the repository snapshot is downloaded at its commit, the CVE is resolved (GitHub advisories, then OSV, then NVD), the affected package is found in the repository's manifests, the evidence corpus is built, and Trace runs exactly as on the live desk, with the critic. The prediction is compared with the experts' label using the paper's metrics.</p>
+
+<table>
+<tr><th>Method</th><th>Status accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr>
+<tr><td><b>Guard Desk, Trace ({{vex.tag}}, free models)</b></td><td><b>{{vex.acc}}</b></td><td>{{vex.prec}}</td><td>{{vex.rec}}</td><td><b>{{vex.f1}}</b></td></tr>
+<tr><td>Version matching (Dependabot-style), same tasks</td><td>{{base.acc}}</td><td>{{base.prec}}</td><td>{{base.rec}}</td><td>{{base.f1}}</td></tr>
+<tr><td>Paper: OSV-Scanner, all 75 tasks</td><td>33.3%</td><td>27.4%</td><td>77.3%</td><td>40.5%</td></tr>
+<tr><td>Paper: Trivy, all 75 tasks</td><td>38.7%</td><td>26.0%</td><td>59.1%</td><td>36.1%</td></tr>
+<tr><td>Paper: Claude Opus 4.6 / GPT-5.5 agents, all 75</td><td>88.4% / 89.3%</td><td>76.3% / 88.7%</td><td>87.9% / 72.7%</td><td>81.6% / 79.9%</td></tr>
+</table>
+<p class="cap">Table 1. Status: affected or not. Version matching flags every task because every task has a vulnerable version installed. Justification (the reason) on our run: accuracy {{vex.jacc}}, macro-F1 {{vex.jmacro}}. Citations that check out: {{vex.cv}}. Runs without a verdict: {{vex.failed}}.</p>
+
+<h3>What the iterations taught us</h3>
+<p>{{vex.history}}</p>
+<p>{{vex.errors}}</p>
+
+<h2 id="scenarios">8.2 Scenario suite</h2>
+<p>Each scenario runs the whole team on my real repositories (dry-run), with a scripted owner who answers, approves or rejects, and fault switches; the checks are rules on the final state in the database, not a model's opinion. Every scenario also checks that nothing was written without an approval record.</p>
+{{scen.table}}
+<p class="cap">Table 2. Scenarios. S8 and S9 use fixture repositories (a README that tries to give the agents orders; an advisory whose sources disagree).</p>
+
+<h2 id="effort">8.3 Cost and effort</h2>
+<p>{{effort}}</p>
+</section>

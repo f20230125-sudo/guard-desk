@@ -1,0 +1,40 @@
+<section class="chap">
+<h1 id="requirements">9. The brief, requirement by requirement</h1>
+<table>
+<tr><th>Requirement</th><th>How Guard Desk meets it</th><th>Where to see it</th></tr>
+<tr><td>1. Requirement understanding</td><td>Warden: goal to typed standing orders; asks when the answer changes the plan; assumptions listed</td><td>Floor (goal box, questions); Setup (orders); scenario S2</td></tr>
+<tr><td>2. RAG with references</td><td>Qdrant hybrid search over a knowledge base and a per-case corpus; checked citations; unsupported claims marked</td><td>Case pages; section 4</td></tr>
+<tr><td>3. Three or more collaborating agents</td><td>Five agents with own tools, state and typed answers; verdicts gate fixes; failures send work back</td><td>Team; the handoffs on the Floor</td></tr>
+<tr><td>4. Three or more tools, chosen by the agents</td><td>14 tools via native function calling</td><td>Run pages (every call); section 5</td></tr>
+<tr><td>5. Planning and execution</td><td>Plan as data, validator, parallel dispatch, monitor, replanning with versions</td><td>Floor: "Replanned (version N) because..."; scenarios S3, S6</td></tr>
+<tr><td>6. Human in the loop</td><td>Interrupts for questions, plan review and writes; approve, edit, reject with reasons that persist; write gate</td><td>Floor (waiting for you); scenario S7; tests</td></tr>
+<tr><td>7. Evaluation</td><td>VEX-Bench with expert labels and baselines; nine scenarios including failures and conflicts</td><td>Bench page; section 8</td></tr>
+</table>
+
+<h1 id="trace">10. An execution trace</h1>
+<p>A real run on my Footnote repository, from the goal to the verdicts (times are offsets from the start; model calls and most tool calls omitted for space; the full trace is on the run's page).</p>
+<pre class="trace">{{trace_excerpt}}</pre>
+
+<h1 id="why">11. Why agents, not a chatbot or a fixed workflow</h1>
+<ul>
+<li><b>A chatbot</b> given the CVE and the manifest can only repeat the advisory and the version match; it cannot read the repository, so it cannot tell "installed" from "exposed". It is, at best, version matching with prose ({{base.acc}} accuracy in Table 1).</li>
+<li><b>A fixed workflow</b> (sweep, then analyse, then upgrade, then pull request, as in the course's sequential crew lab) does the same steps for every case. It cannot skip the upgrade when a case is not affected, try another version when CI fails, ask the owner when the goal is ambiguous, or change course when a tool fails. Scenarios S2, S3, S4, S6 and S7 are exactly the situations it handles badly.</li>
+<li><b>An agent team</b> decides what to do next from what it found, uses tools to find it, checks itself, and keeps the consequential decisions with a person. That is where the accuracy gain and the safety come from.</li>
+</ul>
+
+<h1 id="limitations">12. Limitations and improvements</h1>
+<ul>
+<li><b>Indirect reachability.</b> Trace misses vulnerable code reached only through a framework (Flask calling Werkzeug's parser on every request). A call graph (e.g. PyCG, or a language server) would give it the paths it now has to guess.</li>
+<li><b>Small free models.</b> The frontier agents in the VEX-Bench paper reach about 80% F1; Trace runs on free Flash-Lite models within daily quotas. A stronger model for the final judgement only, or self-consistency (several samples, majority vote), would help at modest cost.</li>
+<li><b>Python and npm.</b> The live desk handles npm and PyPI (Go manifests are read, Go analysis is untested); Java is out of scope.</li>
+<li><b>Verification is as good as the project's tests.</b> A project without tests is only checked for installing and building.</li>
+<li><b>Quotas.</b> The free tiers cap how many cases are analysed per day; the scheduled watch spreads the work, and the cache avoids paying twice.</li>
+<li><b>Improvements:</b> a call-graph tool; EPSS-weighted scheduling; pull requests that group several bumps; Phase 2, joining my earlier Agent Desk so the same Floor hosts these agents and my GitHub and LinkedIn agents.</li>
+</ul>
+
+<h1 id="ack">13. Acknowledgements and references</h1>
+<p><b>Data and services.</b> OSV.dev; GitHub Advisory Database; FIRST EPSS; NIST National Vulnerability Database; MITRE CWE; OWASP Cheat Sheet Series (CC BY-SA 4.0); OpenVEX specification (Apache-2.0); Semantic Versioning 2.0.0 (CC BY 3.0); npm, PyPI and Go module proxy registries; VEX-Bench (MIT): J. Shi et al., "VEX-Bench: Benchmarking LLM Agents for Assessing Exploitability of Software Supply Chain Vulnerabilities", EMNLP 2026, arXiv:2609.08040.</p>
+<p><b>Models.</b> Google Gemini 3.x Flash and Flash-Lite, Gemma 4, Gemini embeddings and text-to-speech (Google AI Studio free tier); Groq-hosted open models (free tier).</p>
+<p><b>Libraries and platforms.</b> LangGraph, LangChain, Qdrant client, FastAPI, SQLAlchemy, psycopg, httpx, pydantic, packaging, PyNaCl; Next.js, React, Tailwind CSS, lucide icons; Hubot Sans, Mona Sans and Martian Mono fonts (SIL OFL); Vercel, Neon, GitHub Actions; Playwright (to print this report).</p>
+<p><b>Course material.</b> C. Huyen, <em>AI Engineering</em> (O'Reilly), chapter 6 (agents: tools, planning, reflection, failure modes); N. Shinn et al., "Reflexion" (arXiv:2303.11366); the course's LangGraph, Qdrant and agents labs. The site's look reuses my earlier project Agent Desk. Claude (Anthropic) was used as a coding assistant.</p>
+</section>

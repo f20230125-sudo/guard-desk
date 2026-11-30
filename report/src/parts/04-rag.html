@@ -1,0 +1,30 @@
+<section class="chap">
+<h1 id="rag">4. Retrieval-augmented generation</h1>
+<p class="lede">Two indexes in Qdrant, the vector database from the course: a static knowledge base shipped with the code, and an evidence corpus built for each case. Every claim an agent makes must point back into them.</p>
+
+<h2 id="kb">4.1 The knowledge base</h2>
+<table>
+<tr><th>Source</th><th>Licence</th><th>Chunks</th><th>Used for</th></tr>
+<tr><td>MITRE CWE, Research Concepts view</td><td>CWE terms of use</td><td>956 (one per weakness)</td><td>What an advisory's CWE means</td></tr>
+<tr><td>OpenVEX specification</td><td>Apache-2.0</td><td rowspan="5">169 in total</td><td>Statuses and justifications</td></tr>
+<tr><td>OWASP Vulnerable Dependency Management, NPM Security, Software Supply Chain cheat sheets</td><td>CC BY-SA 4.0</td><td>Remediation practice</td></tr>
+<tr><td>Semantic Versioning 2.0.0</td><td>CC BY 3.0</td><td>Bump kinds, compatibility</td></tr>
+<tr><td>Our note on verdict categories</td><td>MIT</td><td>Precise definitions of each justification</td></tr>
+</table>
+<p>Markdown sources are split by heading into chunks of about 1,400 characters; each chunk keeps its title and URL. The documents get dense vectors from <code>gemini-embedding-001</code> (768 dimensions) and keyword vectors; the CWE catalogue is keyword-only, because exact weakness names match well by keyword and this saves about 950 embeddings of a 1,000-a-day free quota.</p>
+
+<h2 id="corpus">4.2 The per-case evidence corpus</h2>
+<p>When Trace takes a case, a corpus is built for it on the fly:</p>
+<ul>
+<li><b>The advisory</b>: summary, details (split by paragraph), severity, CWE, and the functions it names as vulnerable.</li>
+<li><b>The upstream fix</b>: the diff of every commit or pull request the advisory links to, one chunk per changed file, plus a summary of which functions and classes the fix touched (parsed from hunk headers and definition lines). That list usually <em>is</em> the vulnerable code.</li>
+<li><b>Release notes</b> between the installed and candidate versions (for Mend), flagged when they mention breaking changes.</li>
+<li><b>The repository's own code</b>: windows around every import of the package, the configuration files, and windows around lines that mention the fix's function names or the advisory's keywords.</li>
+</ul>
+
+<h2 id="hybrid">4.3 Hybrid retrieval</h2>
+<p>Each chunk carries two vectors: dense (semantic) and sparse (term frequency over hashed tokens, with Qdrant applying inverse document frequency at query time). A query searches both and fuses the two rankings with reciprocal rank fusion. The dense side finds paraphrases ("served through the optimiser"); the keyword side finds exact identifiers (<code>safe_join</code>, <code>dangerouslyAllowSVG</code>, a CVE id) that embeddings blur. Without an embedding key, the system still works keyword-only. Results can be filtered by kind (code, config, advisory, fix diff, knowledge).</p>
+
+<h2 id="cite">4.4 References and unsupported claims</h2>
+<p>A verdict is a list of claims, each with citations: a retrieved chunk id (<code>adv:GHSA-…#0</code>, <code>fix:GHSA-…:symbols</code>, <code>kb:cwe-918</code>) or a <code>path:line</code> in the repository. The citation checker accepts a citation only if the agent actually retrieved that chunk or read that line in this case, and (when a quote is given) only if the quoted text is there. A claim with a failed citation is marked unsupported on the case page; the share of valid citations is recorded on every verdict ({{vex.cv}} on VEX-Bench). Numbers (versions, CVSS, EPSS) are never produced by a model: they come from tools.</p>
+</section>
