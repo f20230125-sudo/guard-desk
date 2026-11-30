@@ -116,7 +116,13 @@ if (!process.env.SKIP_FIX) {
 
 // A case with a verdict, and its run.
 const cases = await getJson(`${API}/api/cases`);
-const judged = cases.find((c) => c.verdict && c.verdict.claims?.length) ?? cases[0];
+// The best-evidenced verdict: most supported claims, every citation valid, nothing left open.
+const quality = (c) => {
+  const v = c.verdict ?? {};
+  const good = (v.claims ?? []).filter((x) => x.supported).length;
+  return (v.citation_validity === 1 ? 10 : 0) + good - (v.open_questions?.length ?? 0) * 5 - (v._unresolved ? 20 : 0);
+};
+const judged = cases.filter((c) => c.verdict?.claims?.length).sort((a, b) => quality(b) - quality(a))[0] ?? cases[0];
 await go(`/cases/${judged.id}`);
 await say("A case: one advisory meeting one repository. Trace lists the advisory's trigger conditions and checks each one.", 6500);
 await scrollTo(700);
@@ -130,7 +136,7 @@ await say("When a model is busy or out of quota, the router falls back to anothe
 
 await go("/bench");
 await say("Evaluation: Trace's judgement scored on VEX-Bench, 75 real cases labelled by security experts, against version matching.", 7000);
-await scrollTo(800);
+await scrollTo("#scenarios");
 await say("And scenarios: changing requirements, missing information, tool and model failures, conflicting sources, prompt injection.", 7000);
 
 if (fixUrl) {

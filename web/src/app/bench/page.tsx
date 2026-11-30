@@ -79,6 +79,19 @@ export default function BenchPage() {
               out: {pct(vex.ours.citation_validity_mean)}. Runs without a verdict: {vex.ours.failed_runs}.
             </p>
           </section>
+          {scenarios && (
+        <section id="scenarios" className="panel p-5">
+          <h2 className="eyebrow">Scenarios ({scenarios.passed} of {scenarios.total} passed)</h2>
+          <ul className="mt-3 flex flex-col divide-y divide-line">
+            {scenarios.rows.map((r) => (
+              <li key={r.id} className="py-2.5 text-sm">
+                <p><span className="font-medium">{r.passed ? "Pass" : "Fail"}</span> · {r.title}</p>
+                <p className="mt-1 text-xs text-muted">{r.checks.map((c) => `${c.ok ? "ok" : "no"}: ${c.name}`).join(" · ")}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+          )}
           <section className="panel overflow-x-auto p-5">
             <h2 className="eyebrow">Every case</h2>
             <table className="mt-3 w-full min-w-[640px] text-sm">
@@ -110,8 +123,8 @@ export default function BenchPage() {
           </section>
         </>
       )}
-      {scenarios && (
-        <section className="panel p-5">
+      {!vex && scenarios && (
+        <section id="scenarios" className="panel p-5">
           <h2 className="eyebrow">Scenarios ({scenarios.passed} of {scenarios.total} passed)</h2>
           <ul className="mt-3 flex flex-col divide-y divide-line">
             {scenarios.rows.map((r) => (
