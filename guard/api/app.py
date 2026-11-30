@@ -153,6 +153,7 @@ def _agent_status() -> dict[str, dict]:
             "role": PERSONAS[name].role,
             "status": status,
             "text": (last[0]["text"] if last else "Nothing yet."),
+            "kind": last[0]["kind"] if last else None,
             "at": last[0]["at"] if last else None,
         }
     return out

@@ -4,8 +4,9 @@ import { Volume2 } from "lucide-react";
 import Link from "next/link";
 import { agentColor, ago } from "@/lib/format";
 import { useNow } from "@/lib/live";
+import { plain } from "@/lib/plain";
 import { useVoice } from "@/lib/voice";
-import type { AgentCardData, AgentId } from "@/lib/types";
+import type { AgentCardData, AgentId, DeskEvent } from "@/lib/types";
 import { Face } from "./Face";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -19,6 +20,8 @@ export function AgentCard({ id, data, mood, compact = false, note }: { id: Agent
   const { speaking, playOne, stop } = useVoice();
   const talking = speaking === id;
   const working = data?.status === "working";
+  // The last thing the agent did, said plainly; the log line itself stays underneath as detail.
+  const said = data?.kind ? plain({ kind: data.kind, text: data.text, agent: id } as DeskEvent) : null;
   return (
     <section className={`panel ${compact ? "p-4" : "p-5"}`} aria-label={data?.name ?? id}>
       <div className="flex items-center gap-4">
@@ -42,7 +45,8 @@ export function AgentCard({ id, data, mood, compact = false, note }: { id: Agent
         </button>
       </div>
       {note && <p className="mt-3 text-xs leading-relaxed text-fg">{note}</p>}
-      <p className={`mt-3 text-sm leading-relaxed text-muted ${compact ? "line-clamp-2" : "line-clamp-4"}`}>{data?.text ?? "Nothing yet."}</p>
+      {said && <p className="mt-3 text-sm font-medium">{said}</p>}
+      <p className={`${said ? "mt-1 text-xs" : "mt-3 text-sm"} leading-relaxed text-muted ${compact ? "line-clamp-2" : "line-clamp-3"}`}>{data?.text ?? "Nothing yet."}</p>
       <p className="mt-2 flex items-center gap-2 text-xs text-faint">
         {working && <span className="live-dot inline-block size-1.5 rounded-full bg-live" aria-hidden />}
         {STATUS_LABEL[data?.status ?? "idle"]}

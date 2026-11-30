@@ -8,6 +8,7 @@ import { Face } from "@/components/Face";
 import { Room, type Flight, type RoomAgent, type Screen } from "@/components/Room";
 import { Button, Notice, SeverityCounts } from "@/components/ui";
 import { api } from "@/lib/api";
+import { fixUrl } from "@/lib/fix";
 import { AGENT_ORDER, agentColor, agentName, ago, clock } from "@/lib/format";
 import { useLive, useNow } from "@/lib/live";
 import { latestBubbles, plain } from "@/lib/plain";
@@ -44,11 +45,6 @@ function CountUp({ value }: { value: number }) {
   return <span className="tabular">{shown.toLocaleString("en-GB")}</span>;
 }
 
-function newThreadId(): string {
-  const b = new Uint8Array(5);
-  crypto.getRandomValues(b);
-  return "th-" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
-}
 
 export default function LivePage() {
   const { floor, events } = useLive();
@@ -360,7 +356,7 @@ function FixARepo() {
               <li key={r.id}>
                 <button
                   type="button"
-                  onClick={() => router.push(`/fix/${newThreadId()}?repo=${encodeURIComponent(r.id.split("/").pop() ?? r.id)}`)}
+                  onClick={() => router.push(fixUrl(r.id))}
                   className="flex w-full items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5 text-left transition hover:border-line-strong hover:bg-surface-2"
                 >
                   <span className="min-w-0">

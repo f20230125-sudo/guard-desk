@@ -9,6 +9,7 @@ export type AgentCardData = {
   role: string;
   status: "working" | "waiting" | "idle";
   text: string;
+  kind?: string | null;
   at: string | null;
 };
 
