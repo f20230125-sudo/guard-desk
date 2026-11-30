@@ -31,6 +31,7 @@ from .tools import advisories, github, http
 from .tools.codesearch import Workspace
 
 MAX_REPLANS = 3
+MAX_FIX_ATTEMPTS = 2  # versions Mend may try before the case is held for the owner
 
 
 def merge(a: dict, b: dict) -> dict:
@@ -62,7 +63,10 @@ class State(TypedDict, total=False):
 
 
 def key(task: dict) -> str:
-    return f"{task['action']}:{task['target']}"
+    # A retry (another upgrade after a failed CI run) is a new attempt with its own key, so the
+    # first attempt's result does not make it look done already.
+    n = int(task.get("attempt") or 1)
+    return f"{task['action']}:{task['target']}" + (f"#{n}" if n > 1 else "")
 
 
 # ---------- intake and clarification ----------
@@ -90,9 +94,10 @@ def route_intake(state: State) -> str:
 
 def node_clarify(state: State) -> dict:
     qs = state["intake"]["questions"]
-    _approval_row(
+    if _approval_row(
         state, "clarify", f"clarify-{len(state.get('answers', []))}", "Warden has a question", {"questions": qs}
-    )
+    ):
+        events.emit("approval", "Question for you: " + " / ".join(qs), agent="warden")
     answer = interrupt({"kind": "clarify", "questions": qs})
     text = answer.get("text", "") if isinstance(answer, dict) else str(answer)
     _close_approval(state, f"clarify-{len(state.get('answers', []))}", "answered", {"text": text})
@@ -179,6 +184,7 @@ def repair(p: dict, state: State) -> dict:
                 f"Plan check: {len(missing)} queued cases had no analyse task, so they were added.",
                 agent="warden",
             )
+    retry_after_ci(p, results)
     actions = {t["action"] for t in p["tasks"]}
     untriaged = cases.listing(status=["open"])
     if untriaged and not triaged and not actions & {"triage", "analyse"}:
@@ -200,6 +206,57 @@ def repair(p: dict, state: State) -> dict:
             agent="warden",
         )
     return p
+
+
+def retry_after_ci(p: dict, results: dict) -> None:
+    """When CI failed on Mend's choice, the plan gets another attempt: Mend picks again (the failed
+    version is excluded) and Herald reviews that attempt. After MAX_FIX_ATTEMPTS, Herald's review
+    of the last attempt holds the case for the owner."""
+    latest: dict[str, tuple[int, dict]] = {}
+    for k, r in results.items():
+        if not k.startswith("fix:"):
+            continue
+        base, _, n = k.partition("#")
+        cid = base.split(":", 1)[1]
+        attempt = int(n or 1)
+        if attempt >= latest.get(cid, (0, {}))[0]:
+            latest[cid] = (attempt, r)
+    added = []
+    for cid, (attempt, r) in latest.items():
+        nxt = attempt + 1
+        if not r.get("ci_failed") or nxt > MAX_FIX_ATTEMPTS:
+            continue
+        if any(t["action"] == "fix" and t["target"] == cid and int(t.get("attempt") or 1) >= nxt for t in p["tasks"]):
+            continue
+        # Pending tasks for this case from the failed attempt are replaced by the new attempt.
+        stale = {t["id"] for t in p["tasks"] if t["target"] == cid and key(t) not in results}
+        p["tasks"] = [t for t in p["tasks"] if t["id"] not in stale]
+        n = max([int(t["id"][1:]) for t in p["tasks"] if t["id"][1:].isdigit()] or [0])
+        fid, rid = f"t{n + 1}", f"t{n + 2}"
+        why = f"CI failed on {r['ci_failed']}; Mend tries another version (added by the plan check)"
+        p["tasks"] += [
+            {"id": fid, "agent": "mend", "action": "fix", "target": cid, "attempt": nxt, "depends_on": [], "why": why},
+            {
+                "id": rid,
+                "agent": "herald",
+                "action": "review",
+                "target": cid,
+                "attempt": nxt,
+                "depends_on": [fid],
+                "why": "review the new attempt",
+            },
+        ]
+        for t in p["tasks"]:
+            t["depends_on"] = [d for d in t["depends_on"] if d not in stale]
+            if t["action"] == "report":
+                t["depends_on"] = sorted(set(t["depends_on"]) | {fid, rid})
+        added.append(cid)
+    if added:
+        events.emit(
+            "plan",
+            f"Plan check: CI failed for {len(added)} case(s); Mend gets another attempt with a different version.",
+            agent="warden",
+        )
 
 
 def route_plan(state: State) -> str:

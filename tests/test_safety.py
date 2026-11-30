@@ -447,3 +447,28 @@ def test_herald_may_only_cite_what_trace_established():
     fix = {"citations": ["log:next@16.4.1"], "breaking_risks": ["Drops Node 18 (log:next@16.4.0)"]}
     pr = {"action": "pull_request", "body": "Upgrade (log:next@16.4.1); note log:next@16.4.0."}
     assert team.herald_critic(verdict, fix)(pr) is None
+
+
+def test_failed_ci_gets_one_more_attempt_with_its_own_key():
+    from guard import graph
+
+    p = {
+        "tasks": [
+            {"id": "t1", "agent": "mend", "action": "fix", "target": "case-a", "depends_on": []},
+            {"id": "t2", "agent": "herald", "action": "review", "target": "case-a", "depends_on": ["t1"]},
+            {"id": "t3", "agent": "warden", "action": "report", "target": "all", "depends_on": ["t2"]},
+        ]
+    }
+    results = {"fix:case-a": {"ok": False, "ci_failed": "16.4.1"}}
+    graph.retry_after_ci(p, results)
+    fixes = [t for t in p["tasks"] if t["action"] == "fix"]
+    assert [graph.key(t) for t in fixes] == ["fix:case-a", "fix:case-a#2"]
+    review = next(t for t in p["tasks"] if t["action"] == "review")
+    assert graph.key(review) == "review:case-a#2" and review["depends_on"] == [fixes[1]["id"]]
+    report = next(t for t in p["tasks"] if t["action"] == "report")
+    assert "t2" not in report["depends_on"] and fixes[1]["id"] in report["depends_on"]
+    # The second attempt failing too: no third attempt (the review holds it for the owner).
+    results["fix:case-a#2"] = {"ok": False, "ci_failed": "16.4.2"}
+    before = len(p["tasks"])
+    graph.retry_after_ci(p, results)
+    assert len(p["tasks"]) == before

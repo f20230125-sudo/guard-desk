@@ -237,6 +237,7 @@ SCENARIOS = [
             ("Mend chose a version and CI ran it", "CI for" in w.text()),
             ("the failed CI run was seen", "fault injected" in w.text()),
             ("Warden replanned after the failure", any(t.startswith("ci:") for t in w.state.get("triggers", []))),
+            ("Mend tried a different version after the failure", w.text().count("CI for next@") >= 2),
             (
                 "the failed version was recorded so it is not tried again",
                 bool(((cases_get(AFFECTED_FIXTURE) or {}).get("fix") or {}).get("tried")),
