@@ -369,3 +369,14 @@ def test_plan_check_keeps_one_goal_within_the_queue_limit(monkeypatch):
     state = {"results": {"triage:me/a": {"ok": True}, "triage:me/b": {"ok": True}}, "queued": ["c1", "c2", "c3"]}
     out = graph.repair(p, state)
     assert [t["target"] for t in out["tasks"] if t["action"] == "analyse"] == ["c1", "c2"]
+
+
+def test_ready_work_runs_before_approvals_are_asked_for():
+    from guard import graph
+
+    analyse = {"id": "t1", "agent": "trace", "action": "analyse", "target": "case-b", "depends_on": []}
+    report = {"id": "t2", "agent": "warden", "action": "report", "target": "all", "depends_on": ["t1"]}
+    state = {"plan": {"tasks": [analyse, report]}, "results": {}, "approvals": {"case-a": "appr-1"}}
+    assert graph.route_monitor(state) == "dispatch"
+    state["results"] = {"analyse:case-b": {"ok": True}}
+    assert graph.route_monitor(state) == "approve"  # only the report is left: ask now, report after

@@ -443,7 +443,10 @@ def route_monitor(state: State) -> str:
     pending = state.get("triggers", [])[state.get("handled_triggers", 0) :]
     if pending:
         return "plan"
-    if _open_approvals(state):
+    # Work that can run goes first; approvals are asked for when nothing else can move,
+    # so one waiting decision does not hold up independent cases.
+    work = [t for t in ready(state) if t["action"] != "report"]
+    if _open_approvals(state) and not (work and llm.budget_left()):
         return "approve"
     return "dispatch"
 
