@@ -1,0 +1,46 @@
+[project]
+name = "guard-desk"
+version = "0.1.0"
+description = "Guard Desk: a multi-agent desk that watches dependency advisories for your repositories, decides whether you are really affected, plans and tests upgrades, and opens pull requests only after your approval."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+  "fastapi>=0.120",
+  "httpx>=0.28",
+  "pydantic>=2.11",
+  "sqlalchemy>=2.0.40",
+  "psycopg[binary]>=3.2",
+  "langgraph==1.2.24",
+  "langgraph-checkpoint-postgres>=3.2",
+  "langgraph-checkpoint-sqlite>=3.1",
+  "langchain==1.5.2",
+  "langchain-google-genai==4.5.3",
+  "langchain-groq==1.2.1",
+  "langchain-openai>=1.1",
+  "qdrant-client==1.20.0",
+  "packaging>=25",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.9", "respx>=0.22"]
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["guard*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["web", "spikes", ".local"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

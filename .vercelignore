@@ -1,0 +1,10 @@
+web
+.venv
+.local
+spikes
+tests
+results
+node_modules
+.github
+*.md
+!README.md
