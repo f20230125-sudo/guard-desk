@@ -125,3 +125,13 @@ def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_pic
         "drug-price-watch (GHSA-abcd): harmless, because it needs a setting the project does not turn on."
         in out["trace"]["lines"]
     )
+
+
+def test_recap_does_not_guess_between_repositories():
+    rows = [
+        ev("trace", "handoff", "Trace takes GHSA-x on me/a."),
+        ev("trace", "handoff", "Trace takes GHSA-x on me/b."),
+        ev("trace", "verdict", "Verdict on GHSA-x: affected (vulnerable).", {"verdict": {"status": "affected"}}),
+    ]
+    lines = recap.summarise(rows, {})["trace"]["lines"]
+    assert "one of the repositories (GHSA-x): a real problem, its code uses the vulnerable part." in lines

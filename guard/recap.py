@@ -101,11 +101,13 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     f"{_plural(len(real), 'real problem')}, {len(verdicts) - len(real)} harmless."
                 )
                 # Older events carry no case id; Trace's own "takes X on repo" line still names the repository.
-                took = {}
+                # Only when the advisory was taken on a single repository: parallel cases of one
+                # advisory cannot be told apart from the text, and a wrong name is worse than none.
+                took: dict[str, set[str]] = defaultdict(set)
                 for e in ev:
                     m = re.match(r"Trace takes (\S+) on ([^@\s]+)", e["text"]) if e["kind"] == "handoff" else None
                     if m:
-                        took[m.group(1)] = m.group(2).split("/")[-1].rstrip(".")
+                        took[m.group(1)].add(m.group(2).split("/")[-1].rstrip("."))
                 for e in verdicts[-3:]:
                     v = e["data"]["verdict"]
                     c = cases_by_id.get(e.get("case_id") or "") or {}
@@ -113,7 +115,9 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     if c:
                         where = f"{c['repo'].split('/')[-1]} ({c['package']})"
                     else:
-                        where = took.get(adv or "", "a repository") + (f" ({adv})" if adv else "")
+                        repos = took.get(adv or "", set())
+                        name = next(iter(repos)) if len(repos) == 1 else "one of the repositories"
+                        where = name + (f" ({adv})" if adv else "")
                     if v["status"] == "affected":
                         lines.append(f"{where}: a real problem, its code uses the vulnerable part.")
                     else:
