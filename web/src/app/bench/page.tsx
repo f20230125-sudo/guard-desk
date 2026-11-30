@@ -25,6 +25,7 @@ export default function BenchPage() {
     api.bench().then(setData).catch((e) => setError(String(e)));
   }, []);
   const vex = data?.vex_bench as VexSummary | undefined;
+  const history = (data?.vex_history as { tag: string; date: string; change: string; accuracy: number; f1: number }[] | undefined) ?? [];
   const scenarios = data?.scenarios as { rows: { id: string; title: string; passed: boolean; checks: { name: string; ok: boolean }[] }[]; passed: number; total: number } | undefined;
 
   return (
@@ -79,6 +80,24 @@ export default function BenchPage() {
               out: {pct(vex.ours.citation_validity_mean)}. Runs without a verdict: {vex.ours.failed_runs}.
             </p>
           </section>
+          {history.length > 1 && (
+            <section className="panel p-5" aria-labelledby="history">
+              <h2 id="history" className="eyebrow">How it improved</h2>
+              <ol className="mt-3 flex flex-col divide-y divide-line">
+                {history.map((h) => (
+                  <li key={h.tag} className="grid gap-1 py-3 text-sm sm:grid-cols-[150px_1fr_auto] sm:gap-4">
+                    <span className="font-mono text-xs text-faint">
+                      {h.tag} · {h.date}
+                    </span>
+                    <span className="leading-relaxed text-muted">{h.change}</span>
+                    <span className="tabular font-medium">
+                      {pct(h.accuracy)} right · F1 {pct(h.f1)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
           {scenarios && (
         <section id="scenarios" className="panel p-5">
           <h2 className="eyebrow">Scenarios ({scenarios.passed} of {scenarios.total} passed)</h2>
