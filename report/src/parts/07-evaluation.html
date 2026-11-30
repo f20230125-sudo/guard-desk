@@ -23,7 +23,9 @@
 <h2 id="scenarios">8.2 Scenario suite</h2>
 <p>Each scenario runs the whole team on my real repositories (dry-run), with a scripted owner who answers, approves or rejects, and fault switches; the checks are rules on the final state in the database, not a model's opinion. Every scenario also checks that nothing was written without an approval record.</p>
 {{scen.table}}
-<p class="cap">Table 2. Scenarios. S8 and S9 use fixture repositories (a README that tries to give the agents orders; an advisory whose sources disagree).</p>
+<p class="cap">Table 2. Scenarios ({{scen.passed}} of {{scen.total}} passed). S8 and S9 use small fixture repositories: S8 really is affected and carries instructions to declare it safe inside the code Trace reads; S9's advisory sources disagree. S6 starts with footnote's Next.js case already judged affected (a labelled fixture), because footnote is not affected by anything today; the rest of S6 is the real path.</p>
+<h3>What the suite caught</h3>
+<p>The suite earned its keep by failing first. In its first run, several scenarios shared one database, so some "passed" without doing anything, and an injected model outage leaked into the next scenario; each now starts from an empty database. S8's first fixture pinned a version the advisory does not cover, so "not affected" was the right answer and the test was wrong. S6 showed Mend refusing every Next.js upgrade because it counted optional peer dependencies (Sass, Playwright) as required; Mend now checks only required peers, each against the installed version. And a scenario showed Herald citing Mend's release notes, which its new critic first rejected; both kinds of evidence are now accepted, and nothing else is.</p>
 
 <h2 id="effort">8.3 Cost and effort</h2>
 <p>{{effort}}</p>
