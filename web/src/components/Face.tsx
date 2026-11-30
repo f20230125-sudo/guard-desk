@@ -27,15 +27,27 @@ export function Face({ mood, color, size = 56, talking = false }: { mood: string
   );
 }
 
+/** Each face blinks and glances on its own clock: interval and offset come from a seed (the
+ *  agent's colour by default), so five faces never blink in unison. */
+function rhythm(seed: string) {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return {
+    blink: { animationDuration: `${4.2 + (h % 23) / 10}s`, animationDelay: `-${(h % 47) / 10}s` },
+    glance: { animationDuration: `${7.5 + ((h >> 5) % 31) / 10}s`, animationDelay: `-${((h >> 9) % 71) / 10}s` },
+  };
+}
+
 /** The face itself in a 48 by 48 box, for drawing inside another SVG (the room). */
-export function FaceMarks({ mood, color, talking = false, ring = 2 }: { mood: string; color: string; talking?: boolean; ring?: number }) {
+export function FaceMarks({ mood, color, talking = false, ring = 2, seed }: { mood: string; color: string; talking?: boolean; ring?: number; seed?: string }) {
   const key = mood in MOUTHS ? mood : "normal";
   const brows = BROWS[key];
+  const r = rhythm(seed ?? color);
   return (
     <g>
       <circle cx="24" cy="24" r="22" fill="var(--surface-2)" stroke={color} strokeWidth={talking ? ring + 1 : ring} />
-      <g className="face-glance">
-        <g className="face-blink">
+      <g className="face-glance" style={r.glance}>
+        <g className="face-blink" style={r.blink}>
           <circle cx="18" cy="21" r="2.4" fill="var(--fg)" />
           <circle cx="30" cy="21" r="2.4" fill="var(--fg)" />
         </g>
