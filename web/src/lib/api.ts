@@ -1,4 +1,4 @@
-import type { Approval, Case, DeskEvent, Floor, Repo, Run } from "./types";
+import type { Approval, Case, DeskEvent, Floor, Recap, Repo, Run } from "./types";
 
 /** The API lives behind the same origin (Next rewrites /api/* to it), so cookies just work. */
 export class ApiError extends Error {
@@ -52,6 +52,8 @@ export const api = {
   goal: (text: string, review_plan = true) => post<Record<string, unknown>>("/api/goal", { text, review_plan }),
   resume: (thread: string, answer: Record<string, unknown>) => post<Record<string, unknown>>(`/api/threads/${thread}/resume`, { answer }),
   check: () => post<Record<string, unknown>>("/api/check", {}),
+  recap: (minutes = 60, thread?: string) => call<Recap>(`/api/recap?minutes=${minutes}${thread ? `&thread=${thread}` : ""}`),
+  fix: (repo: string, thread_id: string) => post<Record<string, unknown>>("/api/fix", { repo, thread_id }),
 };
 
 export const REPO_URL = "https://github.com/f20230125-sudo/guard-desk";

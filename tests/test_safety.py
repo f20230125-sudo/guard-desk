@@ -386,3 +386,39 @@ def test_warden_may_not_guess_a_repository():
     assert warden.guessed_repos("Make my site safe.", ["site-health-monitor"]) == ["site-health-monitor"]
     assert warden.guessed_repos("Check footnote before Friday", ["footnote"]) == []
     assert warden.guessed_repos("look at the drug price watch repo", ["drug-price-watch"]) == []
+
+
+def test_router_waits_once_for_a_per_minute_limit(monkeypatch):
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from guard import llm
+
+    class Clock:
+        t = 1_000_000.0
+
+        def time(self):
+            return self.t
+
+        def perf_counter(self):
+            return self.t
+
+        def sleep(self, s):
+            self.t += s
+
+    clock = Clock()
+    calls = []
+
+    def fake_call(provider, model, messages, tools):
+        calls.append(clock.t)
+        if len(calls) == 1:
+            raise RuntimeError("429 RESOURCE_EXHAUSTED: per-minute rate limit")
+        return AIMessage("ok")
+
+    monkeypatch.setattr(llm, "time", clock)
+    monkeypatch.setattr(llm, "_available", lambda p: True)
+    monkeypatch.setattr(llm, "_call", fake_call)
+    monkeypatch.setitem(llm.TIERS, "fast", [("gemini", "only-model")])
+    llm._benched.clear()
+    reply = llm.invoke("scout", [HumanMessage("hi")], use_cache=False)
+    assert reply.model == "only-model" and len(calls) == 2 and calls[1] - calls[0] >= 65
+    llm._benched.clear()

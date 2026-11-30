@@ -87,7 +87,11 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                 lines.append(f"Sorted {total} open alerts: {aside} don't meet Uzair's rules (too minor, or test-only).")
             picked = [_num(r"(\d+)", t) or 0 for t in says if t.startswith(("Queued", "Triage by rule"))]
             if picked:
-                lines.append(f"Picked the {picked[-1]} most urgent for Trace to investigate.")
+                lines.append(
+                    f"Picked the {picked[-1]} most urgent for Trace to investigate."
+                    if picked[-1]
+                    else "Found nothing urgent enough for Trace."
+                )
         elif agent == "trace":
             verdicts = [e for e in ev if e["kind"] == "verdict" and (e.get("data") or {}).get("verdict")]
             if verdicts:
@@ -96,10 +100,20 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     f"Investigated {_plural(len(verdicts), 'alert')}: "
                     f"{_plural(len(real), 'real problem')}, {len(verdicts) - len(real)} harmless."
                 )
+                # Older events carry no case id; Trace's own "takes X on repo" line still names the repository.
+                took = {}
+                for e in ev:
+                    m = re.match(r"Trace takes (\S+) on ([^@\s]+)", e["text"]) if e["kind"] == "handoff" else None
+                    if m:
+                        took[m.group(1)] = m.group(2).split("/")[-1].rstrip(".")
                 for e in verdicts[-3:]:
                     v = e["data"]["verdict"]
                     c = cases_by_id.get(e.get("case_id") or "") or {}
-                    where = f"{c['repo'].split('/')[-1]} ({c['package']})" if c else "a repository"
+                    adv = (re.match(r"Verdict on (\S+?):", e["text"]) or [None, None])[1]
+                    if c:
+                        where = f"{c['repo'].split('/')[-1]} ({c['package']})"
+                    else:
+                        where = took.get(adv or "", "a repository") + (f" ({adv})" if adv else "")
                     if v["status"] == "affected":
                         lines.append(f"{where}: a real problem, its code uses the vulnerable part.")
                     else:

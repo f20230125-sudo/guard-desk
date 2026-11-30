@@ -85,6 +85,13 @@ def candidates(tier: str) -> list[tuple[str, str]]:
     return [(p, m) for p, m in chain if _available(p) and _benched.get(f"{p}:{m}", 0) <= now]
 
 
+def soonest_free(tier: str) -> float:
+    """When the first benched model of the tier may be tried again (0 if none is benched)."""
+    chain = [(p, m) for p, m in TIERS.get(tier, TIERS["fast"]) if _available(p)]
+    times = [_benched.get(f"{p}:{m}", 0) for p, m in chain]
+    return min(times) if times else 0
+
+
 def make(provider: str, model: str, *, temperature: float = 0.0, max_tokens: int = 4096) -> BaseChatModel:
     s = settings()
     if provider == "gemini":
@@ -339,45 +346,54 @@ def invoke(
         raise NoModelAvailable(f"this run reached its budget of {settings().max_llm_calls} model calls")
     tier = tier or AGENT_TIER.get(agent, "fast")
     errors = []
-    for provider, model in candidates(tier):
-        if f"{provider}_429" in settings().faults:
-            # Skipped, not benched: an injected fault must not outlive the run that asked for it.
-            errors.append(f"{model}: fault injected (429)")
-            events.emit(
-                "model",
-                f"{model} refused (fault injected: quota). Trying the next model.",
-                agent=agent,
-                data={"fault": True},
-            )
-            continue
-        t0 = time.perf_counter()
-        try:
-            msg = _call(provider, model, messages, tools)
-        except Exception as exc:  # decide whether to fall back
-            fall, wait = is_quota_error(exc)
+    waited = False
+    while True:
+        for provider, model in candidates(tier):
+            if f"{provider}_429" in settings().faults:
+                # Skipped, not benched: an injected fault must not outlive the run that asked for it.
+                errors.append(f"{model}: fault injected (429)")
+                events.emit(
+                    "model",
+                    f"{model} refused (fault injected: quota). Trying the next model.",
+                    agent=agent,
+                    data={"fault": True},
+                )
+                continue
+            t0 = time.perf_counter()
+            try:
+                msg = _call(provider, model, messages, tools)
+            except Exception as exc:  # decide whether to fall back
+                fall, wait = is_quota_error(exc)
+                ms = round((time.perf_counter() - t0) * 1000)
+                record(agent, provider, model, ms, (0, 0), error=str(exc)[:500])
+                if not fall:
+                    raise
+                bench(provider, model, wait)
+                errors.append(f"{model}: {str(exc)[:120]}")
+                events.emit(
+                    "model",
+                    f"{model} unavailable ({str(exc)[:80]}). Trying the next model.",
+                    agent=agent,
+                    data={"model": model, "error": True},
+                )
+                continue
             ms = round((time.perf_counter() - t0) * 1000)
-            record(agent, provider, model, ms, (0, 0), error=str(exc)[:500])
-            if not fall:
-                raise
-            bench(provider, model, wait)
-            errors.append(f"{model}: {str(exc)[:120]}")
+            tokens = usage_of(msg)
+            record(agent, provider, model, ms, tokens)
             events.emit(
                 "model",
-                f"{model} unavailable ({str(exc)[:80]}). Trying the next model.",
+                f"{model}: {tokens[0]} tokens in, {tokens[1]} out, {ms / 1000:.1f} s",
                 agent=agent,
-                data={"model": model, "error": True},
+                data={"model": model, "provider": provider, "ms": ms, "tokens": tokens},
             )
-            continue
-        ms = round((time.perf_counter() - t0) * 1000)
-        tokens = usage_of(msg)
-        record(agent, provider, model, ms, tokens)
-        events.emit(
-            "model",
-            f"{model}: {tokens[0]} tokens in, {tokens[1]} out, {ms / 1000:.1f} s",
-            agent=agent,
-            data={"model": model, "provider": provider, "ms": ms, "tokens": tokens},
-        )
-        if use_cache:
-            cache_put(key, msg, model)
-        return Reply(msg, provider, model, False)
+            if use_cache:
+                cache_put(key, msg, model)
+            return Reply(msg, provider, model, False)
+        # Every model refused. If they are only resting for a per-minute limit, wait once.
+        wait = soonest_free(tier) - time.time()
+        if waited or not (0 < wait <= 75) or not budget_left():
+            break
+        waited = True
+        events.emit("model", f"Every model is at its per-minute limit; waiting {wait:.0f} s.", agent=agent)
+        time.sleep(wait + 1)
     raise NoModelAvailable("every model in the tier is out of quota or failing: " + "; ".join(errors[-4:]))

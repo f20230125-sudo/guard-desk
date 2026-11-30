@@ -20,18 +20,30 @@ const BROWS: Record<string, string | null> = {
 
 export function Face({ mood, color, size = 56, talking = false }: { mood: string; color: string; size?: number; talking?: boolean }) {
   const key = mood in MOUTHS ? mood : "normal";
-  const brows = BROWS[key];
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" role="img" aria-label={`Mood: ${key}${talking ? ", speaking" : ""}`} className="shrink-0">
-      <circle cx="24" cy="24" r="22" fill="var(--surface-2)" stroke={color} strokeWidth={talking ? 3 : 2} />
-      <circle cx="18" cy="21" r="2.4" fill="var(--fg)" />
-      <circle cx="30" cy="21" r="2.4" fill="var(--fg)" />
+      <FaceMarks mood={key} color={color} talking={talking} />
+    </svg>
+  );
+}
+
+/** The face itself in a 48 by 48 box, for drawing inside another SVG (the room). */
+export function FaceMarks({ mood, color, talking = false, ring = 2 }: { mood: string; color: string; talking?: boolean; ring?: number }) {
+  const key = mood in MOUTHS ? mood : "normal";
+  const brows = BROWS[key];
+  return (
+    <g>
+      <circle cx="24" cy="24" r="22" fill="var(--surface-2)" stroke={color} strokeWidth={talking ? ring + 1 : ring} />
+      <g className="face-blink">
+        <circle cx="18" cy="21" r="2.4" fill="var(--fg)" />
+        <circle cx="30" cy="21" r="2.4" fill="var(--fg)" />
+      </g>
       {brows && <path d={brows} stroke="var(--fg)" strokeWidth="1.8" strokeLinecap="round" fill="none" />}
       {talking ? (
         <ellipse cx="24" cy="31" rx="5" ry="3.2" fill="var(--fg)" className="face-talk" />
       ) : (
         <path d={MOUTHS[key]} stroke="var(--fg)" strokeWidth="2" strokeLinecap="round" fill="none" />
       )}
-    </svg>
+    </g>
   );
 }

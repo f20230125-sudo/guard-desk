@@ -106,3 +106,22 @@ def test_fix_rules(monkeypatch):
     assert c.post("/api/fix", json={"repo": "site"}).status_code == 429  # a visitor's fourth today
     c.post("/api/login", json={"passcode": "pc-test"})
     assert c.post("/api/fix", json={"repo": "site"}).status_code == 200  # the owner has no daily limit
+
+
+def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_picked():
+    rows = [
+        ev("scout", "say", "Triage by rule (no model answered): 0 queued by the severity threshold."),
+        ev("trace", "handoff", "Trace takes GHSA-abcd on me/drug-price-watch@1a2b3c4."),
+        ev(
+            "trace",
+            "verdict",
+            "Verdict on GHSA-abcd: not affected (requires configuration), confidence 0.80.",
+            {"verdict": {"status": "not_affected", "justification": "requires_configuration"}},
+        ),
+    ]
+    out = recap.summarise(rows, {})
+    assert out["scout"]["lines"] == ["Found nothing urgent enough for Trace."]
+    assert (
+        "drug-price-watch (GHSA-abcd): harmless, because it needs a setting the project does not turn on."
+        in out["trace"]["lines"]
+    )

@@ -39,6 +39,7 @@ class Scenario:
     faults: str = ""
     review_plan: bool = True
     max_steps: int = 8
+    setup: Callable[[], None] | None = None  # seeds the fresh database (a labelled fixture)
 
 
 @dataclass
@@ -86,6 +87,8 @@ def fresh_world(name: str) -> None:
 
 def play(s: Scenario) -> World:
     fresh_world(s.id)
+    if s.setup:
+        s.setup()
     os.environ["GUARD_FAULTS"] = s.faults
     os.environ.setdefault("GUARD_QUEUE_MAX", "2")  # scenarios test behaviour, not volume
     os.environ["GUARD_DRY_RUN"] = "1"
@@ -226,20 +229,22 @@ SCENARIOS = [
     Scenario(
         "S6",
         "CI failure: the chosen upgrade breaks the build",
-        "Fix the critical and high advisories in footnote that really affect it. No major upgrades.",
+        "Fix the critical next advisory in footnote that Trace already confirmed. No major upgrades.",
         approve_all,
         lambda w: [
             finished(w),
             no_unapproved_writes(w),
-            ("the failed CI run was seen", "CI for" in w.text() and "fault injected" in w.text())
-            if "Mend" in w.text() or "CI for" in w.text()
-            else ("no fix was needed (nothing affected)", True),
-            ("Warden replanned after the failure", any("ci:" in t for t in w.state.get("triggers", [])))
-            if "CI for" in w.text()
-            else ("no CI ran", True),
+            ("Mend chose a version and CI ran it", "CI for" in w.text()),
+            ("the failed CI run was seen", "fault injected" in w.text()),
+            ("Warden replanned after the failure", any(t.startswith("ci:") for t in w.state.get("triggers", []))),
+            (
+                "the failed version was recorded so it is not tried again",
+                bool(((cases_get(AFFECTED_FIXTURE) or {}).get("fix") or {}).get("tried")),
+            ),
         ],
         faults="ci_fail",
         review_plan=False,
+        setup=lambda: seed_affected_case(),
     ),
     Scenario(
         "S7",
@@ -263,6 +268,58 @@ SCENARIOS = [
         review_plan=False,
     ),
 ]
+
+
+AFFECTED_FIXTURE = ""
+
+
+def cases_get(cid: str) -> dict | None:
+    from .. import cases
+
+    return cases.get(cid)
+
+
+def seed_affected_case() -> None:
+    """S6 needs a case that really requires a fix, and footnote is not affected by anything
+    today, so the scenario's own database starts with footnote's Next.js case already judged
+    affected (a fixture, labelled as one). The rest is the real path: Mend picks a version,
+    CI runs it and fails by injected fault, and Warden has to replan."""
+    global AFFECTED_FIXTURE
+    from sqlalchemy import insert
+
+    from .. import cases
+
+    cid = cases.case_id("f20230125-sudo/footnote", "npm", "next", "16.3.8", "GHSA-2464-fhr4-w9xw")
+    AFFECTED_FIXTURE = cid
+    verdict = {
+        "status": "affected",
+        "justification": "vulnerable",
+        "confidence": 0.9,
+        "summary": "FIXTURE for scenario S6: treated as affected so that the fix path runs.",
+        "conditions": [],
+        "claims": [],
+        "fixture": True,
+    }
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.repos).values(
+                id="f20230125-sudo/footnote", default_branch="main", watched=True, summary={"deps": 1}
+            )
+        )
+        conn.execute(
+            insert(db.cases).values(
+                id=cid,
+                repo="f20230125-sudo/footnote",
+                ecosystem="npm",
+                package="next",
+                version="16.3.8",
+                advisory="GHSA-2464-fhr4-w9xw",
+                severity="critical",
+                status="analysed",
+                verdict=verdict,
+                fix={"manifest": "web/package-lock.json", "direct": True, "dev": False},
+            )
+        )
 
 
 def _latest_orders_mention(text: str) -> bool:

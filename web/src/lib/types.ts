@@ -138,3 +138,19 @@ export type Repo = {
   not_affected: number;
   cases: number;
 };
+
+export type AgentRecap = {
+  lines: string[];
+  quiet: boolean;
+  steps: number;
+  model_calls: number;
+  tool_calls: number;
+  last_at: string | null;
+};
+
+export type Recap = {
+  since: string;
+  minutes: number;
+  events: number;
+  agents: Record<AgentId, AgentRecap>;
+};

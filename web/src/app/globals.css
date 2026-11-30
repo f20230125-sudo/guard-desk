@@ -229,3 +229,163 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .face-talk { animation: none; }
 }
+
+/* ---------- The office (components/Room.tsx) ---------- */
+.room-wrap {
+  perspective: 1400px;
+}
+.room-svg {
+  transform-style: preserve-3d;
+  transition: transform 0.6s var(--ease-out);
+}
+.room-typing {
+  animation: room-type 0.42s ease-in-out infinite alternate;
+}
+@keyframes room-type {
+  to {
+    transform: translateY(-2px);
+  }
+}
+.room-breathe {
+  animation: room-breathe 4.2s ease-in-out infinite;
+}
+@keyframes room-breathe {
+  50% {
+    transform: scaleY(1.025);
+  }
+}
+.room-wait {
+  animation: room-wait 1.6s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes room-wait {
+  from {
+    opacity: 0.9;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.room-glyph {
+  opacity: 0;
+  animation: room-glyph 1.65s ease-out infinite;
+}
+@keyframes room-glyph {
+  10% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-26px);
+  }
+}
+.room-steam {
+  animation: room-steam 3s ease-in-out infinite;
+}
+@keyframes room-steam {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-3px);
+  }
+}
+.room-sway {
+  animation: room-sway 6s ease-in-out infinite;
+}
+.room-sway-slow {
+  animation: room-sway 9s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes room-sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+.room-lamp {
+  animation: room-lamp 7s ease-in-out infinite;
+}
+@keyframes room-lamp {
+  50% {
+    opacity: 0.75;
+  }
+}
+.room-glow {
+  animation: room-glow 1.2s ease-in-out infinite alternate;
+}
+@keyframes room-glow {
+  to {
+    opacity: 0.4;
+  }
+}
+.room-flight {
+  animation: room-flight 1.5s var(--ease-out) forwards;
+}
+@keyframes room-flight {
+  0% {
+    transform: translate(var(--fx), var(--fy));
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(calc((var(--fx) + var(--tx)) / 2), calc((var(--fy) + var(--ty)) / 2 - 60px)) rotate(12deg);
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx), var(--ty));
+    opacity: 0;
+  }
+}
+.room-bubble {
+  animation: rise-in 0.35s var(--ease-out);
+}
+.face-blink {
+  animation: face-blink 5.5s infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes face-blink {
+  0%,
+  95%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-svg {
+    transition: none;
+    transform: none !important;
+  }
+  .room-typing,
+  .room-breathe,
+  .room-wait,
+  .room-glyph,
+  .room-steam,
+  .room-sway,
+  .room-sway-slow,
+  .room-lamp,
+  .room-glow,
+  .room-flight,
+  .room-bubble,
+  .face-blink {
+    animation: none;
+  }
+}
