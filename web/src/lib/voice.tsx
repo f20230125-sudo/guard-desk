@@ -18,14 +18,17 @@ type Voice = {
   playAll: () => void;
   stop: () => void;
   touring: boolean;
+  /** The browser refused to play before the visitor interacted with the page. */
+  blocked: boolean;
 };
 
-const VoiceContext = createContext<Voice>({ speaking: null, captions: {}, playOne: () => {}, playAll: () => {}, stop: () => {}, touring: false });
+const VoiceContext = createContext<Voice>({ speaking: null, captions: {}, playOne: () => {}, playAll: () => {}, stop: () => {}, touring: false, blocked: false });
 
 export function VoiceProvider({ children }: { children: ReactNode }) {
   const [speaking, setSpeaking] = useState<AgentId | null>(null);
   const [captions, setCaptions] = useState<Partial<Record<AgentId, Caption>>>({});
   const [touring, setTouring] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const queue = useRef<AgentId[]>([]);
 
@@ -59,10 +62,13 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       a.onended = () => step.current();
       a.onerror = () => step.current();
       setSpeaking(agent);
-      a.play().catch(() => {
-        setSpeaking(null);
-        setTouring(false);
-      });
+      a.play()
+        .then(() => setBlocked(false))
+        .catch((e: unknown) => {
+          setSpeaking(null);
+          setTouring(false);
+          if (e instanceof DOMException && e.name === "NotAllowedError") setBlocked(true);
+        });
     };
   }, []);
   const next = useCallback(() => step.current(), []);
@@ -86,7 +92,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => () => audio.current?.pause(), []);
 
-  return <VoiceContext.Provider value={{ speaking, captions, playOne, playAll, stop, touring }}>{children}</VoiceContext.Provider>;
+  return <VoiceContext.Provider value={{ speaking, captions, playOne, playAll, stop, touring, blocked }}>{children}</VoiceContext.Provider>;
 }
 
 export function useVoice(): Voice {

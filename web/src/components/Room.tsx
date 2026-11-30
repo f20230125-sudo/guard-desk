@@ -118,7 +118,27 @@ function Prop({ id, x, y }: { id: AgentId; x: number; y: number }) {
   return null;
 }
 
-function Station({ id, x, y, agent, reduced }: { id: AgentId; x: number; y: number; agent: RoomAgent; reduced: boolean }) {
+const STATE_WORD = { working: "working", waiting: "waiting for Uzair", idle: "between jobs" } as const;
+
+function Station({
+  id,
+  x,
+  y,
+  agent,
+  reduced,
+  catching,
+  selected,
+  onSelect,
+}: {
+  id: AgentId;
+  x: number;
+  y: number;
+  agent: RoomAgent;
+  reduced: boolean;
+  catching: boolean;
+  selected: boolean;
+  onSelect?: (id: AgentId) => void;
+}) {
   const color = agentColor(id);
   const [bx, by] = P(x + DESK.w / 2, y - 0.3, DESK.h);
   const hx = bx;
@@ -127,20 +147,45 @@ function Station({ id, x, y, agent, reduced }: { id: AgentId; x: number; y: numb
   const waiting = agent.state === "waiting";
   const motion = reduced ? "" : working ? "room-typing" : "room-breathe";
   const [mx, my] = P(x + 0.35, y + 0.65, DESK.h);
+  const [lx, ly] = P(x + 2.15, y + 0.2, DESK.h);
+  const lamp = working ? "var(--live)" : waiting ? "var(--status-warning)" : shade(38);
+  const [rx, ry] = P(x + DESK.w / 2, y + DESK.d / 2 - 0.3, 0);
   return (
-    <g>
+    <g
+      className={`room-station ${working ? "room-working" : waiting ? "room-waiting" : "room-idle"}`}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-label={onSelect ? `${agentName(id)}, ${STATE_WORD[agent.state]}. Show what ${agentName(id)} did` : undefined}
+      aria-pressed={onSelect ? selected : undefined}
+      onClick={onSelect ? () => onSelect(id) : undefined}
+      onKeyDown={
+        onSelect
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSelect(id);
+              }
+            }
+          : undefined
+      }
+      style={onSelect ? { cursor: "pointer" } : undefined}
+    >
+      {/* a ring on the floor: shown on hover, on focus, and when this agent is selected */}
+      <ellipse cx={rx} cy={ry} rx="78" ry="40" fill={color} opacity={selected ? 0.16 : 0} className="room-ring" stroke={color} strokeWidth={selected ? 1.5 : 0} strokeDasharray="5 4" />
       {/* the chair: a seat on a stem, and a low back */}
       <line x1={P(x + 1.2, y - 0.55, 0)[0]} y1={P(x + 1.2, y - 0.55, 0)[1]} x2={P(x + 1.2, y - 0.55, 0.55)[0]} y2={P(x + 1.2, y - 0.55, 0.55)[1]} stroke={shade(40)} strokeWidth="2.5" />
       <ellipse cx={P(x + 1.2, y - 0.55, 0)[0]} cy={P(x + 1.2, y - 0.55, 0)[1]} rx="13" ry="5" fill={shade(20)} />
       <Box x={x + 0.8} y={y - 0.95} z={0.55} w={0.8} d={0.8} h={0.1} top={shade(34)} left={shade(26)} right={shade(30)} />
       <Box x={x + 0.8} y={y - 1.0} z={0.65} w={0.8} d={0.1} h={0.95} top={shade(38)} left={shade(28)} right={shade(32)} />
-      {/* the agent */}
+      {/* the agent (hops when a task lands on its desk) */}
+      <g className={catching && !reduced ? "room-catch" : ""} style={{ transformOrigin: `${bx}px ${by}px` }}>
       <g className={motion} style={{ transformOrigin: `${bx}px ${by}px` }}>
         <path d={`M${bx - 16} ${by + 6} L${bx - 16} ${by - 22} Q${bx - 16} ${by - 32} ${bx - 6} ${by - 32} L${bx + 6} ${by - 32} Q${bx + 16} ${by - 32} ${bx + 16} ${by - 22} L${bx + 16} ${by + 6} Z`} fill={color} opacity="0.85" />
         {waiting && !reduced && <circle cx={hx} cy={hy} r="21" fill="none" stroke={color} strokeWidth="2" className="room-wait" />}
         <g transform={`translate(${hx - 16} ${hy - 16}) scale(${32 / 48})`}>
           <FaceMarks mood={agent.mood} color={color} talking={working && !reduced} ring={2.5} />
         </g>
+      </g>
       </g>
       {/* the desk */}
       <Box x={x} y={y} w={DESK.w} d={DESK.d} h={DESK.h} top={shade(24)} left={shade(15)} right={shade(19)} />
@@ -164,6 +209,10 @@ function Station({ id, x, y, agent, reduced }: { id: AgentId; x: number; y: numb
         {!working && !reduced && <path d={`M${mx - 1} ${my - 11} q-3 -4 0 -7 q3 -3 0 -6`} stroke={shade(45)} strokeWidth="1.2" fill="none" className="room-steam" />}
       </g>
       <Prop id={id} x={x} y={y} />
+      {/* the desk lamp says the agent's state: working, waiting for Uzair, or off */}
+      <line x1={lx} y1={ly} x2={lx} y2={ly - 16} stroke={shade(45)} strokeWidth="1.6" />
+      {(working || waiting) && <circle cx={lx} cy={ly - 18} r="11" fill={lamp} opacity="0.22" className={reduced ? "" : waiting ? "room-lamp-wait" : "room-lamp-on"} />}
+      <circle cx={lx} cy={ly - 18} r="4" fill={lamp} />
       {(agent.bubble || waiting) && (
         <Bubble x={hx} y={hy - 18} tone={color}>
           {waiting ? (agent.bubble ?? "Waiting for Uzair's yes") : agent.bubble}
@@ -201,7 +250,23 @@ function useClock(): Date | null {
   return now;
 }
 
-export function Room({ agents, flights = [], label }: { agents: Record<AgentId, RoomAgent>; flights?: Flight[]; label?: string }) {
+export type Screen = { title: string; lines: string[] };
+
+export function Room({
+  agents,
+  flights = [],
+  label,
+  screen,
+  selected = null,
+  onSelect,
+}: {
+  agents: Record<AgentId, RoomAgent>;
+  flights?: Flight[];
+  label?: string;
+  screen?: Screen;
+  selected?: AgentId | null;
+  onSelect?: (id: AgentId) => void;
+}) {
   const reduced = useReducedMotion();
   const now = useClock();
   const wrap = useRef<HTMLDivElement>(null);
@@ -235,6 +300,9 @@ export function Room({ agents, flights = [], label }: { agents: Record<AgentId, 
             <stop offset="0%" stopColor="#ffcf8a" stopOpacity={night ? 0.32 : 0.16} />
             <stop offset="100%" stopColor="#ffcf8a" stopOpacity="0" />
           </radialGradient>
+          <clipPath id="window-clip">
+            <rect x="2.4" y="1.6" width="3" height="2.2" />
+          </clipPath>
           <linearGradient id="sky" x1="0" y1="1" x2="0" y2="0">
             <stop offset="0%" stopColor={night ? "#1d2333" : "#cfdbe8"} />
             <stop offset="100%" stopColor={night ? "#0e1220" : "#a9bfd6"} />
@@ -255,17 +323,65 @@ export function Room({ agents, flights = [], label }: { agents: Record<AgentId, 
         {/* window on the left wall, with the real sky outside */}
         <g transform={ON_LEFT_WALL}>
           <rect x="2.4" y="1.6" width="3" height="2.2" fill="url(#sky)" />
-          {night ? <circle cx="4.6" cy="3.3" r="0.18" fill="#e8e6dc" /> : <circle cx="3.2" cy="3.2" r="0.22" fill="#fff6dc" opacity="0.8" />}
+          <g clipPath="url(#window-clip)">
+            {night ? (
+              <>
+                <circle cx="4.6" cy="3.3" r="0.18" fill="#e8e6dc" />
+                {[
+                  [2.7, 3.5],
+                  [3.1, 2.4],
+                  [3.6, 3.2],
+                  [4.2, 2.1],
+                  [5.0, 2.6],
+                  [2.9, 1.9],
+                  [4.8, 3.6],
+                ].map(([cx, cy], i) => (
+                  <circle key={i} cx={cx} cy={cy} r="0.035" fill="#f4f1e6" className={reduced ? "" : "room-star"} style={{ animationDelay: `${i * 0.7}s` }} />
+                ))}
+              </>
+            ) : (
+              <>
+                <circle cx="3.2" cy="3.2" r="0.22" fill="#fff6dc" opacity="0.8" />
+                {[0, 1].map((i) => (
+                  <g key={i} className={reduced ? "" : "room-cloud"} style={{ animationDelay: `${-i * 21}s` }}>
+                    <ellipse cx={2.2} cy={2.4 + i * 0.7} rx="0.42" ry="0.13" fill="#ffffff" opacity="0.85" />
+                    <ellipse cx={2.45} cy={2.48 + i * 0.7} rx="0.3" ry="0.12" fill="#ffffff" opacity="0.85" />
+                  </g>
+                ))}
+              </>
+            )}
+          </g>
           <path d="M3.9 1.6 V3.8 M2.4 2.7 H5.4" stroke={shade(30)} strokeWidth="0.07" />
           <rect x="2.4" y="1.6" width="3" height="2.2" fill="none" stroke={shade(30)} strokeWidth="0.1" />
         </g>
 
-        {/* the plan board behind Warden */}
+        {/* a screen on the wall with the desk's real numbers */}
+        {screen && (
+          <g transform={ON_BACK_WALL}>
+            <rect x="1.15" y="1.9" width="3.05" height="1.95" rx="0.06" fill={shade(28)} />
+            <rect x="1.25" y="2.0" width="2.85" height="1.75" fill="#0f1115" />
+            <g>
+              <g transform="translate(1.42 3.5) scale(1 -1)" fontFamily="var(--font-martian), monospace">
+                <circle cx="0.07" cy="-0.08" r="0.06" fill="var(--live)" className={reduced ? "" : "room-glow"} />
+                <text x="0.2" y="0" fontSize="0.17" fill="#c9ccd3" letterSpacing="0.03">
+                  {screen.title}
+                </text>
+                {screen.lines.slice(0, 4).map((l, i) => (
+                  <text key={i} x="0" y={0.42 + i * 0.32} fontSize={i === 0 ? 0.27 : 0.17} fill={i === 0 ? "#f2f3f5" : "#9aa0ab"} fontWeight={i === 0 ? 700 : 400}>
+                    {l}
+                  </text>
+                ))}
+              </g>
+            </g>
+          </g>
+        )}
+
+        {/* the plan board behind Warden: the card of whoever is working lights up */}
         <g transform={ON_BACK_WALL}>
           <rect x="4.4" y="2.3" width="3.1" height="1.7" fill={shade(20)} />
           {(["scout", "trace", "mend", "herald"] as AgentId[]).map((a, i) => (
             <g key={a}>
-              <rect x={4.6 + i * 0.72} y="2.55" width="0.56" height="1.2" fill={shade(32)} />
+              <rect x={4.6 + i * 0.72} y="2.55" width="0.56" height="1.2" fill={agents[a]?.state === "working" ? shade(52) : shade(32)} className={agents[a]?.state === "working" && !reduced ? "room-card-on" : ""} />
               <rect x={4.6 + i * 0.72} y="3.63" width="0.56" height="0.12" fill={agentColor(a)} />
               <rect x={4.68 + i * 0.72} y="3.2" width="0.4" height="0.05" fill={shade(55)} />
               <rect x={4.68 + i * 0.72} y="2.95" width="0.3" height="0.05" fill={shade(55)} />
@@ -320,7 +436,17 @@ export function Room({ agents, flights = [], label }: { agents: Record<AgentId, 
 
         {/* the stations, back to front */}
         {STATIONS.map((s) => (
-          <Station key={s.id} id={s.id} x={s.x} y={s.y} agent={agents[s.id]} reduced={reduced} />
+          <Station
+            key={s.id}
+            id={s.id}
+            x={s.x}
+            y={s.y}
+            agent={agents[s.id]}
+            reduced={reduced}
+            catching={flights.some((f) => f.to === s.id)}
+            selected={selected === s.id}
+            onSelect={onSelect}
+          />
         ))}
 
         {/* name badges on each agent's chest, on top so nothing hides one */}

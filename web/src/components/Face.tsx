@@ -34,9 +34,11 @@ export function FaceMarks({ mood, color, talking = false, ring = 2 }: { mood: st
   return (
     <g>
       <circle cx="24" cy="24" r="22" fill="var(--surface-2)" stroke={color} strokeWidth={talking ? ring + 1 : ring} />
-      <g className="face-blink">
-        <circle cx="18" cy="21" r="2.4" fill="var(--fg)" />
-        <circle cx="30" cy="21" r="2.4" fill="var(--fg)" />
+      <g className="face-glance">
+        <g className="face-blink">
+          <circle cx="18" cy="21" r="2.4" fill="var(--fg)" />
+          <circle cx="30" cy="21" r="2.4" fill="var(--fg)" />
+        </g>
       </g>
       {brows && <path d={brows} stroke="var(--fg)" strokeWidth="1.8" strokeLinecap="round" fill="none" />}
       {talking ? (

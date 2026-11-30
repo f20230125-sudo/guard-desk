@@ -1,16 +1,17 @@
 "use client";
 
-import { Search, Wrench } from "lucide-react";
+import { Search, Volume2, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Face } from "@/components/Face";
-import { Room, type Flight, type RoomAgent } from "@/components/Room";
+import { Room, type Flight, type RoomAgent, type Screen } from "@/components/Room";
 import { Button, Notice, SeverityCounts } from "@/components/ui";
 import { api } from "@/lib/api";
-import { AGENT_ORDER, agentColor, agentName, ago } from "@/lib/format";
+import { AGENT_ORDER, agentColor, agentName, ago, clock } from "@/lib/format";
 import { useLive, useNow } from "@/lib/live";
-import { latestBubbles } from "@/lib/plain";
+import { latestBubbles, plain } from "@/lib/plain";
+import { useVoice } from "@/lib/voice";
 import type { AgentId, Recap, Repo } from "@/lib/types";
 
 const ROLE: Record<AgentId, string> = {
@@ -20,6 +21,28 @@ const ROLE: Record<AgentId, string> = {
   mend: "Finds safe upgrades",
   herald: "Writes it up, asks Uzair",
 };
+
+/** A number that counts up to its value when it first appears (still for reduced motion). */
+function CountUp({ value }: { value: number }) {
+  const [shown, setShown] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
+    const a = from.current;
+    let raf = 0;
+    const tick = (t: number) => {
+      const k = reduced ? 1 : Math.min(1, (t - start) / 900);
+      const eased = 1 - Math.pow(1 - k, 3);
+      setShown(Math.round(a + (value - a) * eased));
+      if (k < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <span className="tabular">{shown.toLocaleString("en-GB")}</span>;
+}
 
 function newThreadId(): string {
   const b = new Uint8Array(5);
@@ -87,6 +110,48 @@ export default function LivePage() {
   }, [floor, events, now]);
 
   const busy = AGENT_ORDER.filter((a) => room[a].state === "working").length;
+  const [selected, setSelected] = useState<AgentId | null>(null);
+  const voice = useVoice();
+  const [repoCount, setRepoCount] = useState<number | null>(null);
+  useEffect(() => {
+    api
+      .repos()
+      .then((r) => setRepoCount(r.length))
+      .catch(() => {});
+  }, []);
+
+  // The wall screen in the room shows the desk's own numbers.
+  const screen: Screen | undefined = floor
+    ? {
+        title: `LIVE ${now ? new Date(now).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : ""}`,
+        lines: [
+          `${floor.posture.unchecked ?? floor.posture.open} to check`,
+          `${floor.posture.by_severity.critical ?? 0} critical, ${floor.posture.by_severity.high ?? 0} high`,
+          `${floor.posture.not_affected ?? 0} shown harmless`,
+          busy ? `${busy} of 5 at work` : "all quiet",
+        ],
+      }
+    : undefined;
+
+  // The last few steps, said plainly, for the strip under the room.
+  const ticker = useMemo(() => {
+    const out: { id: number; at: string; agent: string; text: string }[] = [];
+    for (let i = events.length - 1; i >= 0 && out.length < 4; i--) {
+      const e = events[i];
+      if (e.kind === "model" || e.kind === "tool") continue;
+      const t = plain(e);
+      if (t && !(out.length && out[out.length - 1].text === t)) out.push({ id: e.id, at: e.at, agent: e.agent, text: t });
+    }
+    return out;
+  }, [events]);
+
+  const tiles: { label: string; value: number | null; note: string }[] = [
+    { label: "Repositories watched", value: repoCount, note: "checked every three hours" },
+    { label: "Alerts still to check", value: floor ? (floor.posture.unchecked ?? floor.posture.open) : null, note: "version matches nobody has judged yet" },
+    { label: "Shown harmless", value: floor ? (floor.posture.not_affected ?? 0) : null, note: "with the evidence cited" },
+    { label: "Real problems", value: floor ? (floor.posture.confirmed ?? 0) : null, note: "the code really uses the risky part" },
+    { label: "Waiting for Uzair", value: floor ? floor.approvals.length : null, note: "nothing is written without his yes" },
+  ];
 
   return (
     <div className="flex flex-col gap-10">
@@ -100,13 +165,72 @@ export default function LivePage() {
         </p>
       </div>
 
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="The desk in numbers">
+        {tiles.map((t, i) => (
+          <li key={t.label} className="panel rise-in p-4" style={{ animationDelay: `${i * 70}ms` }}>
+            <p className="text-xs text-muted">{t.label}</p>
+            <p className="mt-1 font-display text-3xl font-bold tracking-tight">{t.value == null ? "…" : <CountUp value={t.value} />}</p>
+            <p className="mt-1 text-[11px] leading-snug text-faint">{t.note}</p>
+          </li>
+        ))}
+      </ul>
+
       <section aria-label="The office" className="panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3 text-sm">
-          <span className="font-medium">{busy ? `${busy} of 5 at work` : "Everyone is between jobs"}</span>
-          <span className="text-xs text-muted">Bubbles show the last 90 seconds. Move the pointer to look around.</span>
+          <span className="flex items-center gap-2 font-medium">
+            <span className={`h-2 w-2 rounded-full ${busy ? "live-dot bg-live" : "bg-faint"}`} aria-hidden />
+            {busy ? `${busy} of 5 at work` : "Everyone is between jobs"}
+          </span>
+          <span className="text-xs text-muted">Click an agent to see what it did. Move the pointer to look around.</span>
         </div>
-        <div className="bg-sunken px-2 py-4 sm:px-6">
-          <Room agents={room} flights={flights} />
+        <div className="relative bg-sunken px-2 py-4 sm:px-6">
+          <Room agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
+          {selected && (
+            <div className="sound-pop absolute bottom-4 left-4 right-4 mx-auto max-w-[560px] rounded-2xl border border-line-strong bg-surface p-4 shadow-xl sm:left-auto sm:right-6 sm:mx-0" role="dialog" aria-label={`What ${agentName(selected)} did`}>
+              <div className="flex items-start gap-3">
+                <Face mood={room[selected].mood} color={agentColor(selected)} size={44} talking={voice.speaking === selected} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-lg font-semibold leading-tight">{agentName(selected)}</p>
+                  <p className="text-xs text-muted">
+                    {ROLE[selected]} · {room[selected].state === "working" ? "working now" : room[selected].state === "waiting" ? "waiting for Uzair" : "between jobs"}
+                  </p>
+                  <ul className="mt-2 flex flex-col gap-1 text-sm leading-snug">
+                    {(recap?.agents[selected].lines ?? ["Loading…"]).slice(0, 4).map((l) => (
+                      <li key={l} className="flex gap-2">
+                        <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: agentColor(selected) }} />
+                        <span>{l}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-3 flex gap-2">
+                    <Button onClick={() => voice.playOne(selected)}>
+                      <Volume2 size={14} aria-hidden /> Hear {agentName(selected)}
+                    </Button>
+                  </div>
+                </div>
+                <button type="button" aria-label="Close" onClick={() => setSelected(null)} className="rounded-full p-1 text-faint hover:bg-surface-2 hover:text-fg">
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="border-t border-line px-5 py-3" aria-live="polite">
+          {ticker.length ? (
+            <ol className="flex flex-col gap-1.5 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6">
+              {ticker.map((t, i) => (
+                <li key={t.id} className={`flex items-center gap-2 ${i ? "text-muted" : ""}`}>
+                  <span className="font-mono text-xs text-faint">{clock(t.at)}</span>
+                  <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: agentColor(t.agent) }} />
+                  <span>
+                    <span className="font-medium">{agentName(t.agent)}</span> {t.text.charAt(0).toLowerCase() + t.text.slice(1)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-sm text-muted">Quiet right now. The scheduled check runs every three hours, or start a fix below.</p>
+          )}
         </div>
       </section>
 

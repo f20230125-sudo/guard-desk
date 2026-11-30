@@ -389,3 +389,153 @@ body {
     animation: none;
   }
 }
+
+/* ---------- The sound prompt and speaking player (components/SoundPrompt.tsx) ---------- */
+.sound-pop {
+  animation: sound-pop 0.45s var(--ease-out);
+}
+@keyframes sound-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+.sound-pulse {
+  animation: sound-pulse 1.4s ease-in-out infinite;
+}
+@keyframes sound-pulse {
+  50% {
+    transform: scale(1.18);
+  }
+}
+.sound-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.sound-bars i {
+  display: block;
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: sound-bar 0.9s ease-in-out infinite;
+}
+.sound-bars i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.sound-bars i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+.sound-bars i:nth-child(4) {
+  animation-delay: 0.45s;
+}
+@keyframes sound-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-pop,
+  .sound-pulse,
+  .sound-bars i {
+    animation: none;
+  }
+}
+
+/* ---------- Room, second pass ---------- */
+.room-station:focus {
+  outline: none;
+}
+.room-station:hover .room-ring,
+.room-station:focus-visible .room-ring {
+  opacity: 0.14;
+  stroke-width: 1.5;
+}
+.room-catch {
+  animation: room-catch 0.55s var(--ease-out) 1.25s;
+}
+@keyframes room-catch {
+  40% {
+    transform: translateY(-7px);
+  }
+}
+.room-lamp-on {
+  animation: room-lamp-on 1.6s ease-in-out infinite;
+}
+@keyframes room-lamp-on {
+  50% {
+    opacity: 0.4;
+  }
+}
+.room-lamp-wait {
+  animation: room-lamp-wait 1s ease-in-out infinite;
+}
+@keyframes room-lamp-wait {
+  50% {
+    opacity: 0.05;
+  }
+}
+.room-card-on {
+  animation: room-card 2.2s ease-in-out infinite;
+}
+@keyframes room-card {
+  50% {
+    opacity: 0.75;
+  }
+}
+.room-cloud {
+  animation: room-cloud 42s linear infinite;
+}
+@keyframes room-cloud {
+  from {
+    transform: translateX(-1.4px);
+  }
+  to {
+    transform: translateX(4.2px);
+  }
+}
+.room-star {
+  animation: room-star 3.2s ease-in-out infinite;
+}
+@keyframes room-star {
+  50% {
+    opacity: 0.2;
+  }
+}
+.room-idle .face-glance {
+  animation: face-glance 9s ease-in-out infinite;
+}
+@keyframes face-glance {
+  0%,
+  38%,
+  62%,
+  100% {
+    transform: translateX(0);
+  }
+  44%,
+  50% {
+    transform: translateX(2.2px);
+  }
+  54%,
+  58% {
+    transform: translateX(-2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-catch,
+  .room-lamp-on,
+  .room-lamp-wait,
+  .room-card-on,
+  .room-cloud,
+  .room-star,
+  .room-idle .face-glance {
+    animation: none;
+  }
+}

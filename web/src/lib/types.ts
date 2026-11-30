@@ -27,7 +27,7 @@ export type Approval = {
 
 export type Floor = {
   agents: Record<AgentId, AgentCardData>;
-  posture: { score: number; mood: string; open: number; by_severity: Partial<Record<Severity, number>> };
+  posture: { score: number; mood: string; open: number; confirmed?: number; unchecked?: number; not_affected?: number; by_severity: Partial<Record<Severity, number>> };
   today: {
     runs: number;
     model_calls: number;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Hubot_Sans, Martian_Mono, Mona_Sans } from "next/font/google";
 import { Header } from "@/components/Header";
+import { SoundPrompt } from "@/components/SoundPrompt";
 import { LiveProvider } from "@/lib/live";
 import { VoiceProvider } from "@/lib/voice";
 import "./globals.css";
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <VoiceProvider>
             <Header />
             <main className="mx-auto max-w-[1240px] px-4 pb-24 pt-8 sm:px-8">{children}</main>
+            <SoundPrompt />
           </VoiceProvider>
         </LiveProvider>
       </body>
