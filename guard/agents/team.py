@@ -1,0 +1,265 @@
+"""Scout's triage, Mend's upgrade choice and Herald's review: the three agents between the
+sweep and the pull request. Each is one agent loop with its own tools and its own typed
+answer; the graph (guard.graph) decides when each runs."""
+
+from __future__ import annotations
+
+import json
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from .. import cases, events
+from ..rag.cite import Evidence
+from ..tools import changelog, http, registry, versions
+from ..tools.advisories import Advisory
+from .base import make_tool, run_agent
+from .personas import HERALD, MEND, SCOUT
+
+# ---------- Scout: which cases matter now ----------
+
+
+class Deferral(BaseModel):
+    case_id: str
+    reason: str
+
+
+class Triage(BaseModel):
+    queue: list[str] = Field(description="Case ids to hand to Trace now, most urgent first.")
+    defer: list[Deferral] = Field(
+        default_factory=list, description="Case ids left for later, each with the order or fact that justifies it."
+    )
+    note: str = Field(description="One or two sentences for the Floor.")
+
+
+def scout_triage(case_ids: list[str], orders: dict) -> dict:
+    rows = [c for c in cases.listing() if c["id"] in set(case_ids)]
+    table = [
+        {
+            "case_id": r["id"],
+            "repo": r["repo"],
+            "package": f"{r['ecosystem']}:{r['package']}@{r['version']}",
+            "advisory": r["advisory"],
+            "severity": r["severity"],
+            "epss": r["epss"],
+            "dev_only": (r.get("fix") or {}).get("dev"),
+            "direct": (r.get("fix") or {}).get("direct"),
+            "summary": (r["summary"] or "")[:140],
+        }
+        for r in rows
+    ]
+
+    def advisory_details(case_id: str) -> str:
+        """Full advisory text for one case."""
+        c = cases.get(case_id)
+        if not c or not c.get("advisory_data"):
+            return "unknown case"
+        d = c["advisory_data"]["data"]
+        return json.dumps(
+            {k: d.get(k) for k in ("id", "aliases", "summary", "severity", "cvss", "cwes", "details")}, default=str
+        )[:4000]
+
+    task = (
+        f"Standing orders: {json.dumps(orders)}\n\nOpen cases from the sweep:\n{json.dumps(table, indent=1, default=str)}\n\n"
+        "Queue the cases Trace should analyse now and defer the rest, following the standing orders "
+        "(severity threshold, whether dev-only dependencies count, scope). Several cases for the same package and version "
+        "can be queued together; Trace looks at each advisory separately."
+    )
+    out = run_agent(
+        "scout",
+        SCOUT,
+        task,
+        [make_tool(advisory_details)],
+        Triage,
+        max_steps=5,
+        submit_description="Submit the triage.",
+    )
+    if not out.ok:
+        # No model answered: fall back to the rule (orders' severity threshold).
+        floor = {"low": 1, "moderate": 2, "high": 3, "critical": 4}.get(orders.get("severity_min", "moderate"), 2)
+        rank = {"low": 1, "moderate": 2, "high": 3, "critical": 4}
+        q = [
+            r["case_id"]
+            for r in table
+            if rank.get(r["severity"] or "", 0) >= floor and (orders.get("include_dev", False) or not r["dev_only"])
+        ]
+        events.emit(
+            "say", f"Triage by rule (no model answered): {len(q)} queued by the severity threshold.", agent="scout"
+        )
+        return {
+            "queue": q,
+            "defer": [
+                {"case_id": r["case_id"], "reason": "below the severity threshold or dev-only"}
+                for r in table
+                if r["case_id"] not in q
+            ],
+            "note": "Triage by rule.",
+        }
+    ans = out.answer
+    valid = {r["case_id"] for r in table}
+    ans["queue"] = [c for c in ans["queue"] if c in valid]
+    ans["defer"] = [d for d in ans["defer"] if d["case_id"] in valid]
+    events.emit("say", ans["note"], agent="scout")
+    return ans
+
+
+# ---------- Mend: which version, and is it safe ----------
+
+
+class FixChoice(BaseModel):
+    target_version: str | None = Field(
+        description="The version to upgrade to, or null if no acceptable version exists."
+    )
+    bump: Literal["patch", "minor", "major", "none"]
+    rationale: str
+    breaking_risks: list[str] = Field(
+        default_factory=list,
+        description="Anything in the release notes or peer requirements that could break the build, with citations like log:pkg@version.",
+    )
+    citations: list[str] = Field(default_factory=list)
+    blocked_reason: str | None = Field(
+        default=None, description="When target_version is null: why, and what the developer could decide."
+    )
+
+
+def mend_choose(case: dict, advisory: Advisory, orders: dict, tried: list[str]) -> tuple[dict | None, Evidence]:
+    eco, pkg, ver = case["ecosystem"], case["package"], case["version"]
+    ev = Evidence()
+    allow_major = bool(orders.get("allow_major", False))
+    frozen = [f for f in orders.get("freeze", []) if (f.get("package") or "").lower() == pkg.lower()]
+
+    def upgrade_candidates() -> str:
+        """The smallest safe version under the standing orders, plus the alternatives."""
+        info = registry.info(eco, pkg)
+        avail = registry.released_versions(info)
+        affected = advisory.affected_for(eco, pkg)
+        strict = versions.choose_upgrade(eco, ver, avail, affected, allow_major=allow_major, exclude=set(tried))
+        loose = versions.choose_upgrade(eco, ver, avail, affected, allow_major=True, exclude=set(tried))
+        later = [
+            v
+            for v in avail
+            if versions.safe_parse(eco, v) and versions.safe_parse(eco, v) > versions.safe_parse(eco, ver)
+        ][-5:]
+        return json.dumps(
+            {
+                "current": ver,
+                "choice_under_orders": strict.__dict__,
+                "choice_if_major_allowed": loose.__dict__,
+                "latest_releases": later,
+                "already_tried_and_failed": tried,
+                "fixed_in_per_advisory": advisory.fixed_in(eco, pkg),
+                "source_repo": info.source_repo,
+                "frozen_by_orders": frozen,
+            }
+        )
+
+    def release_notes(target: str) -> str:
+        """Release notes between the installed version and `target` (cite as log:package@version)."""
+        info = registry.info(eco, pkg)
+        notes = changelog.notes_between(info.source_repo, eco, ver, target)
+        for n in notes:
+            ev.add_chunk(f"log:{pkg}@{n.version}", n.body)
+        if not notes:
+            return "No release notes found between these versions."
+        return json.dumps(
+            [
+                {
+                    "cite": f"log:{pkg}@{n.version}",
+                    "title": n.title,
+                    "breaking_hint": n.breaking_hint,
+                    "text": n.body[:1500],
+                }
+                for n in notes[:12]
+            ],
+            indent=1,
+        )
+
+    def peer_requirements(target: str) -> str:
+        """npm only: the peer dependencies the target version declares, against what the repository has installed."""
+        if eco != "npm":
+            return "Not an npm package; no peer requirements."
+        info = registry.info(eco, pkg)
+        return json.dumps({"target_peers": info.peers.get(target, {})})
+
+    task = (
+        f"Case: {case['repo']} has {eco}:{pkg}@{ver}, affected by {advisory.id} ({advisory.severity}). Standing orders: {json.dumps(orders)}.\n"
+        "Pick the version to upgrade to. Respect the orders (major upgrades only if allowed; frozen packages are not touched). "
+        "Read the release notes for breaking changes and cite them. If no acceptable version exists, set target_version to null and explain the decision the developer must make."
+    )
+    out = run_agent(
+        "mend",
+        MEND,
+        task,
+        [make_tool(upgrade_candidates), make_tool(release_notes), make_tool(peer_requirements)],
+        FixChoice,
+        evidence=ev,
+        max_steps=7,
+        submit_description="Submit the upgrade choice.",
+    )
+    if not out.ok:
+        return None, ev
+    ans = out.answer
+    if frozen and ans.get("target_version"):
+        ans["target_version"], ans["bump"] = None, "none"
+        ans["blocked_reason"] = f"{pkg} is frozen by a standing order ({frozen[0].get('until') or 'no end date'})."
+    if ans.get("target_version"):
+        # The model may only pick a version the deterministic check accepts.
+        try:
+            info = registry.info(eco, pkg)
+            ok = ans["target_version"] in info.versions and not any(
+                versions.in_osv_range(eco, ans["target_version"], a) for a in advisory.affected_for(eco, pkg)
+            )
+        except http.ToolUnavailable:
+            ok = True
+        if not ok:
+            events.emit(
+                "error",
+                f"Mend proposed {ans['target_version']}, which is not a released version outside the affected ranges. Rejected.",
+                agent="mend",
+            )
+            ans["target_version"], ans["bump"] = None, "none"
+            ans["blocked_reason"] = "the proposed version failed the version check"
+        else:
+            ans["bump"] = versions.bump_kind(eco, ver, ans["target_version"])
+    return ans, ev
+
+
+# ---------- Herald: review, then a pull request or a VEX statement ----------
+
+
+class Review(BaseModel):
+    action: Literal["pull_request", "vex_not_affected", "send_back", "hold"]
+    title: str = Field(description="Pull request title or VEX statement headline.")
+    body: str = Field(
+        description="Markdown: what changes, why (with citations), how it was checked, what to watch for."
+    )
+    concerns: list[str] = Field(default_factory=list)
+    reason: str = Field(description="Why this action.")
+
+
+def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict | None) -> dict | None:
+    def case_file() -> str:
+        """Everything known about the case: advisory, Trace's verdict with citations, Mend's choice, the CI result."""
+        return json.dumps(
+            {
+                "case": {
+                    k: case.get(k) for k in ("id", "repo", "ecosystem", "package", "version", "advisory", "severity")
+                },
+                "verdict": verdict,
+                "fix": fix,
+                "ci": ci,
+            },
+            default=str,
+            indent=1,
+        )[:9000]
+
+    task = (
+        "Review this case and choose the action. pull_request: affected, a fix exists and CI passed (or could not run, which you must say plainly). "
+        "vex_not_affected: Trace showed the repository is not affected; write the statement with its citations. "
+        "send_back: the fix or verdict has a gap Mend or Trace must close (say what). hold: the developer must decide something first. "
+        "Write the body for a maintainer with two minutes; keep every citation from the verdict."
+    )
+    out = run_agent(
+        "herald", HERALD, task, [make_tool(case_file)], Review, max_steps=4, submit_description="Submit the review."
+    )
+    return out.answer if out.ok else None

@@ -1,0 +1,549 @@
+"""The orchestration graph: how the five agents' work is planned, executed, paused for a
+person, and replanned.
+
+    intake -> (clarify)* -> plan -> (review_plan) -> dispatch -> work* -> monitor
+       monitor -> plan        when something unexpected happened (replan)
+       monitor -> approve     when a pull request or VEX statement waits for a person
+       monitor -> dispatch    when more tasks are ready
+       monitor -> finalize    when the plan is finished
+    approve -> write -> monitor
+
+`clarify`, `review_plan`, `decide` and `approve` pause the run with `interrupt()`; the
+run resumes when the person answers (another process, another day: the checkpoint is in
+the database). `write` re-checks the approval record before it touches GitHub.
+"""
+
+from __future__ import annotations
+
+import json
+import operator
+from typing import Annotated, Any, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, Send, interrupt
+from sqlalchemy import insert, select, update
+
+from . import cases, db, events
+from .agents import team, trace, warden
+from .ci import verify
+from .config import settings
+from .tools import advisories, github, http
+from .tools.codesearch import Workspace
+
+MAX_REPLANS = 3
+
+
+def merge(a: dict, b: dict) -> dict:
+    return {**(a or {}), **(b or {})}
+
+
+class State(TypedDict, total=False):
+    thread_id: str
+    goal: str
+    answers: Annotated[list[str], operator.add]
+    intake: dict
+    orders: dict
+    plan: dict
+    plan_versions: Annotated[list[dict], operator.add]
+    results: Annotated[dict, merge]  # task key -> result
+    queued: list[str]
+    triggers: Annotated[list[str], operator.add]
+    handled_triggers: int
+    replans: int
+    approvals: Annotated[dict, merge]  # case id -> approval id
+    review_plan: bool
+    final: str
+
+
+def key(task: dict) -> str:
+    return f"{task['action']}:{task['target']}"
+
+
+# ---------- intake and clarification ----------
+
+
+def node_intake(state: State) -> dict:
+    current = _active_orders()
+    ans = warden.intake(state["goal"], state.get("answers", []), current)
+    if ans is None:
+        events.emit("say", "No model answered; using the standing orders as they are.", agent="warden")
+        return {
+            "intake": {"questions": [], "orders": current or warden.Orders().model_dump()},
+            "orders": current or warden.Orders().model_dump(),
+        }
+    asked = len(state.get("answers", []))
+    if ans["questions"] and asked < 2:
+        return {"intake": ans}
+    _save_orders(state["goal"], ans["orders"])
+    return {"intake": {**ans, "questions": []}, "orders": ans["orders"]}
+
+
+def route_intake(state: State) -> str:
+    return "clarify" if state.get("intake", {}).get("questions") else "plan"
+
+
+def node_clarify(state: State) -> dict:
+    qs = state["intake"]["questions"]
+    _approval_row(
+        state, "clarify", f"clarify-{len(state.get('answers', []))}", "Warden has a question", {"questions": qs}
+    )
+    answer = interrupt({"kind": "clarify", "questions": qs})
+    text = answer.get("text", "") if isinstance(answer, dict) else str(answer)
+    _close_approval(state, f"clarify-{len(state.get('answers', []))}", "answered", {"text": text})
+    events.emit("say", f"Answer received: {text[:200]}", agent="warden")
+    return {"answers": [f"Q: {' / '.join(qs)} A: {text}"]}
+
+
+# ---------- planning ----------
+
+
+def node_plan(state: State) -> dict:
+    orders = state.get("orders") or warden.Orders().model_dump()
+    triggers = state.get("triggers", [])[state.get("handled_triggers", 0) :]
+    phase = "start" if not state.get("plan") else "replan"
+    situation = "; ".join(triggers) if triggers else "a new goal"
+    queued = state.get("queued", [])
+    p = warden.plan(orders, situation, phase, queued, state.get("plan"))
+    done = state.get("results", {})
+    for t in p["tasks"]:
+        t["status"] = "done" if key(t) in done else "pending"
+    version = len(state.get("plan_versions", [])) + 1
+    replans = state.get("replans", 0) + (1 if phase == "replan" else 0)
+    if phase == "replan":
+        events.emit("plan", f"Replanned (version {version}) because: {situation}.", agent="warden")
+    return {
+        "plan": p,
+        "plan_versions": [{"version": version, "why": situation, "plan": p}],
+        "handled_triggers": len(state.get("triggers", [])),
+        "replans": replans,
+    }
+
+
+def route_plan(state: State) -> str:
+    return "review_plan" if state.get("review_plan") and len(state.get("plan_versions", [])) == 1 else "dispatch"
+
+
+def node_review_plan(state: State) -> dict:
+    p = state["plan"]
+    _approval_row(state, "plan", "plan-1", "Approve the plan", {"plan": p})
+    decision = interrupt({"kind": "plan", "plan": p})
+    kind = (decision or {}).get("type", "approve")
+    _close_approval(state, "plan-1", "approved" if kind == "approve" else kind, decision)
+    if kind == "edit":
+        remove = set(decision.get("remove", []))
+        keep = [t for t in p["tasks"] if t["id"] not in remove]
+        ids = {t["id"] for t in keep}
+        for t in keep:
+            t["depends_on"] = [d for d in t["depends_on"] if d in ids]
+        events.emit("plan", f"You removed {len(remove)} tasks from the plan.", agent="warden")
+        return {"plan": {**p, "tasks": keep}}
+    if kind == "reject":
+        fb = decision.get("feedback", "rejected without a reason")
+        return {"triggers": [f"the developer rejected the plan: {fb}"]}
+    return {}
+
+
+def route_review_plan(state: State) -> str:
+    pending = state.get("triggers", [])[state.get("handled_triggers", 0) :]
+    return "plan" if pending else "dispatch"
+
+
+# ---------- execution ----------
+
+
+def ready(state: State) -> list[dict]:
+    p = state.get("plan") or {"tasks": []}
+    done = state.get("results", {})
+    status = {t["id"]: ("done" if key(t) in done else t.get("status", "pending")) for t in p["tasks"]}
+    out = []
+    for t in p["tasks"]:
+        if status[t["id"]] == "done":
+            continue
+        if all(status.get(d) == "done" for d in t["depends_on"]):
+            out.append(t)
+    return out
+
+
+def node_dispatch(state: State) -> dict:
+    return {}
+
+
+def route_dispatch(state: State):
+    tasks = ready(state)
+    if not tasks:
+        return "finalize"
+    # The report waits until it is the only thing left.
+    non_report = [t for t in tasks if t["action"] != "report"]
+    tasks = non_report or tasks
+    return [
+        Send(
+            "work",
+            {
+                "task": t,
+                "orders": state.get("orders", {}),
+                "thread_id": state["thread_id"],
+                "queued": state.get("queued", []),
+            },
+        )
+        for t in tasks
+    ]
+
+
+def node_work(payload: dict) -> dict:
+    t = payload["task"]
+    orders = payload.get("orders") or {}
+    events.emit(
+        "handoff",
+        f"Warden hands {t['action']} of {t['target']} to {t['agent'].capitalize()}.",
+        agent="warden",
+        data={"task": t},
+    )
+    try:
+        result = run_task(t, orders, payload.get("queued", []))
+    except http.ToolUnavailable as exc:
+        result = {"ok": False, "error": str(exc)}
+    except Exception as exc:  # a crashed task is a result too: the monitor replans around it
+        result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+        events.emit("error", f"{t['agent'].capitalize()} failed on {t['target']}: {result['error']}", agent=t["agent"])
+    out: dict[str, Any] = {"results": {key(t): result}}
+    if t["action"] == "triage" and result.get("ok"):
+        out["queued"] = result.get("queue", [])
+    return out
+
+
+def _workspace_for(case: dict) -> Workspace:
+    with db.tx() as conn:
+        repo = conn.execute(select(db.repos).where(db.repos.c.id == case["repo"])).mappings().first()
+    branch = (repo or {}).get("default_branch") or "main"
+    sha, _, _ = github.head_sha(case["repo"], branch)
+    return Workspace(github.workspace(case["repo"], sha), label=f"{case['repo']}@{sha[:7]}")
+
+
+def run_task(t: dict, orders: dict, queued: list[str]) -> dict:
+    action, target = t["action"], t["target"]
+    if action == "sweep":
+        names = orders.get("repos") or None
+        if target != "all":
+            names = [target]
+        r = cases.sweep(names)
+        events.emit(
+            "say",
+            f"Checked {r.checked} repositories ({r.unchanged} unchanged). {len(r.new_cases)} new cases, {len(r.closed_cases)} closed, {r.open_cases} open.",
+            agent="scout",
+        )
+        return {"ok": True, "new_cases": r.new_cases, "closed": r.closed_cases, "failed": r.failed}
+    if action == "triage":
+        scope = orders.get("repos") or []
+        rows = cases.listing(status=["open", "queued"])
+        rows = [c for c in rows if not scope or c["repo"].split("/")[1] in scope or c["repo"] in scope]
+        if not rows:
+            return {"ok": True, "queue": [], "defer": []}
+        tri = team.scout_triage([c["id"] for c in rows], orders)
+        for cid in tri["queue"]:
+            cases.set_fields(cid, status="queued")
+        return {"ok": True, **tri}
+    case = cases.get(target)
+    if case is None:
+        return {"ok": False, "error": f"unknown case {target}"}
+    if action == "analyse":
+        cases.set_fields(target, status="analysing")
+        ws = _workspace_for(case)
+        ctx = trace.build_context(
+            ws, case["ecosystem"], case["package"], case["version"], case["advisory"], case["repo"]
+        )
+        ctx.evidence  # noqa: B018 - kept on the context for the citation check
+        out, verdict = trace.analyse(ctx, case["advisory"])
+        if not verdict:
+            cases.set_fields(target, status="open")
+            return {"ok": False, "error": out.error}
+        cases.set_fields(target, status="analysed", verdict=verdict)
+        return {"ok": True, "status": verdict["status"], "justification": verdict["justification"]}
+    if action == "fix":
+        verdict = case.get("verdict") or {}
+        if verdict.get("status") == "not_affected":
+            events.emit(
+                "say",
+                f"{case['package']}: Trace found the repository not affected, so there is nothing to upgrade.",
+                agent="mend",
+            )
+            return {"ok": True, "skipped": "not affected"}
+        adv = advisories.load(case["advisory"])
+        tried = [x for x in ((case.get("fix") or {}).get("tried") or [])]
+        choice, _ev = team.mend_choose(case, adv, orders, tried)
+        if not choice:
+            return {"ok": False, "error": "Mend could not choose a version"}
+        fix = {**(case.get("fix") or {}), "choice": choice}
+        if not choice.get("target_version"):
+            cases.set_fields(target, fix=fix, status="blocked")
+            return {"ok": False, "blocked": choice.get("blocked_reason")}
+        cases.set_fields(target, status="fixing", fix=fix)
+        ci = verify(case, choice["target_version"])
+        fix["ci"] = ci
+        if ci.get("status") == "failed":
+            fix["tried"] = [*tried, choice["target_version"]]
+            cases.set_fields(target, fix=fix, status="analysed")
+            return {"ok": False, "ci_failed": choice["target_version"], "ci": ci}
+        cases.set_fields(target, fix=fix, status="fixed_pending_review")
+        return {"ok": True, "target": choice["target_version"], "ci": ci.get("status")}
+    if action == "review":
+        case = cases.get(target)
+        rev = team.herald_review(
+            case, case.get("verdict"), (case.get("fix") or {}).get("choice"), (case.get("fix") or {}).get("ci")
+        )
+        if not rev:
+            return {"ok": False, "error": "Herald could not finish the review"}
+        if rev["action"] in ("pull_request", "vex_not_affected"):
+            if rev["action"] == "pull_request" and not orders.get("open_prs", True):
+                return {"ok": True, "review": rev, "note": "orders say report only; no pull request requested"}
+            cases.set_fields(target, status="awaiting_approval", fix={**(case.get("fix") or {}), "review": rev})
+            return {"ok": True, "review": rev, "needs_approval": True}
+        return {"ok": rev["action"] == "hold", "review": rev, "send_back": rev["action"] == "send_back"}
+    if action == "report":
+        return {"ok": True}
+    return {"ok": False, "error": f"unknown action {action}"}
+
+
+# ---------- monitoring and replanning ----------
+
+
+def node_monitor(state: State) -> dict:
+    p = state.get("plan") or {"tasks": []}
+    results = state.get("results", {})
+    triggers: list[str] = []
+    approvals: dict[str, str] = {}
+    seen = set(state.get("approvals", {}))
+    for t in p["tasks"]:
+        r = results.get(key(t))
+        if r is None:
+            continue
+        if t["action"] == "sweep" and r.get("ok") and not any(x["action"] in ("triage", "analyse") for x in p["tasks"]):
+            n_open = len(cases.listing(status=["open", "queued"]))
+            if n_open and "sweep-found" not in str(state.get("triggers")):
+                triggers.append(
+                    f"sweep-found: Scout's sweep left {n_open} open cases ({len(r.get('new_cases', []))} new); they need triage"
+                )
+        if t["action"] == "triage" and r.get("queue") and not any(x["action"] == "analyse" for x in p["tasks"]):
+            triggers.append(f"Scout queued {len(r['queue'])} cases for analysis")
+        if t["action"] == "fix" and r.get("ci_failed") and f"ci:{t['target']}" not in str(state.get("triggers")):
+            triggers.append(f"ci:{t['target']} failed with {r['ci_failed']}; try another version or ask")
+        if (
+            t["action"] == "review"
+            and r.get("send_back")
+            and f"sendback:{t['target']}" not in str(state.get("triggers"))
+        ):
+            triggers.append(f"sendback:{t['target']} Herald sent the case back: {r['review']['reason']}")
+        if t["action"] == "review" and r.get("needs_approval") and t["target"] not in seen:
+            approvals[t["target"]] = f"appr-{state['thread_id'][-8:]}-{t['target']}"
+        if not r.get("ok") and r.get("error") and f"failed:{key(t)}" not in str(state.get("triggers")):
+            triggers.append(f"failed:{key(t)} {r['error'][:120]}")
+    if triggers and state.get("replans", 0) >= MAX_REPLANS:
+        events.emit("plan", f"Replan budget used ({MAX_REPLANS}); carrying on with the current plan.", agent="warden")
+        triggers = []
+    # A failed task does not block its dependents forever: mark it done-with-failure.
+    return {"triggers": triggers, "approvals": approvals}
+
+
+def route_monitor(state: State) -> str:
+    pending = state.get("triggers", [])[state.get("handled_triggers", 0) :]
+    if pending:
+        return "plan"
+    if _open_approvals(state):
+        return "approve"
+    return "dispatch"
+
+
+def _open_approvals(state: State) -> list[tuple[str, str]]:
+    out = []
+    for cid, aid in state.get("approvals", {}).items():
+        if f"write:{cid}" not in state.get("results", {}):
+            out.append((cid, aid))
+    return out
+
+
+def node_approve(state: State) -> dict:
+    cid, aid = _open_approvals(state)[0]
+    case = cases.get(cid)
+    rev = (case.get("fix") or {}).get("review") or {}
+    kind = "pull_request" if rev.get("action") == "pull_request" else "vex"
+    _approval_row(
+        state,
+        kind,
+        aid,
+        rev.get("title", cid),
+        {"case": cid, "review": rev, "ci": (case.get("fix") or {}).get("ci")},
+        case_id=cid,
+    )
+    events.emit("approval", f"Waiting for you: {rev.get('title', cid)}", agent="herald", case_id=cid)
+    decision = interrupt(
+        {"kind": kind, "case": cid, "approval": aid, "title": rev.get("title"), "body": rev.get("body")}
+    )
+    kind_d = (decision or {}).get("type", "reject")
+    _close_approval(state, aid, {"approve": "approved", "edit": "edited"}.get(kind_d, "rejected"), decision)
+    if kind_d in ("approve", "edit"):
+        if kind_d == "edit":
+            rev = {
+                **rev,
+                "title": decision.get("title", rev.get("title")),
+                "body": decision.get("body", rev.get("body")),
+            }
+        return {"results": {f"write:{cid}": write(case, rev, aid)}}
+    fb = (decision or {}).get("feedback") or "no reason given"
+    events.emit("approval", f"You rejected it: {fb}", agent="herald", case_id=cid)
+    if (decision or {}).get("remember"):
+        _save_orders(
+            f"feedback on {cid}: {fb}",
+            {
+                **(state.get("orders") or {}),
+                "notes": ((state.get("orders") or {}).get("notes", "") + f" | {fb}").strip(" |"),
+            },
+        )
+    cases.set_fields(cid, status="analysed")
+    return {"results": {f"write:{cid}": {"ok": False, "rejected": fb}}, "triggers": [f"rejected:{cid} {fb}"]}
+
+
+def write(case: dict, review: dict, approval_id: str) -> dict:
+    """The only place the desk changes anything outside itself. It re-reads the approval."""
+    with db.tx() as conn:
+        row = conn.execute(select(db.approvals).where(db.approvals.c.id == approval_id)).mappings().first()
+    if not row or row["status"] not in ("approved", "edited"):
+        events.emit("error", "Write refused: no approval record.", agent="herald")
+        return {"ok": False, "error": "no approval"}
+    if review.get("action") == "vex_not_affected":
+        from .vex import statement
+
+        doc = statement(case, review)
+        cases.set_fields(case["id"], status="not_affected", fix={**(case.get("fix") or {}), "vex": doc})
+        events.emit(
+            "approval",
+            f"Recorded the VEX statement for {case['advisory']} on {case['repo']}.",
+            agent="herald",
+            case_id=case["id"],
+        )
+        return {"ok": True, "vex": True}
+    files = ((case.get("fix") or {}).get("ci") or {}).get("files") or {}
+    target = ((case.get("fix") or {}).get("choice") or {}).get("target_version")
+    branch = f"guard/{case['package'].replace('/', '-').replace('@', '')}-{target}"
+    if not files:
+        events.emit(
+            "approval",
+            "No verified file changes are available (CI did not run), so no pull request was opened. Approval recorded.",
+            agent="herald",
+            case_id=case["id"],
+        )
+        cases.set_fields(case["id"], status="approved_unverified")
+        return {"ok": True, "pr": None, "reason": "no verified changes"}
+    try:
+        with db.tx() as conn:
+            repo = conn.execute(select(db.repos).where(db.repos.c.id == case["repo"])).mappings().first()
+        pr = github.open_pull_request(
+            case["repo"],
+            (repo or {}).get("default_branch") or "main",
+            branch,
+            review["title"],
+            review["body"],
+            files,
+            f"Upgrade {case['package']} to {target} ({case['advisory']})",
+        )
+    except http.ToolUnavailable as exc:
+        events.emit("error", f"Opening the pull request failed: {exc}", agent="herald", case_id=case["id"])
+        return {"ok": False, "error": str(exc)}
+    cases.set_fields(
+        case["id"], status="pr_open" if pr.get("html_url") else "approved_dry_run", pr_url=pr.get("html_url")
+    )
+    events.emit(
+        "approval",
+        f"Pull request {'opened: ' + pr['html_url'] if pr.get('html_url') else 'rehearsed (dry-run)'}.",
+        agent="herald",
+        case_id=case["id"],
+        data=pr,
+    )
+    return {"ok": True, **pr}
+
+
+def node_finalize(state: State) -> dict:
+    results = state.get("results", {})
+    verdicts = [r for k, r in results.items() if k.startswith("analyse:") and r.get("ok")]
+    affected = sum(1 for r in verdicts if r.get("status") == "affected")
+    writes = [r for k, r in results.items() if k.startswith("write:")]
+    text = (
+        f"Done. {len(verdicts)} cases analysed: {affected} affected, {len(verdicts) - affected} not affected. "
+        f"{sum(1 for w in writes if w.get('ok'))} approved actions carried out, {sum(1 for w in writes if w.get('rejected'))} rejected. "
+        f"{state.get('replans', 0)} replans."
+    )
+    events.emit("done", text, agent="warden")
+    return {"final": text}
+
+
+# ---------- approval rows (what the site's inbox lists) ----------
+
+
+def _approval_row(state: State, kind: str, aid: str, title: str, request: dict, case_id: str | None = None) -> None:
+    with db.tx() as conn:
+        exists = conn.execute(select(db.approvals.c.id).where(db.approvals.c.id == aid)).first()
+        if not exists:
+            conn.execute(
+                insert(db.approvals).values(
+                    id=aid,
+                    thread_id=state["thread_id"],
+                    case_id=case_id,
+                    kind=kind,
+                    title=title,
+                    request=json.loads(json.dumps(request, default=str)),
+                    status="pending",
+                )
+            )
+
+
+def _close_approval(state: State, aid: str, status: str, decision: Any) -> None:
+    with db.tx() as conn:
+        conn.execute(
+            update(db.approvals)
+            .where(db.approvals.c.id == aid)
+            .values(status=status, decision=json.loads(json.dumps(decision or {}, default=str)), decided_at=db.now())
+        )
+
+
+def _active_orders() -> dict | None:
+    with db.tx() as conn:
+        row = (
+            conn.execute(select(db.orders).where(db.orders.c.active.is_(True)).order_by(db.orders.c.id.desc()))
+            .mappings()
+            .first()
+        )
+    return dict(row["rule"]) if row else None
+
+
+def _save_orders(text: str, rule: dict) -> None:
+    with db.tx() as conn:
+        conn.execute(update(db.orders).values(active=False))
+        conn.execute(insert(db.orders).values(text=text, rule=rule, active=True))
+
+
+# ---------- the graph ----------
+
+
+def build(checkpointer, *, stop_before_work: bool = False):
+    g = StateGraph(State)
+    g.add_node("intake", node_intake)
+    g.add_node("clarify", node_clarify)
+    g.add_node("plan", node_plan)
+    g.add_node("review_plan", node_review_plan)
+    g.add_node("dispatch", node_dispatch)
+    g.add_node("work", node_work)
+    g.add_node("monitor", node_monitor)
+    g.add_node("approve", node_approve)
+    g.add_node("finalize", node_finalize)
+    g.add_edge(START, "intake")
+    g.add_conditional_edges("intake", route_intake, ["clarify", "plan"])
+    g.add_edge("clarify", "intake")
+    g.add_conditional_edges("plan", route_plan, ["review_plan", "dispatch"])
+    g.add_conditional_edges("review_plan", route_review_plan, ["plan", "dispatch"])
+    g.add_conditional_edges("dispatch", route_dispatch, ["work", "finalize"])
+    g.add_edge("work", "monitor")
+    g.add_conditional_edges("monitor", route_monitor, ["plan", "approve", "dispatch"])
+    g.add_edge("approve", "monitor")
+    g.add_edge("finalize", END)
+    return g.compile(checkpointer=checkpointer, interrupt_before=["work"] if stop_before_work else None)
+
+
+__all__ = ["build", "State", "Command", "settings"]

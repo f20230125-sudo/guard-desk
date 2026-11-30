@@ -152,6 +152,25 @@ def is_quota_error(exc: Exception) -> tuple[bool, float]:
         return True, 600
     if "tool_use_failed" in text or "Failed to call a function" in text:  # Groq's own tool-format error
         return True, 15
+    if any(
+        s in text
+        for s in (
+            "504",
+            "DEADLINE_EXCEEDED",
+            "502",
+            "Bad Gateway",
+            "APIConnectionError",
+            "RemoteProtocolError",
+            "ReadTimeout",
+        )
+    ):
+        return True, 45
+    # Any other error raised by a provider's client: try the next model rather than end the run.
+    if any(
+        s in type(exc).__module__
+        for s in ("google", "groq", "openai", "httpx", "langchain_google_genai", "langchain_groq", "langchain_openai")
+    ):
+        return True, 30
     return False, 0
 
 

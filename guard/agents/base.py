@@ -89,6 +89,8 @@ def run_agent(
     submit_description: str = "Submit your final answer.",
     tier: str | None = None,
     extra_system: str = "",
+    critic: Callable[[dict], str | None] | None = None,
+    max_critiques: int = 2,
 ) -> Outcome:
     """Run one agent on one task until it submits, runs out of steps, or no model answers."""
     t0 = time.perf_counter()
@@ -98,6 +100,7 @@ def run_agent(
     calls: list[dict] = []
     models: list[str] = []
     nudged = 0
+    critiques = 0
     for step in range(1, max_steps + 1):
         if step == max_steps:
             messages.append(
@@ -137,8 +140,28 @@ def run_agent(
                         )
                     )
                     continue
-                events.emit("submit", f"{persona.name} submitted.", agent=agent, data={"answer": answer})
-                return Outcome(True, answer, step, calls, None, models, time.perf_counter() - t0)
+                problem = critic(answer) if critic and critiques < max_critiques else None
+                if problem:
+                    critiques += 1
+                    events.emit(
+                        "reflect",
+                        f"Check on {persona.name}'s answer: {problem}",
+                        agent=agent,
+                        data={"critique": problem},
+                    )
+                    messages.append(
+                        ToolMessage(
+                            f"Not accepted yet. {problem} Investigate with your tools, then submit again.",
+                            tool_call_id=tc["id"],
+                        )
+                    )
+                    continue
+                events.emit(
+                    "submit", f"{persona.name} submitted.", agent=agent, data={"answer": answer, "critiques": critiques}
+                )
+                out = Outcome(True, answer, step, calls, None, models, time.perf_counter() - t0)
+                out.answer["_critiques"] = critiques
+                return out
             tool = by_name.get(name)
             if tool is None:
                 result = f"There is no tool called {name}. Available: {', '.join(by_name)}."

@@ -112,8 +112,9 @@ def embed(texts: list[str], task: str = "RETRIEVAL_DOCUMENT", model: str | None 
             from google.genai import types
 
             client = genai.Client(api_key=s.google_api_key)
-            for start in range(0, len(missing), 40):
-                batch = missing[start : start + 40]
+            step = 1 if model.endswith("embedding-2") else 40  # embedding-2 merges a list into one vector
+            for start in range(0, len(missing), step):
+                batch = missing[start : start + step]
                 contents = [texts[i][:6000] for i in batch]
                 _throttle(len(contents), sum(len(c) for c in contents) // 3)
                 resp = client.models.embed_content(

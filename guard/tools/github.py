@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import io
+import os
 import tarfile
 import time
 from dataclasses import dataclass
@@ -25,7 +26,7 @@ from .manifests import is_manifest
 
 API = "https://api.github.com"
 WORKSPACES = LOCAL / "workspaces"
-MAX_TARBALL = 120 * 1024 * 1024
+MAX_TARBALL = int(os.environ.get("GUARD_MAX_TARBALL_MB", "120")) * 1024 * 1024
 
 
 def _headers(write: bool = False) -> dict[str, str]:
