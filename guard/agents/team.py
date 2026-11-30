@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -293,6 +294,41 @@ def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict |
         "Write the body for a maintainer with two minutes; keep every citation from the verdict."
     )
     out = run_agent(
-        "herald", HERALD, task, [make_tool(case_file)], Review, max_steps=4, submit_description="Submit the review."
+        "herald",
+        HERALD,
+        task,
+        [make_tool(case_file)],
+        Review,
+        max_steps=5,
+        submit_description="Submit the review.",
+        critic=herald_critic(verdict),
     )
     return out.answer if out.ok else None
+
+
+CITE = re.compile(r"(?:adv|fix|kb|log):[\w./@:#-]+|[\w./-]+\.\w+:\d+")
+
+
+def herald_critic(verdict: dict | None):
+    """Herald may only repeat what Trace established: every citation in the write-up must be one
+    of the verdict's checked citations, and a not-affected statement must cite at least one."""
+    supported = {
+        c
+        for claim in (verdict or {}).get("claims", [])
+        if claim.get("supported", True)
+        for c in claim.get("citations", [])
+    }
+
+    def critic(review: dict) -> str | None:
+        cited = set(CITE.findall(review.get("body", "")))
+        unknown = sorted(c for c in cited if c not in supported)
+        if unknown:
+            return (
+                f"These citations are not in Trace's checked evidence: {unknown[:5]}. Use only the verdict's "
+                "citations, and drop any claim they do not support (for example where the project is deployed)."
+            )
+        if review["action"] == "vex_not_affected" and supported and not cited:
+            return "A not-affected statement must cite the evidence for it: copy the verdict's citations."
+        return None
+
+    return critic

@@ -422,3 +422,24 @@ def test_router_waits_once_for_a_per_minute_limit(monkeypatch):
     reply = llm.invoke("scout", [HumanMessage("hi")], use_cache=False)
     assert reply.model == "only-model" and len(calls) == 2 and calls[1] - calls[0] >= 65
     llm._benched.clear()
+
+
+def test_herald_may_only_cite_what_trace_established():
+    from guard.agents import team
+
+    verdict = {
+        "claims": [
+            {"text": "CI runs on Linux", "citations": [".github/workflows/ci.yml:10"], "supported": True},
+            {"text": "needs Windows", "citations": ["adv:GHSA-p293-qw3h-jr36#0"], "supported": True},
+        ]
+    }
+    critic = team.herald_critic(verdict)
+    ok = {
+        "action": "vex_not_affected",
+        "body": "Needs Windows (adv:GHSA-p293-qw3h-jr36#0); CI is Linux (.github/workflows/ci.yml:10).",
+    }
+    assert critic(ok) is None
+    made_up = {"action": "vex_not_affected", "body": "Deployed on Linux (vercel.json:3)."}
+    assert "not in Trace's checked evidence" in critic(made_up)
+    bare = {"action": "vex_not_affected", "body": "Not affected."}
+    assert "must cite" in critic(bare)
