@@ -33,3 +33,4 @@ def health() -> dict[str, object]:
         "uptime_s": round(time.time() - _STARTED, 1),
         "config": settings().public_status(),
     }
+
