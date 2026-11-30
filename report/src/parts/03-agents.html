@@ -32,5 +32,15 @@
 </ul>
 <p>The critique goes back to the agent as a tool result; it investigates further and submits again. After two critiques an answer that still fails a check is kept but not trusted: its confidence is capped at 0.5 and the failed check becomes an open question on the case page, so a person looks at it.</p>
 <p>Herald has a critic too: every citation in a pull request or VEX statement must be one of the citations Trace's checker accepted, and a not-affected statement must cite at least one. A live draft had claimed where an application is deployed, with nothing to support it; that claim can no longer get through.</p>
+<p>Two more rules came from studying where Trace was wrong. A condition marked as met is about this repository, so it must cite the repository (code, configuration or lockfile), not only the advisory: the advisory says what is needed, only the repository can show it is there. And each weakness class has its own first question, the one an analyst would ask before anything else. The case brief shows it, and the critic refuses an <em>affected</em> verdict that has not answered it:</p>
+<table>
+<tr><th>Weakness (CWE)</th><th>What has to be true, beyond the version</th></tr>
+<tr><td>Request smuggling (CWE-444)</td><td>A front-end proxy in front of the server that parses requests differently</td></tr>
+<tr><td>Deserialization (CWE-502)</td><td>Attacker-written data reaching the deserializer, on a path enabled by default (no allow-list or setting gating it)</td></tr>
+<tr><td>Resource exhaustion, ReDoS, unbounded allocation (CWE-400, 1333, 770)</td><td>An attacker can send the input that reaches the code (a request body, an upload, a URL)</td></tr>
+<tr><td>Debug features (CWE-489)</td><td>Debug mode on by default, not only behind a flag</td></tr>
+<tr><td>Path traversal (CWE-22)</td><td>User input reaching the path that is opened</td></tr>
+</table>
+<p>Trace is also told that a library or framework is affected when its own code carries outside input to the flaw (a web framework that hands every request body to a vulnerable parser is the path every application uses), which a small model otherwise tends to dismiss as "just a library".</p>
 <p>The workaround rule came from the live desk, not from the benchmark. On 30 November Trace marked my portfolio site <em>affected</em> by the critical Next.js image-optimiser advisory, while marking two other sites with the same Next.js version <em>not affected</em> because their lockfiles already had the patched <code>sharp</code>. The portfolio lockfile has the same patched <code>sharp</code>. The critic had objected twice, and the third answer was accepted without a check; both gaps are now closed, and the re-run gives <em>not affected</em> because the installed <code>sharp</code> meets the workaround.</p>
 </section>
