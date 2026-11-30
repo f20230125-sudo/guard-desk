@@ -232,3 +232,18 @@ def test_empty_repository_is_a_quiet_skip(tmp_path, monkeypatch):
         http.set_client(None)
         db.reset_engine()
         reset_settings()
+
+
+def test_who_uses_finds_the_framework_that_pulls_the_package_in(tmp_path, monkeypatch):
+    from guard.agents import trace
+    from guard.tools import registry
+
+    (tmp_path / "requirements.txt").write_text("flask==2.0.0\nrequests==2.31.0\n")
+    (tmp_path / "app.py").write_text("from flask import Flask\n\napp = Flask(__name__)\n")
+    deps = {"flask": ["Werkzeug", "Jinja2"], "requests": ["urllib3", "idna"]}
+    monkeypatch.setattr(registry, "requires", lambda eco, name: deps.get(name.lower(), []))
+    ctx = trace.CaseContext("PyPI", "werkzeug", "2.0.0", None, Workspace(tmp_path), "me/app")
+    tool = next(t for t in trace.tools_for(ctx) if t.name == "who_uses")
+    out = json.loads(tool.invoke({}))
+    assert [f["framework"] for f in out["pulled_in_by"]] == ["flask"]
+    assert out["pulled_in_by"][0]["imported_at"][0]["cite"] == "app.py:1"

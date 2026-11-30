@@ -97,3 +97,27 @@ def released_versions(pkg: PackageInfo) -> list[str]:
     """Versions that parse and are not yanked or deprecated, oldest first."""
     good = [(safe_parse(pkg.ecosystem, v), v) for v in pkg.versions if v not in pkg.yanked]
     return [v for parsed, v in sorted((p, v) for p, v in good if p is not None)]
+
+
+def norm(name: str) -> str:
+    """Package names compare case-insensitively, with -, _ and . treated alike (PEP 503)."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def requires(ecosystem: str, name: str) -> list[str]:
+    """What the latest release of a package depends on (runtime dependencies only)."""
+    if ecosystem == "PyPI":
+        data = http.get_json("pypi", f"https://pypi.org/pypi/{name}/json")
+        out = []
+        for spec in (data.get("info") or {}).get("requires_dist") or []:
+            if ";" in spec and "extra" in spec.split(";", 1)[1]:
+                continue  # optional extras are not installed by default
+            m = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)", spec)
+            if m:
+                out.append(m.group(1))
+        return out
+    if ecosystem == "npm":
+        data = http.get_json("npm", f"https://registry.npmjs.org/{quote(name, safe='@')}")
+        latest = (data.get("dist-tags") or {}).get("latest")
+        return list((((data.get("versions") or {}).get(latest) or {}).get("dependencies") or {}).keys())
+    return []

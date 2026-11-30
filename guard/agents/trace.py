@@ -20,7 +20,7 @@ from ..rag import corpus
 from ..rag.cite import Evidence, check_all
 from ..rag.kb import kb
 from ..rag.store import Index
-from ..tools import advisories, http, manifests
+from ..tools import advisories, http, manifests, registry
 from ..tools.advisories import Advisory
 from ..tools.codesearch import Workspace
 from ..tools.versions import in_osv_range
@@ -305,6 +305,40 @@ def tools_for(ctx: CaseContext) -> list:
             else "Not declared in any manifest."
         )
 
+    def who_uses() -> str:
+        """Which of the repository's own dependencies depend on the affected package, and where the repository
+        imports them. Use it when the package is not imported directly: a framework the project uses may run the
+        vulnerable code on its behalf (Flask runs Werkzeug's request parsing on every request)."""
+        texts = {}
+        for path in ws.files():
+            if manifests.is_manifest(path):
+                try:
+                    texts[path] = "\n".join(ws._lines(path))
+                except (FileNotFoundError, ValueError, UnicodeDecodeError):
+                    continue
+        direct = [d for d in manifests.merge(texts) if d.direct and registry.norm(d.name) != registry.norm(ctx.package)]
+        wanted = registry.norm(ctx.package)
+        found = []
+        for d in direct[:25]:
+            try:
+                needs = {registry.norm(n) for n in registry.requires(ctx.ecosystem, d.name)}
+            except http.ToolUnavailable:
+                continue
+            if wanted in needs:
+                hits = ws.imports_of(ctx.ecosystem, d.name, max_hits=6)
+                for h in hits:
+                    ev.add_lines(h.path, {h.line: h.text})
+                found.append(
+                    {
+                        "framework": d.name,
+                        "dev_only": d.dev,
+                        "imported_at": [{"cite": h.cite(), "line": h.text} for h in hits],
+                    }
+                )
+        if not found:
+            return f"None of the {len(direct[:25])} direct dependencies checked depends on {ctx.package}."
+        return json.dumps({"pulled_in_by": found}, indent=1)
+
     def repository_overview() -> str:
         """Layout of the repository: top folders, file types, configuration files."""
         return json.dumps(ws.overview(), indent=1)
@@ -320,6 +354,7 @@ def tools_for(ctx: CaseContext) -> list:
             find_imports,
             dependency_declarations,
             repository_overview,
+            who_uses,
         )
     ]
 
@@ -332,7 +367,10 @@ Decide whether this repository is affected. First list the advisory's trigger co
 be true: a function called, an option enabled, a file type served, a runtime), then check each one in the
 repository. Suggested order: case_brief, fix_changes, dependency_declarations, find_imports,
 then grep / read_file / search_evidence for the vulnerable functions and for configuration that
-enables or disables the vulnerable feature.
+enables or disables the vulnerable feature. If find_imports finds no direct import, call who_uses:
+the package may be pulled in by a framework the project imports, which can run the vulnerable code
+for it. Then decide whether the project's normal use of that framework reaches the vulnerable
+function, and cite where the project uses the framework.
 
 The verdicts, precisely:
 - vulnerable: the vulnerable code is reached and triggerable here. It may be reached INDIRECTLY: a
