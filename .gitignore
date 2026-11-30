@@ -13,3 +13,5 @@ node_modules/
 .env*
 
 report/build/
+report/demo/video/
+report/viva/*.pdf

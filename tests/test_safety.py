@@ -443,3 +443,7 @@ def test_herald_may_only_cite_what_trace_established():
     assert "not in Trace's checked evidence" in critic(made_up)
     bare = {"action": "vex_not_affected", "body": "Not affected."}
     assert "must cite" in critic(bare)
+    # Mend's release notes count as evidence too.
+    fix = {"citations": ["log:next@16.4.1"], "breaking_risks": ["Drops Node 18 (log:next@16.4.0)"]}
+    pr = {"action": "pull_request", "body": "Upgrade (log:next@16.4.1); note log:next@16.4.0."}
+    assert team.herald_critic(verdict, fix)(pr) is None

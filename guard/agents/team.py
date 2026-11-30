@@ -209,11 +209,26 @@ def mend_choose(case: dict, advisory: Advisory, orders: dict, tried: list[str]) 
         )
 
     def peer_requirements(target: str) -> str:
-        """npm only: the peer dependencies the target version declares, against what the repository has installed."""
+        """npm only: the required (non-optional) peer dependencies of the target version, each against the
+        version the repository has installed, and whether it satisfies the range."""
         if eco != "npm":
             return "Not an npm package; no peer requirements."
         info = registry.info(eco, pkg)
-        return json.dumps({"target_peers": info.peers.get(target, {})})
+        installed = cases.installed(case["repo"], eco)
+        rows = []
+        for peer, spec in info.peers.get(target, {}).items():
+            have = installed.get(peer.lower())
+            rows.append(
+                {
+                    "peer": peer,
+                    "needs": spec,
+                    "installed": have or "not installed",
+                    "satisfied": versions.npm_satisfies(have, spec) if have else False,
+                }
+            )
+        return json.dumps(
+            {"target": target, "required_peers": rows, "note": "optional peers are left out; they are not needed"}
+        )
 
     task = (
         f"Case: {case['repo']} has {eco}:{pkg}@{ver}, affected by {advisory.id} ({advisory.severity}). Standing orders: {json.dumps(orders)}.\n"
@@ -301,7 +316,7 @@ def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict |
         Review,
         max_steps=5,
         submit_description="Submit the review.",
-        critic=herald_critic(verdict),
+        critic=herald_critic(verdict, fix),
     )
     return out.answer if out.ok else None
 
@@ -309,18 +324,22 @@ def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict |
 CITE = re.compile(r"(?:adv|fix|kb|log):[\w./@:#-]+|[\w./-]+\.\w+:\d+")
 
 
-def herald_critic(verdict: dict | None):
-    """Herald may only repeat what Trace established: every citation in the write-up must be one
-    of the verdict's checked citations, and a not-affected statement must cite at least one."""
+def herald_critic(verdict: dict | None, fix: dict | None = None):
+    """Herald may only repeat what the team established: every citation in the write-up must be one
+    of Trace's checked citations or a release note Mend cited, and a not-affected statement must
+    cite at least one."""
     supported = {
         c
         for claim in (verdict or {}).get("claims", [])
         if claim.get("supported", True)
         for c in claim.get("citations", [])
     }
+    mend = fix or {}
+    supported |= set(mend.get("citations") or [])
+    supported |= {c.rstrip(".,;:)") for risk in mend.get("breaking_risks") or [] for c in CITE.findall(risk)}
 
     def critic(review: dict) -> str | None:
-        cited = set(CITE.findall(review.get("body", "")))
+        cited = {c.rstrip(".,;:)") for c in CITE.findall(review.get("body", ""))}
         unknown = sorted(c for c in cited if c not in supported)
         if unknown:
             return (

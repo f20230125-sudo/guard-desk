@@ -174,3 +174,40 @@ def choose_upgrade(
             f"only a major upgrade ({blocked_major}) leaves the affected ranges, and major upgrades are not allowed",
         )
     return Choice(None, None, "no released version is outside the affected ranges yet")
+
+
+def npm_satisfies(version: str, spec: str) -> bool | None:
+    """Whether a version meets an npm range: `*`, exact, `^`, `~`, comparators (AND by space),
+    alternatives by `||`, and x-ranges like `1.x`. None when the range cannot be read."""
+    try:
+        v = SemVer.parse(version)
+    except ValueError:
+        return None
+
+    def one(term: str) -> bool:
+        term = term.strip()
+        if term in ("", "*", "x", "latest"):
+            return True
+        for op in (">=", "<=", ">", "<", "="):
+            if term.startswith(op):
+                b = SemVer.parse(term[len(op) :].strip().lstrip("v"))
+                return {">=": v >= b, "<=": v <= b, ">": v > b, "<": v < b, "=": v == b}[op]
+        if term[0] in "^~":
+            b = SemVer.parse(term[1:].replace("x", "0").replace("*", "0"))
+            if v < b:
+                return False
+            if term[0] == "~":
+                return (v.major, v.minor) == (b.major, b.minor)
+            if b.major:
+                return v.major == b.major
+            return (v.major, v.minor) == (0, b.minor) if b.minor else v.major == 0 and v.minor == 0
+        bits = term.lstrip("v").split(".")
+        if any(p in ("x", "X", "*") for p in bits) or len(bits) < 3:
+            nums = [int(p) for p in bits if p.isdigit()]
+            return [v.major, v.minor, v.patch][: len(nums)] == nums
+        return v == SemVer.parse(term)
+
+    try:
+        return any(all(one(t) for t in alt.split()) for alt in spec.split("||"))
+    except ValueError:
+        return None

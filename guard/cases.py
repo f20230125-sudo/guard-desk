@@ -218,3 +218,12 @@ def listing(status: list[str] | None = None, repos: list[str] | None = None) -> 
     order = {"critical": 4, "high": 3, "moderate": 2, "low": 1}
     rows.sort(key=lambda r: (-order.get(r["severity"] or "", 0), -(r["epss"] or 0)))
     return rows
+
+
+def installed(repo: str, ecosystem: str) -> dict[str, str]:
+    """The versions a repository has installed, by lower-case package name (from the last sweep)."""
+    with db.tx() as conn:
+        rows = conn.execute(
+            select(db.deps.c.name, db.deps.c.version).where(db.deps.c.repo == repo, db.deps.c.ecosystem == ecosystem)
+        ).all()
+    return {n.lower(): v for n, v in rows if v}

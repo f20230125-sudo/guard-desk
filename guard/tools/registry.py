@@ -36,8 +36,13 @@ def npm(name: str) -> PackageInfo:
     versions = list((data.get("versions") or {}).keys())
     repo = data.get("repository")
     repo_url = repo.get("url") if isinstance(repo, dict) else repo
+    # Optional peers (peerDependenciesMeta: optional) are not needed alongside the package.
     peers = {
-        v: (meta.get("peerDependencies") or {})
+        v: {
+            k: r
+            for k, r in (meta.get("peerDependencies") or {}).items()
+            if not ((meta.get("peerDependenciesMeta") or {}).get(k) or {}).get("optional")
+        }
         for v, meta in (data.get("versions") or {}).items()
         if meta.get("peerDependencies")
     }

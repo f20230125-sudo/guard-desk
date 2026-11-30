@@ -247,3 +247,22 @@ def test_who_uses_finds_the_framework_that_pulls_the_package_in(tmp_path, monkey
     out = json.loads(tool.invoke({}))
     assert [f["framework"] for f in out["pulled_in_by"]] == ["flask"]
     assert out["pulled_in_by"][0]["imported_at"][0]["cite"] == "app.py:1"
+
+
+@pytest.mark.parametrize(
+    "version,spec,ok",
+    [
+        ("19.2.8", "^18.2.0 || 19.0.0-rc-de68d2f4-20241204 || ^19.0.0", True),
+        ("17.0.2", "^18.2.0 || ^19.0.0", False),
+        ("1.4.3", "~1.4.0", True),
+        ("1.5.0", "~1.4.0", False),
+        ("0.3.9", "^0.3.1", True),
+        ("0.4.0", "^0.3.1", False),
+        ("2.1.0", ">=2.0.0 <3", True),
+        ("3.0.0", ">=2.0.0 <3.0.0", False),
+        ("1.9.9", "1.x", True),
+        ("5.0.0", "*", True),
+    ],
+)
+def test_npm_ranges(version, spec, ok):
+    assert versions.npm_satisfies(version, spec) is ok
