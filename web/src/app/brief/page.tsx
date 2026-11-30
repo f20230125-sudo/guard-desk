@@ -77,9 +77,14 @@ const POINTS: Point[] = [
       "The run pauses (a real LangGraph interrupt, saved in Postgres) for: Warden's questions, plan review (approve, drop tasks, or send back with a reason), and every write.",
       "A pull request or VEX statement can be approved, edited first, or rejected with a reason that Warden replans with, and that can become a standing order.",
       "The write path re-reads the approval record from the database before touching GitHub; a test proves no write happens without one. Dry-run is on by default.",
+      "Auto mode (owner's switch) lets the team pick a repository and work without questions or plan review; it never skips the write gate, and Herald says plainly what it wants to push.",
     ],
-    see: [{ href: "/", label: "Floor: the \"waiting for you\" cards" }, { href: "/setup", label: "Setup: the switches" }],
-    code: ["guard/graph.py (write, node_approve)", "tests/test_safety.py"],
+    see: [
+      { href: "/", label: "Floor: the \"waiting for you\" cards" },
+      { href: "/live#auto", label: "Live: the auto mode switch" },
+      { href: "/setup", label: "Setup: the switches" },
+    ],
+    code: ["guard/graph.py (write, node_approve)", "guard/auto.py", "tests/test_safety.py"],
   },
   {
     n: "7",
