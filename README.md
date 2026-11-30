@@ -39,6 +39,7 @@ Each agent has a voice: open the site and press **Meet the team**.
 - **Live** (`/live`): the team's office as an isometric room. Bubbles say what each agent is doing, paper flies on every handoff, and below it each agent's last hour in plain words (built from the log by rules, not by a model).
 - **Fix a repo** (end of `/live`): pick one of my repositories and watch all five agents work on it at `/fix/<thread>`. Dry-run, three a day for visitors, and every write still needs the owner's approval.
 - **Brief** (`/brief`): each requirement of the assignment mapped to where it can be seen.
+- **Auto mode** (switch on `/live`, owner only): the team picks the repository with the most unchecked critical and high alerts every few hours and works on it without asking first (no plan review, no questions; Warden says which defaults it chose). Anything that would reach GitHub still waits for the owner's approval, and the desk says so on the Floor.
 
 ## Architecture
 
