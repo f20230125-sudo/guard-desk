@@ -79,24 +79,80 @@ def list_repos(owner: str) -> list[Repo]:
 
 
 def head_sha(full_name: str, branch: str, etag: str | None = None) -> tuple[str | None, str | None, bool]:
-    """(sha, etag, changed). A 304 answer costs no quota and means nothing changed."""
-    resp = http.request(
-        "github",
-        "GET",
-        f"{API}/repos/{full_name}/commits/{branch}",
-        headers=_headers() | {"Accept": "application/vnd.github.sha"},
-        etag=etag,
-    )
+    """(sha, etag, changed). A 304 answer costs no quota and means nothing changed.
+    When the REST quota is used up, `git ls-remote` answers instead (it has no quota)."""
+    try:
+        resp = http.request(
+            "github",
+            "GET",
+            f"{API}/repos/{full_name}/commits/{branch}",
+            headers=_headers() | {"Accept": "application/vnd.github.sha"},
+            etag=etag,
+            retries=0,
+        )
+    except http.ToolUnavailable:
+        sha = _git_head(full_name, branch)
+        changed = etag != f"git:{sha}"
+        return (sha if changed else None), f"git:{sha}", changed
     if resp.status_code == 304:
         return None, etag, False
     return resp.text.strip(), resp.headers.get("ETag"), True
 
 
+def _git(*args: str, cwd: Path | None = None, timeout: int = 120) -> str:
+    import subprocess
+
+    try:
+        out = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, check=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise http.ToolUnavailable("git", str(exc)[:200]) from exc
+    events.count("git_requests")
+    return out.stdout
+
+
+def _git_head(full_name: str, branch: str) -> str:
+    out = _git("ls-remote", f"https://github.com/{full_name}.git", f"refs/heads/{branch}")
+    if not out.strip():
+        raise http.ToolUnavailable("git", f"no branch {branch} on {full_name}")
+    return out.split()[0]
+
+
 def manifest_paths(full_name: str, ref: str) -> list[str]:
-    tree = http.get_json(
-        "github", f"{API}/repos/{full_name}/git/trees/{ref}", params={"recursive": "1"}, headers=_headers()
-    )
-    return sorted(t["path"] for t in tree.get("tree", []) if t.get("type") == "blob" and is_manifest(t["path"]))
+    try:
+        tree = http.get_json(
+            "github",
+            f"{API}/repos/{full_name}/git/trees/{ref}",
+            params={"recursive": "1"},
+            headers=_headers(),
+            retries=0,
+        )
+        paths = [t["path"] for t in tree.get("tree", []) if t.get("type") == "blob"]
+    except http.ToolUnavailable:
+        paths = _git_paths(full_name, ref)
+    return sorted(p for p in paths if is_manifest(p))
+
+
+def _git_paths(full_name: str, ref: str) -> list[str]:
+    """Every file path at `ref`, from a shallow clone without file contents (no API quota)."""
+    import shutil
+    import tempfile
+
+    tmp = Path(tempfile.mkdtemp(prefix="guard-tree-"))
+    try:
+        _git(
+            "clone",
+            "--quiet",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "--no-checkout",
+            f"https://github.com/{full_name}.git",
+            str(tmp / "r"),
+        )
+        events.emit("tool", f"git: listed {full_name} without the API (quota saved).", data={"service": "git"})
+        return _git("ls-tree", "-r", "--name-only", "HEAD", cwd=tmp / "r").splitlines()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def raw_file(full_name: str, ref: str, path: str) -> str:
