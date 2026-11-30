@@ -290,7 +290,7 @@ export function Room({
     >
       <svg
         viewBox="0 0 780 660"
-        role="img"
+        role={onSelect ? "group" : "img"}
         aria-label={label ?? `The team's office: ${summary}.`}
         className="room-svg block h-auto w-full"
         style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
