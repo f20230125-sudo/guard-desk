@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, cases, db, events, recap, runner
+from .. import __version__, auto, cases, db, events, recap, runner
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -268,6 +268,7 @@ def floor(request: Request) -> dict:
             select(db.approvals).where(db.approvals.c.status == "pending").order_by(db.approvals.c.created_at.desc())
         ),
         "last_sweep": last_sweep[0] if last_sweep else None,
+        "auto": auto.state(),
         "activity": {
             **(act := _activity()),
             "mood": "annoyed" if (act.get("days") or 0) > ANNOYED_AFTER_DAYS else "happy",
@@ -502,6 +503,43 @@ def post_fix(body: Fix, request: Request) -> dict:
 
 def _aware(t: datetime) -> datetime:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+@app.get("/api/auto")
+def get_auto() -> dict:
+    """Whether auto mode is on, and which repository the team would pick next."""
+    return {**auto.state(), "next": auto.pick()}
+
+
+class AutoSwitch(BaseModel):
+    on: bool
+    thread_id: str | None = None
+
+
+@app.post("/api/auto", dependencies=[Depends(owner)])
+def post_auto(body: AutoSwitch) -> dict:
+    """Turn auto mode on or off. Turning it on starts the first run straight away (under the
+    given thread id, so the site can open the run's page at once)."""
+    st = auto.set_on(body.on)
+    events.start_run("note", f"Auto mode turned {'on' if body.on else 'off'}", agent="warden", where=runner.where())
+    events.emit(
+        "say",
+        "Auto mode is on: I pick the next repository myself, without asking first. Anything that would reach GitHub still waits for your yes."
+        if body.on
+        else "Auto mode is off: I wait for your goals again.",
+        agent="warden",
+    )
+    events.finish_run("done", None)
+    if not body.on:
+        return st
+    repo = auto.pick()
+    if not repo:
+        return {**st, "started": None, "note": "Nothing to pick: no unchecked critical or high alerts."}
+    thread = body.thread_id if body.thread_id and re.fullmatch(r"th-[0-9a-f]{10}", body.thread_id) else None
+    out = _handoff(
+        runner.start_goal(auto.goal(repo), review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, auto=True)
+    )
+    return {**st, "started": repo, "run": out}
 
 
 @app.post("/api/threads/{thread_id}/resume", dependencies=[Depends(owner)])

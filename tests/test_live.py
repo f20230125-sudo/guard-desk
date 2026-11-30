@@ -135,3 +135,70 @@ def test_recap_does_not_guess_between_repositories():
     ]
     lines = recap.summarise(rows, {})["trace"]["lines"]
     assert "one of the repositories (GHSA-x): a real problem, its code uses the vulnerable part." in lines
+
+
+def test_auto_mode_picks_the_most_urgent_repository_and_skips_recent_ones():
+    from guard import auto, events
+
+    _watch("me/a")
+    _watch("me/b")
+    with db.tx() as conn:
+        rows = [("case-a1", "me/a", "high"), ("case-b1", "me/b", "critical"), ("case-b2", "me/b", "high")]
+        for cid, repo, sev in rows:
+            conn.execute(
+                insert(db.cases).values(
+                    id=cid,
+                    repo=repo,
+                    ecosystem="npm",
+                    package="p",
+                    version="1.0.0",
+                    advisory="GHSA-" + cid,
+                    severity=sev,
+                    status="open",
+                    fix={"dev": False},
+                )
+            )
+    assert auto.state()["on"] is False
+    assert auto.set_on(True)["on"] is True
+    assert auto.pick() == "me/b"
+    assert auto.goal("me/b").startswith("Auto mode: fix b:")
+    events.start_run("goal", auto.goal("me/b")[:120], thread_id="th-00000000ab", where="test")
+    assert auto.pick() == "me/a"  # b was worked on within the last day
+
+
+def test_auto_switch_is_owner_only_and_starts_a_run(monkeypatch):
+    from guard import runner
+
+    started = []
+    monkeypatch.setattr(
+        runner,
+        "start_goal",
+        lambda goal, **kw: started.append((goal, kw)) or {"status": "done", "thread_id": kw.get("thread_id")},
+    )
+    _watch("me/a")
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.cases).values(
+                id="case-x",
+                repo="me/a",
+                ecosystem="npm",
+                package="p",
+                version="1",
+                advisory="GHSA-x",
+                severity="critical",
+                status="open",
+                fix={"dev": False},
+            )
+        )
+    c = _client()
+    assert c.post("/api/auto", json={"on": True}).status_code == 401
+    c.post("/api/login", json={"passcode": "pc-test"})
+    r = c.post("/api/auto", json={"on": True, "thread_id": "th-00000000cd"}).json()
+    assert r["on"] and r["started"] == "me/a"
+    assert (
+        started[0][1]["auto"] is True
+        and started[0][1]["review_plan"] is False
+        and started[0][1]["thread_id"] == "th-00000000cd"
+    )
+    assert c.get("/api/floor").json()["auto"]["on"] is True
+    assert c.post("/api/auto", json={"on": False}).json()["on"] is False

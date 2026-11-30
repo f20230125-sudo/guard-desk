@@ -115,7 +115,8 @@ function Fix() {
   }, [finished, waitingForOwner, thread]);
 
   const title = events.find((e) => e.run_title)?.run_title ?? (repoParam ? `Fix ${repoParam}` : "A fix");
-  const repo = title.match(/^Fix ([^:]+)/)?.[1] ?? repoParam ?? "the repository";
+  const repo = title.match(/^(?:Auto mode: )?[Ff]ix ([^:]+)/)?.[1] ?? repoParam ?? "the repository";
+  const isAuto = title.startsWith("Auto mode");
 
   const lastBy = useMemo(() => {
     const out: Partial<Record<AgentId, DeskEvent>> = {};
@@ -169,7 +170,7 @@ function Fix() {
           <Link href="/live" className="hover:text-fg">
             Live
           </Link>{" "}
-          / One-click fix
+          / {isAuto ? "Auto mode" : "One-click fix"}
         </p>
         <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">
           Fixing <span className="font-mono">{repo}</span>

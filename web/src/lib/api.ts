@@ -54,6 +54,8 @@ export const api = {
   check: () => post<Record<string, unknown>>("/api/check", {}),
   recap: (minutes = 60, thread?: string) => call<Recap>(`/api/recap?minutes=${minutes}${thread ? `&thread=${thread}` : ""}`),
   fix: (repo: string, thread_id: string) => post<Record<string, unknown>>("/api/fix", { repo, thread_id }),
+  auto: () => call<{ on: boolean; since: string | null; next: string | null }>("/api/auto"),
+  setAuto: (on: boolean, thread_id?: string) => post<Record<string, unknown>>("/api/auto", { on, thread_id }),
 };
 
 export const REPO_URL = "https://github.com/f20230125-sudo/guard-desk";

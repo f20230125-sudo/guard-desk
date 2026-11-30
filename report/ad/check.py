@@ -32,5 +32,5 @@ for start, length, label in [(1.0, 1.5, "logo"), (6.0, 2.0, "counter"), (29.0, 3
     ).stdout
     n = len(raw) // (W * H)
     frames = [raw[i * W * H:(i + 1) * W * H] for i in range(n)]
-    same = sum(1 for a, b in zip(frames, frames[1:]) if a == b)
+    same = sum(1 for a, b in zip(frames, frames[1:], strict=False) if a == b)
     print(f"{label:12s} {n} frames decoded, {same} exact repeats of the previous frame")

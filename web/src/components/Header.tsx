@@ -64,6 +64,11 @@ export function Header() {
             {s.label}
             {dry && status === "live" ? " · dry-run" : ""}
           </span>
+          {floor?.auto?.on && (
+            <Link href="/live#auto" className="hidden items-center gap-1.5 rounded-full bg-live px-3 py-1.5 text-xs font-medium text-bg md:flex" title="Auto mode is on: the team picks repositories itself; writes still need approval">
+              Auto mode
+            </Link>
+          )}
           {floor?.owner ? (
             <span className="hidden rounded-full border border-line px-3 py-1.5 text-xs text-muted md:inline">Owner</span>
           ) : (

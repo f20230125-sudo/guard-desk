@@ -4,6 +4,7 @@ import { Search, Volume2, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AutoMode } from "@/components/AutoMode";
 import { Face } from "@/components/Face";
 import { Room, type Flight, type RoomAgent, type Screen } from "@/components/Room";
 import { Button, Notice, SeverityCounts } from "@/components/ui";
@@ -170,6 +171,8 @@ export default function LivePage() {
           </li>
         ))}
       </ul>
+
+      <AutoMode />
 
       <section aria-label="The office" className="panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3 text-sm">

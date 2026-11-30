@@ -59,6 +59,7 @@ class State(TypedDict, total=False):
     approvals: Annotated[dict, merge]  # case id -> approval id
     review_plan: bool
     queue_max: int  # cases one goal may analyse (a visitor's one-click fix takes fewer)
+    auto: bool  # auto mode: no questions, no plan review; writes still wait for the owner
     final: str
 
 
@@ -82,6 +83,14 @@ def node_intake(state: State) -> dict:
             "orders": current or warden.Orders().model_dump(),
         }
     asked = len(state.get("answers", []))
+    if ans["questions"] and state.get("auto"):
+        # Auto mode: nobody is there to answer, so Warden goes with the defaults and says so.
+        events.emit(
+            "say",
+            "Auto mode: I would have asked " + " / ".join(ans["questions"]) + " I am going with the defaults instead.",
+            agent="warden",
+        )
+        ans = {**ans, "questions": []}
     if ans["questions"] and asked < 2:
         return {"intake": ans}
     _save_orders(state["goal"], ans["orders"])
@@ -541,6 +550,14 @@ def node_approve(state: State) -> dict:
         case_id=cid,
     ):
         events.emit("approval", f"Waiting for you: {rev.get('title', cid)}", agent="herald", case_id=cid)
+        if state.get("auto"):
+            what = "push this change to your GitHub" if kind == "pull_request" else "record this statement"
+            events.emit(
+                "say",
+                f"Auto mode: we want to {what} ({case['repo'].split('/')[-1]}, {case['package']}). It waits for your yes on the Floor.",
+                agent="herald",
+                case_id=cid,
+            )
     decision = interrupt(
         {"kind": kind, "case": cid, "approval": aid, "title": rev.get("title"), "body": rev.get("body")}
     )
