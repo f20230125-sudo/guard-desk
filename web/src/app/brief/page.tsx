@@ -40,8 +40,9 @@ const POINTS: Point[] = [
       "Five agents, each with its own tools, its own part of the state and a typed answer it must submit: Warden (plans), Scout (watches advisories), Vera (decides exposure), Mend (upgrades and tests), Iris (pull requests and VEX statements).",
       "They depend on each other's results: Vera's verdict decides whether Mend works at all, a failed CI run sends Mend back to the release notes and Warden replans, Iris can send a case back.",
       "Independent cases are analysed in parallel.",
+      "Before anything waits for the owner, they talk it through on the Talk page: Vera's finding, Mend on the upgrade, Iris on the write-up, Warden's recommendation.",
     ],
-    see: [{ href: "/team", label: "Team" }, { href: "/", label: "Floor: the handoffs in the log" }],
+    see: [{ href: "/team", label: "Team" }, { href: "/talk", label: "Talk: the team's discussions" }, { href: "/", label: "Floor: the handoffs in the log" }],
     code: ["guard/agents/", "guard/graph.py"],
   },
   {
@@ -78,8 +79,10 @@ const POINTS: Point[] = [
       "A pull request or VEX statement can be approved, edited first, or rejected with a reason that Warden replans with, and that can become a standing order.",
       "The write path re-reads the approval record from the database before touching GitHub; a test proves no write happens without one. Dry-run is on by default.",
       "Auto mode (owner's switch) lets the team pick a repository and work without questions or plan review; it never skips the write gate, and Iris says plainly what she wants to push.",
+      "On the Talk page Warden explains each pending write in plain words and the owner answers there. The team tells the owner from a visitor by the sign-in, not by what anyone says: visitors get every answer, but only the owner can make them change anything or remember something.",
     ],
     see: [
+      { href: "/talk", label: "Talk: decide with the team" },
       { href: "/", label: "Floor: the \"waiting for you\" cards" },
       { href: "/live#auto", label: "Live: the auto mode switch" },
       { href: "/setup", label: "Setup: the switches" },

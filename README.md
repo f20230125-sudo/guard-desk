@@ -36,9 +36,12 @@ Each agent has a voice: open the site and press **Meet the team**.
 ## Watch it work
 
 - **Floor** (`/`): the five agents, the stamped log of every run, open cases, anything waiting for the owner. Press *Meet the team* and each agent introduces itself out loud.
-- **Live** (`/live`): the team's office as an isometric room. Bubbles say what each agent is doing, paper flies on every handoff, and below it each agent's last hour in plain words (built from the log by rules, not by a model).
+- **Live** (`/live`): the team's office in 3D. Agents work at their laptops, take a coffee or a stretch between jobs, answer when you click them, and paper flies on every handoff; drag to turn the room, click the screen, board or shelf to open their pages. Below it, each agent's last hour in plain words (built from the log by rules, not by a model).
 - **Fix a repo** (end of `/live`): pick one of my repositories and watch all five agents work on it at `/fix/<thread>`. Dry-run, three a day for visitors, and every write still needs the owner's approval.
 - **Brief** (`/brief`): each requirement of the assignment mapped to where it can be seen.
+- **Talk** (`/talk`): for everything waiting for the owner, the agents talk it over from the case's records and Warden says plainly what they want to do; the owner answers there. Anyone can ask the team questions; only the owner (signed in) can make them change anything, and the server enforces it. The team's memory of what the owner told them is listed here.
+- **Cases and Repos**: each case carries an Act / Attend / Track* / Track decision (adapted from CISA's SSVC) and is checked against CISA's list of vulnerabilities exploited in the wild; each repository's verdicts download as an OpenVEX document.
+- **Simulated auto mode** (`/live`, anyone): watch an auto-mode run without switching auto mode on.
 - **Auto mode** (switch on `/live`, owner only): the team picks the repository with the most unchecked critical and high alerts every few hours and works on it without asking first (no plan review, no questions; Warden says which defaults it chose). Anything that would reach GitHub still waits for the owner's approval, and the desk says so on the Floor.
 
 ## Architecture
