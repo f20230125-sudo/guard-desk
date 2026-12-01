@@ -80,6 +80,11 @@ def run_one(task: dict) -> dict:
     return row
 
 
+def _out_of_models(error: str | None) -> bool:
+    e = (error or "").lower()
+    return "model attempts failed" in e or "no model was free" in e or "no model could answer" in e
+
+
 def run(lang: str | None, limit: int | None, tag: str, only: list[str] | None = None) -> Path:
     db.init_db()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -112,6 +117,10 @@ def run(lang: str | None, limit: int | None, tag: str, only: list[str] | None = 
                 "trace": traceback.format_exc()[-1500:],
             }
             events.finish_run("failed", row["error"])
+        if not row.get("pred_status") and _out_of_models(row.get("error")):
+            # the models were out of quota, not wrong: leave the case unrecorded so a later run does it
+            print("stopping: no model could answer (quota). Not recorded:", t["task_id"], flush=True)
+            break
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(row, default=str) + "\n")
         ok = "OK " if row["pred_status"] == row["gold_status"] else "-- "

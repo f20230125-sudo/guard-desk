@@ -629,3 +629,49 @@ def test_critic_wants_a_call_to_the_named_vulnerable_function(tmp_path):
     assert "VerifyAudience" in critic(_verdict("affected", "vulnerable", [uses]))
     calls = {"condition": "app.py calls VerifyAudience on the token claims", "met": "yes", "citations": ["app.py:1"]}
     assert critic(_verdict("affected", "vulnerable", [uses, calls])) is None
+
+
+def test_a_benchmark_can_pin_one_model(monkeypatch):
+    from guard import llm
+
+    monkeypatch.setattr(llm, "_available", lambda p: True)
+    llm._benched.clear()
+    monkeypatch.setenv("GUARD_ONLY_MODEL", "gemini:gemini-3.5-flash-lite")
+    assert llm.candidates("fast") == [("gemini", "gemini-3.5-flash-lite")]
+    monkeypatch.delenv("GUARD_ONLY_MODEL")
+    assert len(llm.candidates("fast")) > 1
+
+
+def test_a_benchmark_stops_instead_of_recording_a_quota_failure(tmp_path, monkeypatch):
+    from guard.bench import vex
+
+    monkeypatch.setattr(vex, "OUT", tmp_path)
+    tasks = [
+        {
+            "task_id": "t1",
+            "metadata": {"language": "go"},
+            "ground_truth": "exploitable",
+            "ground_truth_category": "vulnerable",
+        },
+        {
+            "task_id": "t2",
+            "metadata": {"language": "go"},
+            "ground_truth": "exploitable",
+            "ground_truth_category": "vulnerable",
+        },
+    ]
+    monkeypatch.setattr(vex, "tasks", lambda lang=None: tasks)
+    monkeypatch.setattr(
+        vex,
+        "run_one",
+        lambda t: {
+            "task_id": t["task_id"],
+            "gold_status": "affected",
+            "gold_category": "vulnerable",
+            "pred_status": None,
+            "pred_category": None,
+            "error": "all 3 model attempts failed (3 out of quota)",
+        },
+    )
+    path = vex.run(None, None, "q")
+    assert not path.exists() or path.read_text(encoding="utf-8").strip() == ""
