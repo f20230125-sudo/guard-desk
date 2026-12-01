@@ -1,0 +1,16 @@
+[
+ {
+  "tag": "vera-v2",
+  "date": "2026-11-30",
+  "change": "First full run: tools, retrieval, typed verdicts and a critic that rejects verdicts resting on the version alone.",
+  "accuracy": 0.65,
+  "f1": 0.4615
+ },
+ {
+  "tag": "vera-v3",
+  "date": "2026-12-01",
+  "change": "Rules from studying v2's mistakes: a met condition must cite the repository; each weakness class has its first question (a proxy for request smuggling, attacker input for denial of service); a library is affected when its own code carries input to the flaw; the advisory's workaround is checked; who_uses finds a framework that runs the package for the project.",
+  "accuracy": 0.85,
+  "f1": 0.7273
+ }
+]
