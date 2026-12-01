@@ -115,7 +115,7 @@ def test_validator_catches_wrong_agent_unknown_case_fix_without_analysis_and_cyc
     problems = " | ".join(warden.validate(p, {"c1"}, {"site"}))
     assert "belongs to trace" in problems
     assert "c9 is not an open case" in problems
-    assert "must depend on Trace's analysis" in problems
+    assert "must depend on Vera's analysis" in problems
     assert "cycle" in problems
 
 
@@ -440,7 +440,7 @@ def test_herald_may_only_cite_what_trace_established():
     }
     assert critic(ok) is None
     made_up = {"action": "vex_not_affected", "body": "Deployed on Linux (vercel.json:3)."}
-    assert "not in Trace's checked evidence" in critic(made_up)
+    assert "not in Vera's checked evidence" in critic(made_up)
     bare = {"action": "vex_not_affected", "body": "Not affected."}
     assert "must cite" in critic(bare)
     # Mend's release notes count as evidence too.
@@ -600,3 +600,19 @@ def test_daily_spent_reads_recorded_limits(monkeypatch):
         conn.execute(insert(db.llm_calls).values(model=main[0], error=None, at=noon.replace(minute=30), cached=False))
     assert not llm.daily_spent(now=noon.timestamp() + 3600)
     assert not llm.daily_spent(now=datetime(2026, 12, 2, 9, 0, tzinfo=UTC).timestamp())  # a new day
+
+
+def test_old_names_are_shown_with_the_new_ones():
+    from guard import names
+
+    assert names.name("trace") == "Vera" and names.name("herald") == "Iris" and names.name("mend") == "Mend"
+    row = {
+        "text": "Trace takes GHSA-1 on a/b. Herald waits.",
+        "kind": "handoff",
+        "path": "src/Trace.py",
+        "agent": "trace",
+    }
+    out = names.current_in(row)
+    assert out["text"] == "Vera takes GHSA-1 on a/b. Iris waits."
+    assert out["path"] == "src/Trace.py" and out["agent"] == "trace"  # code, paths and ids are left alone
+    assert names.current("a stack trace") == "a stack trace"

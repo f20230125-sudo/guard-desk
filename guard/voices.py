@@ -42,21 +42,21 @@ LINES = [
     (
         "trace",
         "Kore",
-        "I'm Trace, the detective. A scanner says: you have a vulnerable version, panic. I ask: does your code actually use "
+        "I'm Vera, the detective. A scanner says: you have a vulnerable version, panic. I ask: does your code actually use "
         "the broken part? I read the advisory and the fix, then search the repository, and I cite the exact file and line "
         "for everything I claim. Most alerts turn out to be harmless, and that saves hours of pointless upgrades.",
     ),
     (
         "mend",
         "Orus",
-        "I'm Mend, the fixer. When Trace confirms a real problem, I find the smallest safe upgrade, read the release notes "
+        "I'm Mend, the fixer. When Vera confirms a real problem, I find the smallest safe upgrade, read the release notes "
         "for anything that could break, and test it with the project's own build and tests on GitHub. If the test fails, "
         "I try another version.",
     ),
     (
         "herald",
         "Aoede",
-        "I'm Herald. I write it all up: a pull request when there is a real fix, or a short not-affected statement when there "
+        "I'm Iris. I write it all up: a pull request when there is a real fix, or a short not-affected statement when there "
         "is nothing to fix, with the evidence attached. Then I ask Uzair. He approves, edits, or says no, and only then does "
         "anything reach GitHub.",
     ),

@@ -97,7 +97,7 @@ for (const name of wanted) {
       if (t >= Number(at) && !done.has(at)) {
         done.add(at);
         if (action === "open-trace") {
-          const el = page.getByRole("button", { name: /^Trace,/ });
+          const el = page.getByRole("button", { name: /^Vera,/ });
           if (await el.count()) {
             await el.first().focus();
             await page.keyboard.press("Enter");

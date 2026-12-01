@@ -17,9 +17,11 @@ Guard Desk does what a careful engineer would: it reads the advisory and the ups
 |---|---|---|
 | **Warden** (coordinator) | Turns a goal in plain words into standing orders, asks when something important is missing, writes the plan as tasks with dependencies, replans when something unexpected happens | plan validator, orders, open cases |
 | **Scout** (watcher) | Reads every manifest and lockfile, looks each installed version up in the advisory databases, opens cases, ranks them against the orders. Annoyed when I have not pushed for 10 days | GitHub, OSV, GitHub advisories, EPSS, registries |
-| **Trace** (analyst) | Decides whether a repository is really affected: lists the advisory's trigger conditions and checks each in the code, with citations. A critic rejects verdicts that rest on the version alone | retrieval, code search, file reading, fix diffs, NVD |
+| **Vera** (analyst) | Decides whether a repository is really affected: lists the advisory's trigger conditions and checks each in the code, with citations. A critic rejects verdicts that rest on the version alone | retrieval, code search, file reading, fix diffs, NVD |
 | **Mend** (engineer) | Picks the smallest safe upgrade the orders allow, reads the release notes for breaking changes, runs the project's own build and tests in GitHub Actions; on failure tries another version | registries, release notes, semver resolver, CI |
-| **Herald** (liaison) | Reviews the evidence and writes the pull request, or an OpenVEX "not affected" statement; asks the owner first | OpenVEX writer, pull request (approval-gated) |
+| **Iris** (liaison) | Reviews the evidence and writes the pull request, or an OpenVEX "not affected" statement; asks the owner first | OpenVEX writer, pull request (approval-gated) |
+
+In the code the analyst's id is `trace` (guard/agents/trace.py) and the liaison's is `herald`: the database, URLs and file names use the ids, and the names people see are Vera and Iris.
 
 Each agent has a voice: open the site and press **Meet the team**.
 
@@ -47,7 +49,7 @@ Each agent has a voice: open the site and press **Meet the team**.
 Owner ── goal, answers, approvals ──> Warden ──> LangGraph (Postgres checkpoints: dispatch, monitor, interrupts, resume)
                                          │
               ┌──────────────┬───────────┴──────┬──────────────┐
-            Scout          Trace              Mend          Herald ── every write waits for the owner
+            Scout          Vera              Mend          Iris ── every write waits for the owner
               │              │                  │
             Tools: OSV, GHSA, EPSS, NVD, registries, code search, CVSS, semver, GitHub Actions
             Retrieval: Qdrant hybrid (CWE, OpenVEX, OWASP, advisory, fix diff, code) + citation check
@@ -77,7 +79,7 @@ python -m guard.runner resume <thread> '{"type": "approve"}'
 python -m guard.runner sweep          # Scout's rules-only check of every repository
 ```
 
-Budgets: `GUARD_MAX_LLM_CALLS` (model calls per run, default 200) and `GUARD_QUEUE_MAX` (cases Trace takes per goal, default 6) keep a run inside the free quotas; when the budget is spent the run stops and says what waits for the next one.
+Budgets: `GUARD_MAX_LLM_CALLS` (model calls per run, default 200) and `GUARD_QUEUE_MAX` (cases Vera takes per goal, default 6) keep a run inside the free quotas; when the budget is spent the run stops and says what waits for the next one.
 
 Set `OWNER_PASSCODE` to sign in on the site. `GUARD_DRY_RUN=1` (the default) means approving only rehearses a pull request. To use your own repositories, change `github_owner` in `guard/config.py`.
 
@@ -105,7 +107,7 @@ Model answers vary between runs; the raw results of every run are kept in `resul
 
 ## Limitations
 
-- Trace runs on free, small models. It is right far more often than version matching, but it misses vulnerable code that is reached indirectly through a framework (see the Bench page for every wrong case).
+- Vera runs on free, small models. She is right far more often than version matching, but it misses vulnerable code that is reached indirectly through a framework (see the Bench page for every wrong case).
 - Reachability is judged by reading code, not by building a call graph; dynamic imports and reflection can hide a path.
 - CI verification runs the project's own commands; a project without tests is verified only as far as installing and building.
 - Free-tier quotas (Gemini: 500 requests a day per model) limit how many cases are analysed per day.

@@ -7,9 +7,9 @@ import type { AgentId, DeskEvent } from "./types";
 const ACTION: Record<string, (target: string, to: string) => string> = {
   sweep: (t) => (t === "all" ? "Asking Scout to check every repository" : `Asking Scout to check ${short(t)}`),
   triage: () => "Asking Scout to sort the alerts",
-  analyse: () => "Giving Trace an alert to investigate",
+  analyse: () => "Giving Vera an alert to investigate",
   fix: () => "Asking Mend for a safe upgrade",
-  review: () => "Asking Herald to write it up",
+  review: () => "Asking Iris to write it up",
   report: () => "Writing the summary",
 };
 
@@ -43,7 +43,7 @@ export function plain(e: DeskEvent): string | null {
     case "handoff": {
       const m = t.match(/^Warden hands (\w+) of (.+) to (\w+)\.$/);
       if (m) return (ACTION[m[1]] ?? (() => `Handing ${m[1]} to ${m[3]}`))(m[2], m[3]);
-      const tr = t.match(/^Trace takes (\S+) on (\S+)\.$/);
+      const tr = t.match(/^(?:Vera|Trace) takes (\S+) on (\S+)\.$/);
       if (tr) return `Investigating ${tr[1]} in ${short(tr[2])}`;
       if (t.includes("GitHub Actions worker")) return "Handing the heavy work to the GitHub worker";
       return null;
@@ -73,7 +73,7 @@ export function plain(e: DeskEvent): string | null {
       const n = t.match(/^Checked (\d+) repositor/);
       if (n) return `Checked ${n[1]} ${n[1] === "1" ? "repository" : "repositories"}`;
       if (t.includes("set aside")) return "Sorting the alerts by danger";
-      if (/^(Queued|Triage by rule)/.test(t)) return "Picked the most urgent for Trace";
+      if (/^(Queued|Triage by rule)/.test(t)) return "Picked the most urgent for Vera";
       if (t.includes("nothing to upgrade")) return "Nothing to upgrade here";
       if (e.agent === "warden" && t.length < 140) return "Understood the request";
       return null;

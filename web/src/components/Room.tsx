@@ -465,7 +465,7 @@ export function Room({
           );
         })}
 
-        {/* Trace's floor lamp, warm light where it falls */}
+        {/* Vera's floor lamp, warm light where it falls */}
         <ellipse cx={P(10.9, 2.0, 0)[0]} cy={P(10.9, 2.0, 0)[1]} rx="120" ry="60" fill="url(#lamp-glow)" className={reduced ? "" : "room-lamp"} />
         <line x1={P(10.9, 2.0, 0)[0]} y1={P(10.9, 2.0, 0)[1]} x2={P(10.9, 2.0, 2.6)[0]} y2={P(10.9, 2.0, 2.6)[1]} stroke={shade(40)} strokeWidth="2" />
         <path d={`M${P(10.9, 2.0, 2.6)[0] - 14} ${P(10.9, 2.0, 2.6)[1] + 10} L${P(10.9, 2.0, 2.6)[0] - 7} ${P(10.9, 2.0, 2.6)[1] - 6} L${P(10.9, 2.0, 2.6)[0] + 7} ${P(10.9, 2.0, 2.6)[1] - 6} L${P(10.9, 2.0, 2.6)[0] + 14} ${P(10.9, 2.0, 2.6)[1] + 10} Z`} fill={shade(70)} />

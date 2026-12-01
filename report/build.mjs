@@ -54,9 +54,9 @@ const tokens = {
     ? history.map((h) => `<b>${esc(h.tag)}</b>: ${esc(h.change)} Status accuracy ${pct(h.accuracy)}, F1 ${pct(h.f1)}.`).join(" ")
     : "",
   "vex.errors": wrong.length
-    ? `Where Trace is still wrong (${wrong.length} of ${vex.cases.length}): ` +
-      wrong.map((c) => `<code>${esc(c.task_id)}</code> (experts: ${esc(cat(c.gold_category))}; Trace: ${c.pred_status ? esc(cat(c.pred_category)) : "no verdict"})`).join("; ") + "."
-    : "Trace matched the experts' status on every task in this run.",
+    ? `Where Vera is still wrong (${wrong.length} of ${vex.cases.length}): ` +
+      wrong.map((c) => `<code>${esc(c.task_id)}</code> (experts: ${esc(cat(c.gold_category))}; Vera: ${c.pred_status ? esc(cat(c.pred_category)) : "no verdict"})`).join("; ") + "."
+    : "Vera matched the experts' status on every task in this run.",
   "scen.table": scen
     ? `<table><tr><th>Scenario</th><th>Result</th><th>Checks</th></tr>${scen.rows
         .map((r) => `<tr><td><b>${esc(r.id)}</b> ${esc(r.title)}</td><td>${r.passed ? "pass" : "fail"}</td><td>${(r.checks ?? []).map((c) => `${c.ok ? "&#10003;" : "&#10007;"} ${esc(c.name)}`).join("<br>")}${r.error ? `<br>error: ${esc(r.error)}` : ""}</td></tr>`)
@@ -79,7 +79,7 @@ tokens.diagram = `<svg viewBox="0 0 860 330" style="width:100%" xmlns="http://ww
 <rect x="20" y="20" width="150" height="56" rx="14" fill="#fff" stroke="#9aa3b5"/><text x="95" y="44" text-anchor="middle" font-weight="600">Owner</text><text x="95" y="62" text-anchor="middle" fill="#566074" font-size="11">goal, answers, approvals</text>
 <rect x="250" y="20" width="200" height="56" rx="14" fill="#fff" stroke="#6a4fd1" stroke-width="2"/><text x="350" y="44" text-anchor="middle" font-weight="600">Warden</text><text x="350" y="62" text-anchor="middle" fill="#566074" font-size="11">orders, plan, validate, replan</text>
 <rect x="530" y="20" width="310" height="56" rx="14" fill="#fff" stroke="#9aa3b5"/><text x="685" y="44" text-anchor="middle" font-weight="600">LangGraph + Postgres checkpoints</text><text x="685" y="62" text-anchor="middle" fill="#566074" font-size="11">dispatch, monitor, interrupts, resume</text>
-${[["Scout", "sweep, triage", "#2f5fd0", 20], ["Trace", "exposure verdict", "#a15c07", 235], ["Mend", "upgrade + CI", "#0b7a85", 450], ["Herald", "PR or VEX", "#a8407f", 665]]
+${[["Scout", "sweep, triage", "#2f5fd0", 20], ["Vera", "exposure verdict", "#a15c07", 235], ["Mend", "upgrade + CI", "#0b7a85", 450], ["Iris", "PR or VEX", "#a8407f", 665]]
   .map(([n, s, c, x]) => `<rect x="${x}" y="140" width="175" height="56" rx="14" fill="#fff" stroke="${c}" stroke-width="2"/><text x="${x + 87}" y="164" text-anchor="middle" font-weight="600">${n}</text><text x="${x + 87}" y="182" text-anchor="middle" fill="#566074" font-size="11">${s}</text>`)
   .join("")}
 <rect x="20" y="255" width="390" height="56" rx="14" fill="#fff" stroke="#9aa3b5"/><text x="215" y="279" text-anchor="middle" font-weight="600">Tools</text><text x="215" y="297" text-anchor="middle" fill="#566074" font-size="11">OSV, GHSA, EPSS, NVD, registries, code search, CVSS, semver, CI</text>
@@ -97,7 +97,7 @@ tokens.trace_excerpt2 = traceFile("trace-s6.txt");
 const SHOTS = [
   ["floor", "/", "The Floor: five agents, the live log of every run, open cases, and anything waiting for the owner."],
   ["brief", "/brief", "The Brief page: each requirement of the assignment mapped to where it can be seen."],
-  ["cases", "/cases", "Cases: one advisory meeting one repository, with Trace's verdict."],
+  ["cases", "/cases", "Cases: one advisory meeting one repository, with Vera's verdict."],
   ["bench", "/bench", "The Bench page: VEX-Bench results against version matching, and every case."],
   ["live", "/live", "The Live page: the agents at work in their office, and what each did in the last hour, in plain words."],
 ];

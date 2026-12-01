@@ -93,7 +93,7 @@ cases = Table(
     Column("advisory", String(80)),
     Column("severity", String(20)),
     Column("status", String(40), default="open"),
-    Column("verdict", JSON),  # Trace's verdict with citations
+    Column("verdict", JSON),  # Vera's verdict with citations
     Column("fix", JSON),  # Mend's chosen upgrade and its verification
     Column("pr_url", String(300)),
     Column("thread_id", String(120)),

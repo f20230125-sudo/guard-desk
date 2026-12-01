@@ -14,7 +14,7 @@
 <p>Markdown sources are split by heading into chunks of about 1,400 characters; each chunk keeps its title and URL. The documents get dense vectors from <code>gemini-embedding-001</code> (768 dimensions) and keyword vectors; the CWE catalogue is keyword-only, because exact weakness names match well by keyword and this saves about 950 embeddings of a 1,000-a-day free quota.</p>
 
 <h2 id="corpus">4.2 The per-case evidence corpus</h2>
-<p>When Trace takes a case, a corpus is built for it on the fly:</p>
+<p>When Vera takes a case, a corpus is built for it on the fly:</p>
 <ul>
 <li><b>The advisory</b>: summary, details (split by paragraph), severity, CWE, and the functions it names as vulnerable.</li>
 <li><b>The upstream fix</b>: the diff of every commit or pull request the advisory links to, one chunk per changed file, plus a summary of which functions and classes the fix touched (parsed from hunk headers and definition lines). That list usually <em>is</em> the vulnerable code.</li>

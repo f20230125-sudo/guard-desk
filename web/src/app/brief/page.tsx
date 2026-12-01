@@ -37,8 +37,8 @@ const POINTS: Point[] = [
     title: "Multi-agent architecture",
     asks: "At least three specialised agents with distinct responsibilities that exchange information. Different prompts alone are not enough.",
     built: [
-      "Five agents, each with its own tools, its own part of the state and a typed answer it must submit: Warden (plans), Scout (watches advisories), Trace (decides exposure), Mend (upgrades and tests), Herald (pull requests and VEX statements).",
-      "They depend on each other's results: Trace's verdict decides whether Mend works at all, a failed CI run sends Mend back to the release notes and Warden replans, Herald can send a case back.",
+      "Five agents, each with its own tools, its own part of the state and a typed answer it must submit: Warden (plans), Scout (watches advisories), Vera (decides exposure), Mend (upgrades and tests), Iris (pull requests and VEX statements).",
+      "They depend on each other's results: Vera's verdict decides whether Mend works at all, a failed CI run sends Mend back to the release notes and Warden replans, Iris can send a case back.",
       "Independent cases are analysed in parallel.",
     ],
     see: [{ href: "/team", label: "Team" }, { href: "/", label: "Floor: the handoffs in the log" }],
@@ -77,7 +77,7 @@ const POINTS: Point[] = [
       "The run pauses (a real LangGraph interrupt, saved in Postgres) for: Warden's questions, plan review (approve, drop tasks, or send back with a reason), and every write.",
       "A pull request or VEX statement can be approved, edited first, or rejected with a reason that Warden replans with, and that can become a standing order.",
       "The write path re-reads the approval record from the database before touching GitHub; a test proves no write happens without one. Dry-run is on by default.",
-      "Auto mode (owner's switch) lets the team pick a repository and work without questions or plan review; it never skips the write gate, and Herald says plainly what it wants to push.",
+      "Auto mode (owner's switch) lets the team pick a repository and work without questions or plan review; it never skips the write gate, and Iris says plainly what she wants to push.",
     ],
     see: [
       { href: "/", label: "Floor: the \"waiting for you\" cards" },
@@ -91,9 +91,9 @@ const POINTS: Point[] = [
     title: "Evaluation",
     asks: "Test with multiple scenarios: changing requirements, incomplete information, tool failures, conflicting information. Evaluate effectiveness and limitations.",
     built: [
-      "VEX-Bench (EMNLP 2026): real repositories with expert labels for \"is this project really affected?\". Trace is compared with version matching (what Dependabot does) and the paper's agents.",
+      "VEX-Bench (EMNLP 2026): real repositories with expert labels for \"is this project really affected?\". Vera is compared with version matching (what Dependabot does) and the paper's agents.",
       "A scenario suite on the real repositories: an ambiguous goal, the owner changing the requirements, the advisory database down, the main model out of quota, CI failing, the owner rejecting with a reason, conflicting advisory sources, and a prompt injection hidden in a README.",
-      "Limitations are stated next to the numbers, including where Trace is wrong.",
+      "Limitations are stated next to the numbers, including where Vera is wrong.",
     ],
     see: [{ href: "/bench", label: "Bench: every number and every case" }],
     code: ["guard/bench/vex.py", "guard/bench/scenarios.py"],
@@ -110,7 +110,7 @@ const DELIVERABLES = [
 function Diagram() {
   const box = "fill-[var(--surface)] stroke-[var(--line-strong)]";
   return (
-    <svg viewBox="0 0 860 330" className="w-full" role="img" aria-label="Architecture: the owner talks to Warden; Warden plans tasks for Scout, Trace, Mend and Herald; they use tools, retrieval and GitHub; writes pass through the owner's approval.">
+    <svg viewBox="0 0 860 330" className="w-full" role="img" aria-label="Architecture: the owner talks to Warden; Warden plans tasks for Scout, Vera, Mend and Iris; they use tools, retrieval and GitHub; writes pass through the owner's approval.">
       <defs>
         <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 10 5 0 10z" fill="var(--fg-muted)" />
@@ -131,9 +131,9 @@ function Diagram() {
 
         {[
           ["Scout", "sweep, triage", "scout", 20],
-          ["Trace", "exposure verdict", "trace", 235],
+          ["Vera", "exposure verdict", "trace", 235],
           ["Mend", "upgrade + CI", "mend", 450],
-          ["Herald", "PR or VEX", "herald", 665],
+          ["Iris", "PR or VEX", "herald", 665],
         ].map(([name, sub, id, x]) => (
           <g key={name as string}>
             <rect x={x as number} y="140" width="175" height="56" rx="14" className={box} stroke={`var(--agent-${id})`} />

@@ -88,9 +88,9 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
             picked = [_num(r"(\d+)", t) or 0 for t in says if t.startswith(("Queued", "Triage by rule"))]
             if picked:
                 lines.append(
-                    f"Picked the {picked[-1]} most urgent for Trace to investigate."
+                    f"Picked the {picked[-1]} most urgent for Vera to investigate."
                     if picked[-1]
-                    else "Found nothing urgent enough for Trace."
+                    else "Found nothing urgent enough for Vera."
                 )
         elif agent == "trace":
             verdicts = [e for e in ev if e["kind"] == "verdict" and (e.get("data") or {}).get("verdict")]
@@ -100,12 +100,16 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     f"Investigated {_plural(len(verdicts), 'alert')}: "
                     f"{_plural(len(real), 'real problem')}, {len(verdicts) - len(real)} harmless."
                 )
-                # Older events carry no case id; Trace's own "takes X on repo" line still names the repository.
+                # Older events carry no case id; Vera's own "takes X on repo" line still names the repository.
                 # Only when the advisory was taken on a single repository: parallel cases of one
                 # advisory cannot be told apart from the text, and a wrong name is worse than none.
                 took: dict[str, set[str]] = defaultdict(set)
                 for e in ev:
-                    m = re.match(r"Trace takes (\S+) on ([^@\s]+)", e["text"]) if e["kind"] == "handoff" else None
+                    m = (
+                        re.match(r"(?:Trace|Vera) takes (\S+) on ([^@\s]+)", e["text"])
+                        if e["kind"] == "handoff"
+                        else None
+                    )
                     if m:
                         took[m.group(1)].add(m.group(2).split("/")[-1].rstrip("."))
                 for e in verdicts[-3:]:
@@ -131,7 +135,7 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     f"Tested {_plural(len([t for t in ci if t.startswith('Started')]) or 1, 'upgrade')} on GitHub."
                 )
             if skipped:
-                lines.append(f"Skipped {_plural(skipped, 'upgrade')} Trace showed were not needed.")
+                lines.append(f"Skipped {_plural(skipped, 'upgrade')} Vera showed were not needed.")
         elif agent == "herald":
             waiting = sum(1 for e in ev if e["kind"] == "approval" and e["text"].startswith("Waiting for you"))
             filed = sum(1 for t in says if t.startswith("Recorded the VEX"))

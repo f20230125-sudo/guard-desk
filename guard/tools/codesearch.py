@@ -2,7 +2,7 @@
 package is imported, and list configuration files. Every hit carries `path:line`, which
 is what the agents cite.
 
-This is Trace's main evidence. It works on an unpacked snapshot (see
+This is Vera's main evidence. It works on an unpacked snapshot (see
 `github.workspace`), so it costs no API quota however much it is used.
 """
 

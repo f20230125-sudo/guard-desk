@@ -38,7 +38,7 @@ def verify(case: dict, target: str, wait_s: int = 900) -> dict:
     if not s.github_token:
         events.emit(
             "tool",
-            "No GitHub token is configured, so the upgrade cannot be verified in CI. Herald will say so.",
+            "No GitHub token is configured, so the upgrade cannot be verified in CI. Iris will say so.",
             agent="mend",
         )
         return {"status": "skipped", "reason": "no GitHub token configured"}

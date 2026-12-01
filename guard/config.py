@@ -61,7 +61,7 @@ class Settings:
     dry_run: bool = True
     replay_only: bool = False
     # Budgets for one run of the graph.
-    max_llm_calls: int = 200  # six Trace analyses (about 16 calls each) plus fixes, reviews and plans
+    max_llm_calls: int = 200  # six Vera analyses (about 16 calls each) plus fixes, reviews and plans
     max_replans: int = 3
     max_tool_calls: int = 120
     faults: frozenset[str] = field(default_factory=frozenset)

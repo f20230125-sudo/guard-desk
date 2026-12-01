@@ -180,7 +180,7 @@ def validate(plan: dict, known_cases: set[str], repos: set[str]) -> list[str]:
             )
             and t["target"] not in _analysed()
         ):
-            problems.append(f"{t['id']}: fix for {t['target']} must depend on Trace's analysis of the same case")
+            problems.append(f"{t['id']}: fix for {t['target']} must depend on Vera's analysis of the same case")
         if t["action"] == "review" and not t["depends_on"] and t["target"] not in _analysed():
             problems.append(f"{t['id']}: a review needs the analysis (and the fix) to come first")
     # Cycles.

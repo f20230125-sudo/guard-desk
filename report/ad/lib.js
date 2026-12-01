@@ -8,9 +8,9 @@ const g = cv.getContext("2d");
 const AGENTS = [
   { id: "warden", name: "Warden", role: "plans the work", color: "#b7a8f5" },
   { id: "scout", name: "Scout", role: "watches for alerts", color: "#7da3ff" },
-  { id: "trace", name: "Trace", role: "checks if they matter", color: "#f0b86e" },
+  { id: "trace", name: "Vera", role: "checks if they matter", color: "#f0b86e" },
   { id: "mend", name: "Mend", role: "finds safe upgrades", color: "#5fc9d2" },
-  { id: "herald", name: "Herald", role: "writes it up, asks first", color: "#d98ab8" },
+  { id: "herald", name: "Iris", role: "writes it up, asks first", color: "#d98ab8" },
 ];
 const LIVE = "#6ccb94";
 const FG = "#ededef", MUTED = "#a1a1aa", FAINT = "#6f6f78";

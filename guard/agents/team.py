@@ -1,4 +1,4 @@
-"""Scout's triage, Mend's upgrade choice and Herald's review: the three agents between the
+"""Scout's triage, Mend's upgrade choice and Iris's review: the three agents between the
 sweep and the pull request. Each is one agent loop with its own tools and its own typed
 answer; the graph (guard.graph) decides when each runs."""
 
@@ -27,7 +27,7 @@ class Deferral(BaseModel):
 
 
 class Triage(BaseModel):
-    queue: list[str] = Field(description="Case ids to hand to Trace now, most urgent first.")
+    queue: list[str] = Field(description="Case ids to hand to Vera now, most urgent first.")
     defer: list[Deferral] = Field(
         default_factory=list, description="Case ids left for later, each with the order or fact that justifies it."
     )
@@ -35,7 +35,7 @@ class Triage(BaseModel):
 
 
 TRIAGE_SHOWN = 25  # rows the model sees
-QUEUE_MAX = 6  # cases Trace takes per run (free model quota); GUARD_QUEUE_MAX overrides it
+QUEUE_MAX = 6  # cases Vera takes per run (free model quota); GUARD_QUEUE_MAX overrides it
 
 
 def queue_max(override: int | None = None) -> int:
@@ -95,9 +95,9 @@ def scout_triage(case_ids: list[str], orders: dict, limit: int | None = None) ->
 
     task = (
         f"Standing orders: {json.dumps(orders)}\n\nOpen cases from the sweep:\n{json.dumps(table, indent=1, default=str)}\n\n"
-        f"Queue at most {queue_max(limit)} cases Trace should analyse now (the most urgent and most likely to matter) and defer the rest, following the standing orders "
+        f"Queue at most {queue_max(limit)} cases Vera should analyse now (the most urgent and most likely to matter) and defer the rest, following the standing orders "
         "(severity threshold, whether dev-only dependencies count, scope). Several cases for the same package and version "
-        "can be queued together; Trace looks at each advisory separately."
+        "can be queued together; Vera looks at each advisory separately."
     )
     out = run_agent(
         "scout",
@@ -273,7 +273,7 @@ def mend_choose(case: dict, advisory: Advisory, orders: dict, tried: list[str]) 
     return ans, ev
 
 
-# ---------- Herald: review, then a pull request or a VEX statement ----------
+# ---------- Iris: review, then a pull request or a VEX statement ----------
 
 
 class Review(BaseModel):
@@ -288,7 +288,7 @@ class Review(BaseModel):
 
 def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict | None) -> dict | None:
     def case_file() -> str:
-        """Everything known about the case: advisory, Trace's verdict with citations, Mend's choice, the CI result."""
+        """Everything known about the case: advisory, Vera's verdict with citations, Mend's choice, the CI result."""
         return json.dumps(
             {
                 "case": {
@@ -304,8 +304,8 @@ def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict |
 
     task = (
         "Review this case and choose the action. pull_request: affected, a fix exists and CI passed (or could not run, which you must say plainly). "
-        "vex_not_affected: Trace showed the repository is not affected; write the statement with its citations. "
-        "send_back: the fix or verdict has a gap Mend or Trace must close (say what). hold: the developer must decide something first. "
+        "vex_not_affected: Vera showed the repository is not affected; write the statement with its citations. "
+        "send_back: the fix or verdict has a gap Mend or Vera must close (say what). hold: the developer must decide something first. "
         "Write the body for a maintainer with two minutes; keep every citation from the verdict."
     )
     out = run_agent(
@@ -325,8 +325,8 @@ CITE = re.compile(r"(?:adv|fix|kb|log):[\w./@:#-]+|[\w./-]+\.\w+:\d+")
 
 
 def herald_critic(verdict: dict | None, fix: dict | None = None):
-    """Herald may only repeat what the team established: every citation in the write-up must be one
-    of Trace's checked citations or a release note Mend cited, and a not-affected statement must
+    """Iris may only repeat what the team established: every citation in the write-up must be one
+    of Vera's checked citations or a release note Mend cited, and a not-affected statement must
     cite at least one."""
     supported = {
         c
@@ -343,7 +343,7 @@ def herald_critic(verdict: dict | None, fix: dict | None = None):
         unknown = sorted(c for c in cited if c not in supported)
         if unknown:
             return (
-                f"These citations are not in Trace's checked evidence: {unknown[:5]}. Use only the verdict's "
+                f"These citations are not in Vera's checked evidence: {unknown[:5]}. Use only the verdict's "
                 "citations, and drop any claim they do not support (for example where the project is deployed)."
             )
         if review["action"] == "vex_not_affected" and supported and not cited:

@@ -579,7 +579,7 @@ def make_critic(ctx: CaseContext):
 def analyse(
     ctx: CaseContext, advisory_id: str, *, max_steps: int = 16, tier: str | None = None
 ) -> tuple[Outcome, dict | None]:
-    events.emit("handoff", f"Trace takes {advisory_id} on {ctx.repo_label}.", agent="trace")
+    events.emit("handoff", f"Vera takes {advisory_id} on {ctx.repo_label}.", agent="trace")
     task = TASK.format(
         repo=ctx.repo_label,
         advisory=advisory_id,
@@ -613,7 +613,7 @@ def analyse(
         line = f"Verdict on {advisory_id}: {verdict['status'].replace('_', ' ')} ({verdict['justification'].replace('_', ' ')}), confidence {verdict['confidence']:.2f}. Citations valid: {rate:.0%}."
         events.emit("verdict", line, agent="trace", data={"verdict": verdict})
     else:
-        events.emit("error", f"Trace could not finish {advisory_id}: {out.error}", agent="trace")
+        events.emit("error", f"Vera could not finish {advisory_id}: {out.error}", agent="trace")
     return out, verdict
 
 

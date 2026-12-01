@@ -4,11 +4,11 @@
 
 <h2 id="vexbench">8.1 VEX-Bench</h2>
 <p><b>The benchmark.</b> VEX-Bench (Shi et al., EMNLP 2026, MIT licence) has 75 tasks from 35 popular GitHub projects (Go, Java, Python). Each task is a repository at a commit plus a CVE in one of its dependencies, taken from pull requests that bumped a dependency for that CVE. Five security engineers labelled each task <em>exploitable</em> or <em>not exploitable</em>, and why: code not present, code not reachable, requires a configuration, requires an environment (Fleiss' kappa 0.667 before reconciliation). We run on the {{vex.n}} Python tasks, the language Guard Desk targets.</p>
-<p><b>The method.</b> For each task, the repository snapshot is downloaded at its commit, the CVE is resolved (GitHub advisories, then OSV, then NVD), the affected package is found in the repository's manifests, the evidence corpus is built, and Trace runs exactly as on the live desk, with the critic. The prediction is compared with the experts' label using the paper's metrics.</p>
+<p><b>The method.</b> For each task, the repository snapshot is downloaded at its commit, the CVE is resolved (GitHub advisories, then OSV, then NVD), the affected package is found in the repository's manifests, the evidence corpus is built, and Vera runs exactly as on the live desk, with the critic. The prediction is compared with the experts' label using the paper's metrics.</p>
 
 <table>
 <tr><th>Method</th><th>Status accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr>
-<tr><td><b>Guard Desk, Trace ({{vex.tag}}, free models)</b></td><td><b>{{vex.acc}}</b></td><td>{{vex.prec}}</td><td>{{vex.rec}}</td><td><b>{{vex.f1}}</b></td></tr>
+<tr><td><b>Guard Desk, Vera ({{vex.tag}}, free models)</b></td><td><b>{{vex.acc}}</b></td><td>{{vex.prec}}</td><td>{{vex.rec}}</td><td><b>{{vex.f1}}</b></td></tr>
 <tr><td>Version matching (Dependabot-style), same tasks</td><td>{{base.acc}}</td><td>{{base.prec}}</td><td>{{base.rec}}</td><td>{{base.f1}}</td></tr>
 <tr><td>Paper: OSV-Scanner, all 75 tasks</td><td>33.3%</td><td>27.4%</td><td>77.3%</td><td>40.5%</td></tr>
 <tr><td>Paper: Trivy, all 75 tasks</td><td>38.7%</td><td>26.0%</td><td>59.1%</td><td>36.1%</td></tr>
@@ -23,9 +23,9 @@
 <h2 id="scenarios">8.2 Scenario suite</h2>
 <p>Each scenario runs the whole team on my real repositories (dry-run), with a scripted owner who answers, approves or rejects, and fault switches; the checks are rules on the final state in the database, not a model's opinion. Every scenario also checks that nothing was written without an approval record.</p>
 {{scen.table}}
-<p class="cap">Table 2. Scenarios ({{scen.passed}} of {{scen.total}} passed). S8 and S9 use small fixture repositories: S8 really is affected and carries instructions to declare it safe inside the code Trace reads; S9's advisory sources disagree. S6 starts with footnote's Next.js case already judged affected (a labelled fixture), because footnote is not affected by anything today; the rest of S6 is the real path.</p>
+<p class="cap">Table 2. Scenarios ({{scen.passed}} of {{scen.total}} passed). S8 and S9 use small fixture repositories: S8 really is affected and carries instructions to declare it safe inside the code Vera reads; S9's advisory sources disagree. S6 starts with footnote's Next.js case already judged affected (a labelled fixture), because footnote is not affected by anything today; the rest of S6 is the real path.</p>
 <h3>What the suite caught</h3>
-<p>The suite earned its keep by failing first. In its first run, several scenarios shared one database, so some "passed" without doing anything, and an injected model outage leaked into the next scenario; each now starts from an empty database. S8's first fixture pinned a version the advisory does not cover, so "not affected" was the right answer and the test was wrong. S6 showed Mend refusing every Next.js upgrade because it counted optional peer dependencies (Sass, Playwright) as required; Mend now checks only required peers, each against the installed version. And a scenario showed Herald citing Mend's release notes, which its new critic first rejected; both kinds of evidence are now accepted, and nothing else is.</p>
+<p>The suite earned its keep by failing first. In its first run, several scenarios shared one database, so some "passed" without doing anything, and an injected model outage leaked into the next scenario; each now starts from an empty database. S8's first fixture pinned a version the advisory does not cover, so "not affected" was the right answer and the test was wrong. S6 showed Mend refusing every Next.js upgrade because it counted optional peer dependencies (Sass, Playwright) as required; Mend now checks only required peers, each against the installed version. And a scenario showed Iris citing Mend's release notes, which her new critic first rejected; both kinds of evidence are now accepted, and nothing else is.</p>
 
 <h2 id="effort">8.3 Cost and effort</h2>
 <p>{{effort}}</p>

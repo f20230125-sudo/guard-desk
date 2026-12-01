@@ -64,7 +64,7 @@ function Cases() {
         <p className="eyebrow">Cases</p>
         <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">One advisory, one repository.</h1>
         <p className="mt-3 max-w-[72ch] text-sm leading-relaxed text-muted">
-          A case opens when an installed version falls inside an advisory&apos;s affected range. Version matching stops there; Trace then checks
+          A case opens when an installed version falls inside an advisory&apos;s affected range. Version matching stops there; Vera then checks
           whether the vulnerable code is actually used.
         </p>
       </div>

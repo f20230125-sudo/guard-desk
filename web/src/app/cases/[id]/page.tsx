@@ -63,7 +63,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
-          <Section title="Trace's verdict">
+          <Section title="Vera's verdict">
             {v ? (
               <div className="flex flex-col gap-4">
                 <p className="text-base font-medium">
@@ -120,7 +120,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
                   </ul>
                 </div>
                 {v.open_questions?.length > 0 && <p className="text-xs text-muted">Could not check: {v.open_questions.join("; ")}</p>}
-                {v.injection_seen && <Notice tone="error">Trace saw text in a tool result that tried to give it instructions. It was ignored.</Notice>}
+                {v.injection_seen && <Notice tone="error">Vera saw text in a tool result that tried to give her instructions. She ignored it.</Notice>}
               </div>
             ) : (
               <p className="text-sm text-muted">Not analysed yet.</p>
@@ -151,7 +151,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
           )}
 
           {review && (
-            <Section title="Herald's review">
+            <Section title="Iris's review">
               <p className="text-sm font-medium">{review.title}</p>
               <pre tabIndex={0} className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
               {c.pr_url && <a href={c.pr_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline underline-offset-4">The pull request</a>}

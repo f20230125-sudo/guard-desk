@@ -23,7 +23,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, Send, interrupt
 from sqlalchemy import insert, select, update
 
-from . import cases, db, events, llm
+from . import cases, db, events, llm, names
 from .agents import team, trace, warden
 from .ci import verify
 from .config import settings
@@ -219,7 +219,7 @@ def repair(p: dict, state: State) -> dict:
 
 def retry_after_ci(p: dict, results: dict) -> None:
     """When CI failed on Mend's choice, the plan gets another attempt: Mend picks again (the failed
-    version is excluded) and Herald reviews that attempt. After MAX_FIX_ATTEMPTS, Herald's review
+    version is excluded) and Iris reviews that attempt. After MAX_FIX_ATTEMPTS, Iris's review
     of the last attempt holds the case for the owner."""
     latest: dict[str, tuple[int, dict]] = {}
     for k, r in results.items():
@@ -353,7 +353,7 @@ def node_work(payload: dict) -> dict:
     orders = payload.get("orders") or {}
     events.emit(
         "handoff",
-        f"Warden hands {t['action']} of {t['target']} to {t['agent'].capitalize()}.",
+        f"Warden hands {t['action']} of {t['target']} to {names.name(t['agent'])}.",
         agent="warden",
         data={"task": t},
     )
@@ -364,7 +364,7 @@ def node_work(payload: dict) -> dict:
         result = {"ok": False, "error": str(exc)}
     except Exception as exc:  # a crashed task is a result too: the monitor replans around it
         result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
-        events.emit("error", f"{t['agent'].capitalize()} failed on {t['target']}: {result['error']}", agent=t["agent"])
+        events.emit("error", f"{names.name(t['agent'])} failed on {t['target']}: {result['error']}", agent=t["agent"])
     out: dict[str, Any] = {"results": {key(t): result}}
     if t["action"] == "triage" and result.get("ok"):
         out["queued"] = result.get("queue", [])
@@ -427,15 +427,15 @@ def run_task(t: dict, orders: dict, queued: list[str], limit: int | None = None)
         if verdict.get("status") == "not_affected":
             events.emit(
                 "say",
-                f"{case['package']}: Trace found the repository not affected, so there is nothing to upgrade.",
+                f"{case['package']}: Vera found the repository not affected, so there is nothing to upgrade.",
                 agent="mend",
             )
             return {"ok": True, "skipped": "not affected"}
         if verdict.get("status") != "affected":
-            # No upgrade without Trace's verdict: a case whose analysis failed is not fixed blind.
+            # No upgrade without Vera's verdict: a case whose analysis failed is not fixed blind.
             events.emit(
                 "say",
-                f"{case['package']}: Trace has not judged this case yet, so there is nothing to upgrade until it does.",
+                f"{case['package']}: Vera has not judged this case yet, so there is nothing to upgrade until she does.",
                 agent="mend",
             )
             return {"ok": True, "skipped": "no verdict yet"}
@@ -463,7 +463,7 @@ def run_task(t: dict, orders: dict, queued: list[str], limit: int | None = None)
             case, case.get("verdict"), (case.get("fix") or {}).get("choice"), (case.get("fix") or {}).get("ci")
         )
         if not rev:
-            return {"ok": False, "error": "Herald could not finish the review"}
+            return {"ok": False, "error": "Iris could not finish the review"}
         if rev["action"] in ("pull_request", "vex_not_affected"):
             if rev["action"] == "pull_request" and not orders.get("open_prs", True):
                 return {"ok": True, "review": rev, "note": "orders say report only; no pull request requested"}
@@ -501,7 +501,7 @@ def node_monitor(state: State) -> dict:
             and r.get("send_back")
             and f"sendback:{t['target']}" not in str(state.get("triggers"))
         ):
-            triggers.append(f"sendback:{t['target']} Herald sent the case back: {r['review']['reason']}")
+            triggers.append(f"sendback:{t['target']} Iris sent the case back: {r['review']['reason']}")
         if t["action"] == "review" and r.get("needs_approval") and t["target"] not in seen:
             approvals[t["target"]] = f"appr-{state['thread_id'][-8:]}-{t['target']}"
         if not r.get("ok") and r.get("error") and f"failed:{key(t)}" not in str(state.get("triggers")):

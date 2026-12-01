@@ -18,9 +18,9 @@ type StepState = "pending" | "active" | "done" | "waiting" | "skipped";
 const STEPS: { agent: AgentId; text: string }[] = [
   { agent: "warden", text: "Warden reads the request and plans" },
   { agent: "scout", text: "Scout finds the repository's alerts" },
-  { agent: "trace", text: "Trace checks which ones really matter" },
+  { agent: "trace", text: "Vera checks which ones really matter" },
   { agent: "mend", text: "Mend finds safe upgrades" },
-  { agent: "herald", text: "Herald writes it up for Uzair" },
+  { agent: "herald", text: "Iris writes it up for Uzair" },
 ];
 
 export default function FixPage() {
@@ -257,7 +257,7 @@ function Fix() {
               )}
               {waitingForOwner && (
                 <p className="leading-relaxed text-muted">
-                  Herald has written up what the team found and asked Uzair to approve it. Nothing is written until he says yes.
+                  Iris has written up what the team found and asked Uzair to approve it. Nothing is written until he says yes.
                 </p>
               )}
               {recap && (
@@ -282,7 +282,7 @@ function Fix() {
             </div>
           ) : (
             <p className="mt-3 text-sm leading-relaxed text-muted">
-              You will see what Trace concluded for each alert, what Mend would upgrade, and what Herald asks Uzair to approve. A typical fix takes three to
+              You will see what Vera concluded for each alert, what Mend would upgrade, and what Iris asks Uzair to approve. A typical fix takes three to
               six minutes on free models.
             </p>
           )}

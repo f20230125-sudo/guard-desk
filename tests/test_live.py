@@ -37,7 +37,7 @@ def test_recap_speaks_plainly_and_only_from_the_log():
             "say",
             "9 open cases: 6 set aside by the standing orders (severity, dev-only), 3 ranked; showing the top 3.",
         ),
-        ev("scout", "say", "Queued 3 critical cases for Trace."),
+        ev("scout", "say", "Queued 3 critical cases for Vera."),
         ev(
             "trace",
             "verdict",
@@ -53,7 +53,7 @@ def test_recap_speaks_plainly_and_only_from_the_log():
     assert out["scout"]["lines"] == [
         "Checked 41 repositories for security alerts and found 2 new ones.",
         "Sorted 9 open alerts: 6 don't meet Uzair's rules (too minor, or test-only).",
-        "Picked the 3 most urgent for Trace to investigate.",
+        "Picked the 3 most urgent for Vera to investigate.",
     ]
     assert out["trace"]["lines"][0] == "Investigated 2 alerts: 1 real problem, 1 harmless."
     assert "portfolio-os (next): harmless, because the project never runs the vulnerable code." in out["trace"]["lines"]
@@ -111,7 +111,7 @@ def test_fix_rules(monkeypatch):
 def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_picked():
     rows = [
         ev("scout", "say", "Triage by rule (no model answered): 0 queued by the severity threshold."),
-        ev("trace", "handoff", "Trace takes GHSA-abcd on me/drug-price-watch@1a2b3c4."),
+        ev("trace", "handoff", "Vera takes GHSA-abcd on me/drug-price-watch@1a2b3c4."),
         ev(
             "trace",
             "verdict",
@@ -120,7 +120,7 @@ def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_pic
         ),
     ]
     out = recap.summarise(rows, {})
-    assert out["scout"]["lines"] == ["Found nothing urgent enough for Trace."]
+    assert out["scout"]["lines"] == ["Found nothing urgent enough for Vera."]
     assert (
         "drug-price-watch (GHSA-abcd): harmless, because it needs a setting the project does not turn on."
         in out["trace"]["lines"]
@@ -129,8 +129,8 @@ def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_pic
 
 def test_recap_does_not_guess_between_repositories():
     rows = [
-        ev("trace", "handoff", "Trace takes GHSA-x on me/a."),
-        ev("trace", "handoff", "Trace takes GHSA-x on me/b."),
+        ev("trace", "handoff", "Vera takes GHSA-x on me/a."),
+        ev("trace", "handoff", "Vera takes GHSA-x on me/b."),
         ev("trace", "verdict", "Verdict on GHSA-x: affected (vulnerable).", {"verdict": {"status": "affected"}}),
     ]
     lines = recap.summarise(rows, {})["trace"]["lines"]

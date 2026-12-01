@@ -2,7 +2,7 @@
 
 - the advisory itself (summary, details, references),
 - the diff of the commit or pull request that fixed it (which functions changed tells
-  Trace what "the vulnerable code" actually is),
+  Vera what "the vulnerable code" actually is),
 - release notes between the current and the candidate version (for Mend),
 - the repository's own code: where the package is imported, configuration files, and
   files that mention the words the advisory is about.

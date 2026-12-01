@@ -47,8 +47,8 @@ export default function FloorPage() {
           </div>
         </div>
         <p className="mt-3 max-w-[72ch] text-sm leading-relaxed text-muted">
-          Scout watches the advisory databases for every dependency of my repositories. Trace decides whether a repository is really affected, with
-          evidence. Mend picks and tests the smallest safe upgrade. Herald writes the pull request. Warden plans the work and asks me before anything
+          Scout watches the advisory databases for every dependency of my repositories. Vera decides whether a repository is really affected, with
+          evidence. Mend picks and tests the smallest safe upgrade. Iris writes the pull request. Warden plans the work and asks me before anything
           leaves the desk.
           {floor?.last_sweep && now !== null && <> Last check {ago(floor.last_sweep.started_at, now)}.</>}
         </p>

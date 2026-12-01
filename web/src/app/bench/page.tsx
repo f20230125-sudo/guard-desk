@@ -32,10 +32,10 @@ export default function BenchPage() {
     <div className="flex flex-col gap-6">
       <div>
         <p className="eyebrow">Evaluation</p>
-        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">How often Trace is right.</h1>
+        <h1 className="mt-2 font-display text-4xl font-bold tracking-tight sm:text-5xl">How often Vera is right.</h1>
         <p className="mt-3 max-w-[76ch] text-sm leading-relaxed text-muted">
           VEX-Bench (Shi et al., EMNLP 2026, MIT licence) gives 75 real repositories, each with a CVE in one of its dependencies, labelled by five
-          security experts: exploitable or not, and why. Version matching flags every one of them. Trace has to read the code.
+          security experts: exploitable or not, and why. Version matching flags every one of them. Vera has to read the code.
         </p>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
@@ -56,7 +56,7 @@ export default function BenchPage() {
               </thead>
               <tbody className="tabular divide-y divide-line">
                 <tr className="font-medium">
-                  <td className="py-2">Guard Desk (Trace, free models)</td>
+                  <td className="py-2">Guard Desk (Vera, free models)</td>
                   <td>{pct(vex.ours.status.accuracy)}</td>
                   <td>{pct(vex.ours.status.precision)}</td>
                   <td>{pct(vex.ours.status.recall)}</td>
@@ -118,7 +118,7 @@ export default function BenchPage() {
                 <tr>
                   <th className="py-2 font-medium">Case</th>
                   <th className="font-medium">Experts</th>
-                  <th className="font-medium">Trace</th>
+                  <th className="font-medium">Vera</th>
                   <th className="font-medium">Seconds</th>
                 </tr>
               </thead>

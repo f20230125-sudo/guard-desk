@@ -57,6 +57,9 @@ const DESK_WIDTH = 1.55;
 const TOP = 0.76; // desk top height
 const Y = new THREE.Vector3(0, 1, 0);
 
+// Vera (id "trace") and Iris (id "herald") are women: hair, eyelashes, Iris's pendant
+const FEMALE = new Set<AgentId>(["trace", "herald"]);
+
 const STATE_WORD = { working: "working", waiting: "waiting for Uzair", idle: "between jobs" } as const;
 
 // ---------- small deterministic helpers (the same time gives the same frame) ----------
@@ -612,8 +615,8 @@ class Office {
     head.rotation.order = "YZX";
     upper.add(head);
     this.add(new THREE.SphereGeometry(0.25, 28, 20), this.faceMat, 0, 0, 0, head);
-    // ears in the agent's colour, so heads read as characters, not balls
-    for (const side of [1, -1]) this.add(new THREE.SphereGeometry(0.06, 12, 8), bodyMat, -0.02, 0, side * 0.245, head);
+    // ears in the agent's colour, so heads read as characters, not balls (Iris's hair covers hers)
+    if (id !== "herald") for (const side of [1, -1]) this.add(new THREE.SphereGeometry(0.06, 12, 8), bodyMat, -0.02, 0, side * 0.245, head);
 
     const onHead = (elev: number, az: number, r = 0.245) => new THREE.Vector3(Math.cos(elev) * Math.cos(az) * r, Math.sin(elev) * r, Math.cos(elev) * Math.sin(az) * r);
     const eyes: THREE.Mesh[] = [];
@@ -624,6 +627,14 @@ class Office {
       e.scale.set(0.55, 1.3, 0.95);
       eyes.push(e);
       eyeBase.push(p.clone());
+    }
+    if (FEMALE.has(id)) {
+      // eyelashes at the outer corner of each eye
+      for (const side of [1, -1]) {
+        const p = onHead(0.21, side * 0.53, 0.247);
+        const lash = this.add(new THREE.BoxGeometry(0.008, 0.012, 0.05), this.inkMat, p.x, p.y, p.z, head, false);
+        lash.rotation.x = side * 0.75;
+      }
     }
     const mouthAt = onHead(-0.3, 0, 0.243);
     const smile = new THREE.TorusGeometry(0.055, 0.013, 6, 14, Math.PI);
@@ -759,7 +770,16 @@ class Office {
       return tip;
     }
     if (id === "trace") {
-      // round glasses: Trace reads the code
+      // Vera: dark hair in a bun, and round glasses (she reads the code)
+      const hair = new THREE.MeshStandardMaterial({ color: "#3a2a20", roughness: 0.75 });
+      const cap = this.add(new THREE.SphereGeometry(0.262, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), hair, 0, 0, 0, head, false);
+      cap.rotation.z = 0.3;
+      const back = this.add(new THREE.SphereGeometry(0.266, 24, 16, -Math.PI * 0.5, Math.PI, Math.PI * 0.3, Math.PI * 0.32), hair, 0, 0, 0, head, false);
+      (back.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+      this.add(new THREE.SphereGeometry(0.105, 18, 14), hair, -0.2, 0.17, 0, head);
+      const band = this.add(new THREE.TorusGeometry(0.07, 0.016, 8, 20), this.agentMat("trace", 0.1, "black"), -0.15, 0.14, 0, head, false);
+      band.rotation.set(0, 0, 0.9);
+      band.rotateY(Math.PI / 2);
       for (const side of [1, -1]) {
         const ring = new THREE.TorusGeometry(0.058, 0.009, 6, 20);
         ring.rotateY(Math.PI / 2);
@@ -774,12 +794,17 @@ class Office {
       this.add(new THREE.CylinderGeometry(0.3, 0.3, 0.02, 28), bodyMat, 0.05, 0.06, 0, head);
       return undefined;
     }
-    // herald: a bow tie, for the one who writes to people
-    for (const side of [1, -1]) {
-      const cone = this.add(new THREE.ConeGeometry(0.05, 0.1, 10), accent, 0.2, 0.6, side * 0.05, upper, false);
-      cone.rotation.x = side * -Math.PI / 2;
-    }
-    this.add(new THREE.SphereGeometry(0.022, 8, 6), accent, 0.205, 0.6, 0, upper, false);
+    // Iris: a shoulder-length bob with a clip in her colour, and a pendant
+    const hair = new THREE.MeshStandardMaterial({ color: "#5c3426", roughness: 0.7, side: THREE.DoubleSide });
+    const cap = this.add(new THREE.SphereGeometry(0.264, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), hair, 0, 0, 0, head, false);
+    cap.rotation.z = 0.28;
+    // the bob: around the back and the sides, down to the jaw, leaving the face open
+    this.add(new THREE.SphereGeometry(0.28, 32, 18, -Math.PI * 0.6, Math.PI * 1.2, Math.PI * 0.2, Math.PI * 0.56), hair, -0.01, -0.01, 0, head, false);
+    const clip = this.add(new THREE.BoxGeometry(0.05, 0.018, 0.09), accent, 0.06, 0.2, 0.21, head, false);
+    clip.rotation.set(-0.7, 0, 0.3);
+    const chain = this.add(new THREE.TorusGeometry(0.135, 0.006, 6, 36), this.tone(80, 0.3, 0.6), 0.03, 0.66, 0, upper, false);
+    chain.rotation.set(Math.PI / 2, 0.55, 0);
+    this.add(new THREE.SphereGeometry(0.026, 12, 10), accent, 0.205, 0.6, 0, upper, false);
     return undefined;
   }
 

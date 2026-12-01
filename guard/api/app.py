@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, auto, cases, db, events, heartbeat, recap, runner
+from .. import __version__, auto, cases, db, events, heartbeat, names, recap, runner
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -48,7 +48,8 @@ def _iso(value: Any) -> str:
 
 def _rows(q) -> list[dict]:
     with db.tx() as conn:
-        return [json.loads(json.dumps(dict(r), default=_iso)) for r in conn.execute(q).mappings()]
+        # older lines carry the agents' old names (Trace, Herald); they are served with today's
+        return [names.current_in(json.loads(json.dumps(dict(r), default=_iso))) for r in conn.execute(q).mappings()]
 
 
 # ---------- owner session ----------
@@ -149,7 +150,7 @@ def _agent_status() -> dict[str, dict]:
             else ("waiting" if name in ("warden", "herald") and pending else "idle")
         )
         out[name] = {
-            "name": PERSONAS[name].name,
+            "name": names.name(name),
             "role": PERSONAS[name].role,
             "status": status,
             "text": (last[0]["text"] if last else "Nothing yet."),
@@ -414,7 +415,14 @@ def get_agent(name: str) -> dict:
         .group_by(db.llm_calls.c.model)
     )
     recent = _rows(select(db.events).where(db.events.c.agent == name.lower()).order_by(db.events.c.id.desc()).limit(40))
-    return {"name": p.name, "role": p.role, "voice": p.voice, "duty": p.duty, "models": calls, "recent": recent}
+    return {
+        "name": names.name(name.lower()),
+        "role": p.role,
+        "voice": names.current(p.voice),
+        "duty": names.current(p.duty),
+        "models": calls,
+        "recent": recent,
+    }
 
 
 @app.get("/api/bench")

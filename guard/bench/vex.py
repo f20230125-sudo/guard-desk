@@ -2,7 +2,7 @@
 real project is affected by a CVE in one of its dependencies?
 
 Each task is a GitHub repository at a commit plus a CVE id; five security experts
-labelled it exploitable or not_exploitable, with a reason. We run Trace on each task
+labelled it exploitable or not_exploitable, with a reason. We run Vera on each task
 and score it with the paper's metrics.
 
     python -m guard.bench.vex run --lang python [--limit N] [--tag NAME]

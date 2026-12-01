@@ -12,9 +12,9 @@
 </table>
 
 <h1 id="trace">10. An execution trace</h1>
-<p>Two real runs from the scenario suite (times are offsets from the start; model calls and most tool calls are left out for space). The first is scenario S1 on my Footnote repository, from the goal to the VEX statements, with a scripted owner approving: the sweep finds 11 cases, Scout queues the 2 critical ones, Trace analyses both in parallel, its critic sends one answer back, Mend skips the upgrades because nothing is affected, and Herald's statements wait for approval.</p>
+<p>Two real runs from the scenario suite (times are offsets from the start; model calls and most tool calls are left out for space). The first is scenario S1 on my Footnote repository, from the goal to the VEX statements, with a scripted owner approving: the sweep finds 11 cases, Scout queues the 2 critical ones, Vera analyses both in parallel, her critic sends one answer back, Mend skips the upgrades because nothing is affected, and Iris's statements wait for approval.</p>
 <pre class="trace">{{trace_excerpt}}</pre>
-<p>The second is scenario S6: a case that needs a fix, with CI made to fail. Mend's first choice fails, Warden replans, the plan check gives Mend a second attempt, the second version fails too, and Herald holds the case for a person instead of opening a pull request that breaks the build.</p>
+<p>The second is scenario S6: a case that needs a fix, with CI made to fail. Mend's first choice fails, Warden replans, the plan check gives Mend a second attempt, the second version fails too, and Iris holds the case for a person instead of opening a pull request that breaks the build.</p>
 <pre class="trace">{{trace_excerpt2}}</pre>
 
 <h1 id="why">11. Why agents, not a chatbot or a fixed workflow</h1>
@@ -26,8 +26,8 @@
 
 <h1 id="limitations">12. Limitations and improvements</h1>
 <ul>
-<li><b>Indirect reachability.</b> Trace misses vulnerable code reached only through a framework (Flask calling Werkzeug's parser on every request). A call graph (e.g. PyCG, or a language server) would give it the paths it now has to guess.</li>
-<li><b>Small free models.</b> The frontier agents in the VEX-Bench paper reach about 80% F1; Trace runs on free Flash-Lite models within daily quotas. A stronger model for the final judgement only, or self-consistency (several samples, majority vote), would help at modest cost.</li>
+<li><b>Indirect reachability.</b> Vera misses vulnerable code reached only through a framework (Flask calling Werkzeug's parser on every request). A call graph (e.g. PyCG, or a language server) would give her the paths she now has to guess.</li>
+<li><b>Small free models.</b> The frontier agents in the VEX-Bench paper reach about 80% F1; Vera runs on free Flash-Lite models within daily quotas. A stronger model for the final judgement only, or self-consistency (several samples, majority vote), would help at modest cost.</li>
 <li><b>Python and npm.</b> The live desk handles npm and PyPI (Go manifests are read, Go analysis is untested); Java is out of scope.</li>
 <li><b>Verification is as good as the project's tests.</b> A project without tests is only checked for installing and building.</li>
 <li><b>Quotas.</b> The free tiers cap how many cases are analysed per day; the scheduled watch spreads the work, and the cache avoids paying twice.</li>

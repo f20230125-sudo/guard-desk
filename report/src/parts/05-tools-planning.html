@@ -4,20 +4,20 @@
 <table>
 <tr><th>Tool</th><th>Kind</th><th>Used by</th><th>What it does</th></tr>
 <tr><td>Manifest reader</td><td>knowledge</td><td>Scout</td><td>package-lock v1-3, package.json, uv/poetry/Pipfile locks, requirements, pyproject, go.mod</td></tr>
-<tr><td>OSV batch query and lookup</td><td>knowledge</td><td>Scout, Trace</td><td>Which advisories touch an installed version; affected ranges, references</td></tr>
-<tr><td>GitHub advisories</td><td>knowledge</td><td>Scout, Trace</td><td>CWE, CVSS, named vulnerable functions</td></tr>
+<tr><td>OSV batch query and lookup</td><td>knowledge</td><td>Scout, Vera</td><td>Which advisories touch an installed version; affected ranges, references</td></tr>
+<tr><td>GitHub advisories</td><td>knowledge</td><td>Scout, Vera</td><td>CWE, CVSS, named vulnerable functions</td></tr>
 <tr><td>EPSS</td><td>knowledge</td><td>Scout</td><td>Probability of exploitation in 30 days (ranking)</td></tr>
-<tr><td>NVD</td><td>knowledge</td><td>Trace</td><td>Fallback when OSV and GitHub do not know a CVE</td></tr>
+<tr><td>NVD</td><td>knowledge</td><td>Vera</td><td>Fallback when OSV and GitHub do not know a CVE</td></tr>
 <tr><td>Registries (npm, PyPI, Go)</td><td>knowledge</td><td>Mend</td><td>Released versions, yanked/deprecated, peer requirements, source repository</td></tr>
 <tr><td>Release notes</td><td>knowledge</td><td>Mend</td><td>GitHub releases or CHANGELOG sections between two versions</td></tr>
-<tr><td>Code search, read file, find imports</td><td>knowledge</td><td>Trace</td><td>On an unpacked snapshot; every hit is a citable path:line</td></tr>
-<tr><td>Who uses it</td><td>knowledge</td><td>Trace</td><td>Which of the project's own dependencies pull the affected package in (registry metadata), and where the project imports them: the path for indirect use, such as Flask running Werkzeug</td></tr>
-<tr><td>Retrieval</td><td>knowledge</td><td>Trace</td><td>Hybrid search over the case corpus and the knowledge base</td></tr>
+<tr><td>Code search, read file, find imports</td><td>knowledge</td><td>Vera</td><td>On an unpacked snapshot; every hit is a citable path:line</td></tr>
+<tr><td>Who uses it</td><td>knowledge</td><td>Vera</td><td>Which of the project's own dependencies pull the affected package in (registry metadata), and where the project imports them: the path for indirect use, such as Flask running Werkzeug</td></tr>
+<tr><td>Retrieval</td><td>knowledge</td><td>Vera</td><td>Hybrid search over the case corpus and the knowledge base</td></tr>
 <tr><td>CVSS 3.x calculator</td><td>capability</td><td>Scout</td><td>Base score from a vector (FIRST specification); tested against published scores</td></tr>
 <tr><td>Version resolver</td><td>capability</td><td>Mend</td><td>Semver/PEP 440 ordering, OSV range checks, smallest safe upgrade, bump kind</td></tr>
 <tr><td>Plan validator</td><td>capability</td><td>Warden</td><td>Rejects invalid plans before they run</td></tr>
 <tr><td>CI verification</td><td>action</td><td>Mend</td><td>Dispatches a GitHub Actions job that applies the upgrade and runs the project's install, build, lint and tests</td></tr>
-<tr><td>Pull request, OpenVEX statement</td><td>action (approval-gated)</td><td>Herald</td><td>Branch, commit and pull request; or a signed-off "not affected" statement</td></tr>
+<tr><td>Pull request, OpenVEX statement</td><td>action (approval-gated)</td><td>Iris</td><td>Branch, commit and pull request; or a signed-off "not affected" statement</td></tr>
 </table>
 <p>Every tool call goes through one HTTP layer with timeouts, polite retries on 429/5xx, conditional requests (an unchanged repository costs nothing), and fault switches used by the evaluation (<code>osv_down</code>, <code>ci_fail</code>, <code>gemini_429</code>, ...). A failed tool returns a readable message the agent can reason about ("TOOL FAILED: ... decide whether another tool can get this"), rather than crashing the run.</p>
 </section>
@@ -36,16 +36,16 @@
 <table>
 <tr><th>Event</th><th>What happens</th></tr>
 <tr><td>Scout's sweep or triage finds cases</td><td>Replan: analysis tasks per queued case, in parallel</td></tr>
-<tr><td>Trace: not affected</td><td>Fix task skipped; review becomes a VEX statement</td></tr>
+<tr><td>Vera: not affected</td><td>Fix task skipped; review becomes a VEX statement</td></tr>
 <tr><td>CI fails on the chosen version</td><td>Version recorded as tried; replan: next candidate or ask the owner</td></tr>
 <tr><td>Owner sends the plan back or rejects a write</td><td>Replan with the owner's reason; optionally a new standing order</td></tr>
 <tr><td>A tool or model fails</td><td>The agent works around it or the task fails cleanly; replan around the failure</td></tr>
-<tr><td>Herald sends a case back</td><td>Replan: the missing step for that case</td></tr>
+<tr><td>Iris sends a case back</td><td>Replan: the missing step for that case</td></tr>
 </table>
 <p>Replans are budgeted (three per run), each run has budgets for model and tool calls, and every plan version is kept with the reason for it. Section 10 shows a real trace.</p>
 
 <h2 id="hitl">6.4 Human in the loop</h2>
 <p>The run pauses with LangGraph's <code>interrupt()</code> at four kinds of points: Warden's questions; the first plan (approve, drop tasks, or send back with a reason); a decision when no acceptable upgrade exists; and every write. A pull request or VEX statement can be approved, edited first, or rejected with a reason that Warden replans with and that can become a standing order. On the site these are the "waiting for you" cards; visitors see them but only the owner (passcode session) can answer.</p>
-<p><b>Auto mode</b> is the owner's choice to step back from the first two kinds. When it is on, the scheduled watch picks the repository with the most unchecked critical and high alerts (not one it worked on in the last day) and starts a run with no plan review; when Warden would have asked a question it says which default it chose instead, in the log. The writes do not change: every pull request or statement still stops at the write gate, and Herald says plainly that the team wants to push it to GitHub and is waiting for a yes.</p>
+<p><b>Auto mode</b> is the owner's choice to step back from the first two kinds. When it is on, the scheduled watch picks the repository with the most unchecked critical and high alerts (not one it worked on in the last day) and starts a run with no plan review; when Warden would have asked a question it says which default it chose instead, in the log. The writes do not change: every pull request or statement still stops at the write gate, and Iris says plainly that the team wants to push it to GitHub and is waiting for a yes.</p>
 <div class="box stop"><span class="tag">The write gate</span><p>The only function that changes anything outside the desk re-reads the approval record from the database and refuses without an approved one, even if the graph reached it some other way. Dry-run is on by default: approving rehearses the pull request without sending it. <code>tests/test_safety.py</code> proves both.</p></div>
 </section>

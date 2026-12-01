@@ -26,9 +26,9 @@ function plainCaption(e) {
   }
   if (e.kind === "handoff") {
     const m = t.match(/^Warden hands (\w+) of (.+) to (\w+)\.$/);
-    if (m) return { sweep: "Scout checks the repository", triage: "Scout sorts the alerts", analyse: "Trace takes an alert", fix: "Mend looks for a safe upgrade", review: "Herald writes it up", report: "Warden sums up" }[m[1]] ?? null;
-    const tr = t.match(/^Trace takes (\S+) on/);
-    if (tr) return `Trace investigates ${tr[1]}`;
+    if (m) return { sweep: "Scout checks the repository", triage: "Scout sorts the alerts", analyse: "Vera takes an alert", fix: "Mend looks for a safe upgrade", review: "Iris writes it up", report: "Warden sums up" }[m[1]] ?? null;
+    const tr = t.match(/^(?:Vera|Trace) takes (\S+) on/);
+    if (tr) return `Vera investigates ${tr[1]}`;
     if (t.includes("GitHub Actions worker")) return "The heavy work moves to the GitHub worker";
     return null;
   }
@@ -39,15 +39,15 @@ function plainCaption(e) {
     return `Verdict on ${adv}: harmless, because ${JUST[v.justification] ?? "the risky part is never used"}`;
   }
   if (e.kind === "reflect") return t.startsWith("Accepted") || t.startsWith("Out of steps") ? "Not fully sure: flagged for a person" : "Its critic sends the answer back for more evidence";
-  if (e.kind === "approval") return t.startsWith("Waiting for you") ? "Herald asks Uzair before anything is written" : null;
+  if (e.kind === "approval") return t.startsWith("Waiting for you") ? "Iris asks Uzair before anything is written" : null;
   if (e.kind === "done") return "Done";
   if (e.kind === "say") {
     const n = t.match(/^Checked (\d+) repositor.*?(\d+) open/);
     if (n) return "Scout checks the repository against the advisory databases";
     const s = t.match(/^(\d+) open cases: (\d+) set aside.*?(\d+) ranked/);
     if (s) return `Scout sorts ${s[1]} alerts: ${s[2]} too minor or test-only, ${s[3]} ranked`;
-    if (/^(Queued|Triage by rule)/.test(t)) return "Scout picks the most urgent for Trace";
-    if (t.includes("nothing to upgrade")) return "Mend: nothing to upgrade, Trace showed it is harmless";
+    if (/^(Queued|Triage by rule)/.test(t)) return "Scout picks the most urgent for Vera";
+    if (t.includes("nothing to upgrade")) return "Mend: nothing to upgrade, Vera showed it is harmless";
     return null;
   }
   return null;
@@ -57,8 +57,8 @@ const CHAPTERS = [
   { key: "pick", title: "Pick a repository", sub: "One click on the Live page", agent: null, voice: null },
   { key: "plan", title: "Warden plans", sub: "The goal becomes orders and a plan", agent: "warden", voice: "warden_hi" },
   { key: "scout", title: "Scout finds the alerts", sub: "Every dependency against the advisory databases", agent: "scout", voice: "scout_hi" },
-  { key: "trace", title: "Trace checks what matters", sub: "Reading the code, citing every line", agent: "trace", voice: "trace_panic" },
-  { key: "herald", title: "Nothing reaches GitHub without a yes", sub: "Herald writes it up and asks", agent: "herald", voice: "herald_yes" },
+  { key: "trace", title: "Vera checks what matters", sub: "Reading the code, citing every line", agent: "trace", voice: "trace_panic" },
+  { key: "herald", title: "Nothing reaches GitHub without a yes", sub: "Iris writes it up and asks", agent: "herald", voice: "herald_yes" },
   { key: "evidence", title: "The evidence", sub: "Every claim checked against what was read", agent: "trace", voice: "trace_cite" },
 ];
 
@@ -121,8 +121,8 @@ export function buildDemo({ frames, marks, events, take, voices, lines }) {
     pick: markAt(/^fix section/) ?? tFix - 1,
     plan: firstCap(/Warden (reads|writes)/, "warden"),
     scout: firstCap(/^Scout/, "scout"),
-    trace: firstCap(/^Trace/, "trace"),
-    herald: firstCap(/Herald asks/, "herald") ?? firstCap(/Herald/, "warden"),
+    trace: firstCap(/^Vera/, "trace"),
+    herald: firstCap(/Iris asks/, "herald") ?? firstCap(/Iris/, "warden"),
     evidence: tCase != null ? tCase + 1.5 : null, // where the kept part of the case page begins
   };
 

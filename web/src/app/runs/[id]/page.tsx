@@ -41,7 +41,7 @@ export default function RunPage({ params }: { params: Promise<{ id: string }> })
         </p>
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <section className="panel overflow-hidden" aria-label="Trace">
+        <section className="panel overflow-hidden" aria-label="Every step">
           <h2 className="eyebrow px-5 pt-4">Every step ({data.events.length})</h2>
           <ol className="mt-2">
             {data.events.map((e) => (

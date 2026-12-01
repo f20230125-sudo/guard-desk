@@ -52,8 +52,12 @@ export function agentColor(agent: string): string {
   return ["warden", "scout", "trace", "mend", "herald"].includes(agent) ? `var(--agent-${agent})` : "var(--fg-faint)";
 }
 
+/** Display names. Ids stay fixed ("trace", "herald"); on 1 Dec 2026 the analyst became Vera and
+ *  the liaison became Iris (both speak with women's voices). */
+export const AGENT_NAMES: Record<string, string> = { warden: "Warden", scout: "Scout", trace: "Vera", mend: "Mend", herald: "Iris" };
+
 export function agentName(agent: string): string {
-  return agent ? agent[0].toUpperCase() + agent.slice(1) : "Desk";
+  return agent ? (AGENT_NAMES[agent] ?? agent[0].toUpperCase() + agent.slice(1)) : "Desk";
 }
 
 export const AGENT_ORDER: AgentId[] = ["warden", "scout", "trace", "mend", "herald"];
@@ -72,11 +76,11 @@ export function justificationText(j: string): string {
 
 const CASE_STATUS: Record<string, string> = {
   open: "Open",
-  queued: "Queued for Trace",
-  analysing: "Trace is analysing",
+  queued: "Queued for Vera",
+  analysing: "Vera is analysing",
   analysed: "Analysed",
   fixing: "Mend is verifying a fix",
-  fixed_pending_review: "Waiting for Herald",
+  fixed_pending_review: "Waiting for Iris",
   awaiting_approval: "Waiting for you",
   blocked: "Blocked: needs a decision",
   pr_open: "Pull request open",

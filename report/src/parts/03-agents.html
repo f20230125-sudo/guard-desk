@@ -6,23 +6,24 @@
 <tr><th>Agent</th><th>Responsibility</th><th>Tools</th><th>Typed answer</th></tr>
 <tr><td><b>Warden</b><br>coordinator</td><td>Goal to standing orders; clarifying questions; the plan; replanning</td><td>repository list, current orders, open cases</td><td><code>Intake</code> (orders, questions, assumptions), <code>Plan</code> (tasks, dependencies)</td></tr>
 <tr><td><b>Scout</b><br>watcher</td><td>Sweep manifests and lockfiles, match advisories, open and close cases, triage against the orders</td><td>GitHub (or git), OSV batch, GHSA, EPSS, registries</td><td><code>Triage</code> (queue, defer with reasons)</td></tr>
-<tr><td><b>Trace</b><br>analyst</td><td>Is the repository really affected? Trigger conditions checked in the code, with citations</td><td>case brief, fix changes, retrieval, grep, read file, imports, declarations, overview</td><td><code>Verdict</code> (status, justification, conditions, claims, citations)</td></tr>
+<tr><td><b>Vera</b><br>analyst</td><td>Is the repository really affected? Trigger conditions checked in the code, with citations</td><td>case brief, fix changes, retrieval, grep, read file, imports, declarations, overview</td><td><code>Verdict</code> (status, justification, conditions, claims, citations)</td></tr>
 <tr><td><b>Mend</b><br>engineer</td><td>Smallest safe upgrade under the orders; release notes; CI verification; retry on failure</td><td>upgrade candidates, release notes, peer requirements, CI</td><td><code>FixChoice</code> (version, bump, risks, citations)</td></tr>
-<tr><td><b>Herald</b><br>liaison</td><td>Review, then a pull request or an OpenVEX statement; send back if something is missing</td><td>case file, OpenVEX writer, pull request (gated)</td><td><code>Review</code> (action, title, body, concerns)</td></tr>
+<tr><td><b>Iris</b><br>liaison</td><td>Review, then a pull request or an OpenVEX statement; send back if something is missing</td><td>case file, OpenVEX writer, pull request (gated)</td><td><code>Review</code> (action, title, body, concerns)</td></tr>
 </table>
+<p class="cap">In the code Vera's id is <code>trace</code> (<code>guard/agents/trace.py</code>) and Iris's is <code>herald</code>; the database, URLs and file names use the ids.</p>
 
 <h2 id="collab">3.1 How they collaborate</h2>
 <ul>
-<li><b>Trace gates Mend.</b> A <em>not affected</em> verdict cancels the fix task; Herald writes a VEX statement instead.</li>
+<li><b>Vera gates Mend.</b> A <em>not affected</em> verdict cancels the fix task; Iris writes a VEX statement instead.</li>
 <li><b>Mend and Warden.</b> A failed CI run records the version as tried and triggers a replan; Mend picks the next candidate or Warden asks the owner.</li>
-<li><b>Herald can send back.</b> A review that finds a gap returns the case to Trace or Mend.</li>
+<li><b>Iris can send back.</b> A review that finds a gap returns the case to Vera or Mend.</li>
 <li><b>Scout feeds Warden.</b> The cases Scout queues become new tasks in a replanned version of the plan; independent cases run in parallel.</li>
 <li><b>The owner's feedback becomes memory.</b> A rejection marked "remember" is written into the standing orders that every later plan reads.</li>
 </ul>
 
 <h2 id="loop">3.2 The agent loop and reflection</h2>
 <p>An agent is a loop: the model sees its persona, the task and its tools; it calls tools; the results come back as messages; it ends by calling <code>submit</code> with an answer that must validate against its schema. Each step's model call can fall back to another free model (section 7.1), every tool call is logged, and everything the agent reads is kept as evidence.</p>
-<p>Before an answer is accepted, a deterministic <b>critic</b> checks it (reflection, as in the course's Reflexion paper). For Trace:</p>
+<p>Before an answer is accepted, a deterministic <b>critic</b> checks it (reflection, as in the course's Reflexion paper). For Vera:</p>
 <ul>
 <li>An <em>affected</em> verdict must cite at least one place in the repository's own code where a trigger condition is met. A verdict that rests on the version or the manifest alone is sent back: being installed is not being exposed.</li>
 <li><em>Code not present</em> is refused when the package is declared in a manifest; the right answer is then <em>code not reachable</em> or a configuration/environment reason.</li>
@@ -31,8 +32,8 @@
 <li>If the advisory itself names a workaround (for example "make sure <code>sharp</code> is 0.35.5 or later"), an <em>affected</em> verdict must show it checked whether the repository already meets it.</li>
 </ul>
 <p>The critique goes back to the agent as a tool result; it investigates further and submits again. After two critiques an answer that still fails a check is kept but not trusted: its confidence is capped at 0.5 and the failed check becomes an open question on the case page, so a person looks at it.</p>
-<p>Herald has a critic too: every citation in a pull request or VEX statement must be one of the citations Trace's checker accepted, and a not-affected statement must cite at least one. A live draft had claimed where an application is deployed, with nothing to support it; that claim can no longer get through.</p>
-<p>Two more rules came from studying where Trace was wrong. A condition marked as met is about this repository, so it must cite the repository (code, configuration or lockfile), not only the advisory: the advisory says what is needed, only the repository can show it is there. And each weakness class has its own first question, the one an analyst would ask before anything else. The case brief shows it, and the critic refuses an <em>affected</em> verdict that has not answered it:</p>
+<p>Iris has a critic too: every citation in a pull request or VEX statement must be one of the citations Vera's checker accepted, and a not-affected statement must cite at least one. A live draft had claimed where an application is deployed, with nothing to support it; that claim can no longer get through.</p>
+<p>Two more rules came from studying where Vera was wrong. A condition marked as met is about this repository, so it must cite the repository (code, configuration or lockfile), not only the advisory: the advisory says what is needed, only the repository can show it is there. And each weakness class has its own first question, the one an analyst would ask before anything else. The case brief shows it, and the critic refuses an <em>affected</em> verdict that has not answered it:</p>
 <table>
 <tr><th>Weakness (CWE)</th><th>What has to be true, beyond the version</th></tr>
 <tr><td>Request smuggling (CWE-444)</td><td>A front-end proxy in front of the server that parses requests differently</td></tr>
@@ -41,6 +42,6 @@
 <tr><td>Debug features (CWE-489)</td><td>Debug mode on by default, not only behind a flag</td></tr>
 <tr><td>Path traversal (CWE-22)</td><td>User input reaching the path that is opened</td></tr>
 </table>
-<p>Trace is also told that a library or framework is affected when its own code carries outside input to the flaw (a web framework that hands every request body to a vulnerable parser is the path every application uses), which a small model otherwise tends to dismiss as "just a library".</p>
-<p>The workaround rule came from the live desk, not from the benchmark. On 30 November Trace marked my portfolio site <em>affected</em> by the critical Next.js image-optimiser advisory, while marking two other sites with the same Next.js version <em>not affected</em> because their lockfiles already had the patched <code>sharp</code>. The portfolio lockfile has the same patched <code>sharp</code>. The critic had objected twice, and the third answer was accepted without a check; both gaps are now closed, and the re-run gives <em>not affected</em> because the installed <code>sharp</code> meets the workaround.</p>
+<p>Vera is also told that a library or framework is affected when its own code carries outside input to the flaw (a web framework that hands every request body to a vulnerable parser is the path every application uses), which a small model otherwise tends to dismiss as "just a library".</p>
+<p>The workaround rule came from the live desk, not from the benchmark. On 30 November Vera marked my portfolio site <em>affected</em> by the critical Next.js image-optimiser advisory, while marking two other sites with the same Next.js version <em>not affected</em> because their lockfiles already had the patched <code>sharp</code>. The portfolio lockfile has the same patched <code>sharp</code>. The critic had objected twice, and the third answer was accepted without a check; both gaps are now closed, and the re-run gives <em>not affected</em> because the installed <code>sharp</code> meets the workaround.</p>
 </section>

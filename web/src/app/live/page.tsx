@@ -331,8 +331,8 @@ function FixARepo() {
         Fix a repository with one click
       </h2>
       <p className="mt-2 max-w-[68ch] text-sm leading-relaxed text-muted">
-        Pick one of my repositories and watch all five agents work on it: Warden plans, Scout finds the alerts, Trace checks which ones really matter,
-        Mend finds safe upgrades and Herald writes it up. It runs in dry-run, so nothing is written to GitHub, and anything that would be waits for my
+        Pick one of my repositories and watch all five agents work on it: Warden plans, Scout finds the alerts, Vera checks which ones really matter,
+        Mend finds safe upgrades and Iris writes it up. It runs in dry-run, so nothing is written to GitHub, and anything that would be waits for my
         approval. Visitors can start three a day (the models run on free quotas).
       </p>
       {busy && (

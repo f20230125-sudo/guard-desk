@@ -87,7 +87,7 @@ await scrollTo(0, 600);
 await go("/brief");
 await say("The Brief page maps every requirement of the assignment to where it can be seen.", 5000);
 await scrollTo(900);
-await say("The architecture: Warden plans, Scout finds alerts, Trace checks them, Mend upgrades, Herald writes it up.", 6000);
+await say("The architecture: Warden plans, Scout finds alerts, Vera checks them, Mend upgrades, Iris writes it up.", 6000);
 
 await go("/live");
 await say("The Live page: the team's office. Bubbles show what each agent is doing, from the live log.", 6000);
@@ -124,7 +124,7 @@ const quality = (c) => {
 };
 const judged = cases.filter((c) => c.verdict?.claims?.length).sort((a, b) => quality(b) - quality(a))[0] ?? cases[0];
 await go(`/cases/${judged.id}`);
-await say("A case: one advisory meeting one repository. Trace lists the advisory's trigger conditions and checks each one.", 6500);
+await say("A case: one advisory meeting one repository. Vera lists the advisory's trigger conditions and checks each one.", 6500);
 await scrollTo(700);
 await say("Every claim cites the advisory, the upstream fix, or a file and line it actually read. A checker verifies each citation.", 7000);
 const runs = await getJson(`${API}/api/runs?limit=40`);
@@ -135,7 +135,7 @@ await scrollTo(1400);
 await say("When a model is busy or out of quota, the router falls back to another, and the plan changes when the situation does.", 7000);
 
 await go("/bench");
-await say("Evaluation: Trace's judgement scored on VEX-Bench, 75 real cases labelled by security experts, against version matching.", 7000);
+await say("Evaluation: Vera's judgement scored on VEX-Bench, 75 real cases labelled by security experts, against version matching.", 7000);
 await scrollTo("#scenarios");
 await say("And scenarios: changing requirements, missing information, tool and model failures, conflicting sources, prompt injection.", 7000);
 
@@ -157,7 +157,7 @@ if (fixUrl) {
     await sleep(3000);
   }
   await scrollTo("#result", 1500);
-  await say("Done: what Trace concluded, what Mend would change, and what Herald asks me to approve. Nothing is written until I say yes.", 8000);
+  await say("Done: what Vera concluded, what Mend would change, and what Iris asks me to approve. Nothing is written until I say yes.", 8000);
 }
 await say("Guard Desk: plan, retrieve, use tools, check itself, adapt, and ask before acting.", 5000);
 await say("", 600);

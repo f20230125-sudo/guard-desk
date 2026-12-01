@@ -137,7 +137,7 @@ function WriteApproval({ a, owner }: { a: Approval; owner: boolean }) {
       ) : (
         <pre tabIndex={0} className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
       )}
-      {review.concerns && review.concerns.length > 0 && <p className="mt-2 text-xs text-muted">Herald&apos;s concerns: {review.concerns.join("; ")}</p>}
+      {review.concerns && review.concerns.length > 0 && <p className="mt-2 text-xs text-muted">Iris&apos;s concerns: {review.concerns.join("; ")}</p>}
       {a.case_id && (
         <p className="mt-2 text-xs">
           <Link href={`/cases/${a.case_id}`} className="underline underline-offset-4">The evidence for this case</Link>
