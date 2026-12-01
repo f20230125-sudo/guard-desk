@@ -103,7 +103,7 @@ if (MODE.startsWith("demo")) {
     ["demo-case", /^case /],
     ["demo-floor", /^floor/],
   ]
-    .map(([clip, re]) => (clips[clip] && at(re) ? { clip, dir: clips[clip].dir, frames: clips[clip].frames, t0: at(re).t } : null))
+    .map(([clip, re]) => (clips[clip] && clips[clip].take === path.basename(takeDir) && at(re) ? { clip, dir: clips[clip].dir, frames: clips[clip].frames, t0: at(re).t } : null))
     .filter(Boolean);
   console.log("re-shot stretches:", demo.redo.map((r) => `${r.clip}@${r.t0.toFixed(1)}`).join(", ") || "none");
   config.demo = demo;

@@ -53,27 +53,31 @@
   "frames": 276,
   "fps": 60,
   "width": 2400,
-  "height": 1350
+  "height": 1350,
+  "take": "2026-12-01T09-33-02-371Z"
  },
  "demo-room": {
   "dir": "demo-room",
   "frames": 528,
   "fps": 60,
   "width": 2400,
-  "height": 1350
+  "height": 1350,
+  "take": "2026-12-01T09-33-02-371Z"
  },
  "demo-case": {
   "dir": "demo-case",
   "frames": 684,
   "fps": 60,
   "width": 2400,
-  "height": 1350
+  "height": 1350,
+  "take": "2026-12-01T09-33-02-371Z"
  },
  "demo-floor": {
   "dir": "demo-floor",
   "frames": 732,
   "fps": 60,
   "width": 2400,
-  "height": 1350
+  "height": 1350,
+  "take": "2026-12-01T09-33-02-371Z"
  }
 }

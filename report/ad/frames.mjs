@@ -135,7 +135,7 @@ for (const name of wanted) {
     await page.screenshot({ path: path.join(dir, `${String(i).padStart(5, "0")}.jpg`), type: "jpeg", quality: 92 });
   }
   await page.close();
-  meta[name] = { dir: name, frames, fps: FPS, width: W * 1.5, height: H * 1.5 };
+  meta[name] = { dir: name, frames, fps: FPS, width: W * 1.5, height: H * 1.5, ...(name.startsWith("demo-") ? { take: process.env.DEMO_TAKE } : {}) };
   console.log(name, frames, "frames in", ((Date.now() - t0) / 1000).toFixed(0), "s");
   writeFileSync(metaPath, JSON.stringify(meta, null, 1));
 }

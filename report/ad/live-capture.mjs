@@ -6,6 +6,7 @@
 //   node live-capture.mjs <repo>      -> takes/<stamp>/frames/*.jpg, frames.json, marks.json, take.json
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
@@ -21,7 +22,8 @@ const FR = path.join(DIR, "frames");
 mkdirSync(FR, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const browser = await chromium.launch();
+// the GPU draws the 3D room: in software it managed about 7 frames a second during a run
+const browser = await chromium.launch({ args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1.5, colorScheme: "dark" });
 await page.addInitScript(() => {
   try {
@@ -40,13 +42,14 @@ const mark = (label) => {
   marks.push({ t, label });
   console.log(`${t.toFixed(1)}s  ${label}`);
 };
-cdp.on("Page.screencastFrame", async ({ data, metadata, sessionId }) => {
+const writes = [];
+cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
   if (t0 === null) t0 = Date.now();
-  const n = frames.length;
-  const file = `${String(n).padStart(6, "0")}.jpg`;
-  writeFileSync(path.join(FR, file), Buffer.from(data, "base64"));
+  // acknowledge first, so Chrome sends the next frame while this one is saved
+  cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  const file = `${String(frames.length).padStart(6, "0")}.jpg`;
   frames.push({ file, ts: metadata.timestamp });
-  await cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  writes.push(writeFile(path.join(FR, file), Buffer.from(data, "base64")));
 });
 await page.goto(SITE + "/live", { waitUntil: "networkidle" });
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 2400, maxHeight: 1350, everyNthFrame: 1 });
@@ -54,16 +57,25 @@ await sleep(1500);
 mark("live page");
 await sleep(3500);
 
-// smooth scrolling, in small steps so the screencast sees the motion
+// smooth scrolling, one step per screen refresh inside the page (not one per round trip from
+// here, which gave about 25 uneven steps a second)
 async function scrollTo(y, ms = 1800) {
-  const from = await page.evaluate(() => window.scrollY);
-  const steps = Math.max(1, Math.round(ms / 16));
-  for (let i = 1; i <= steps; i++) {
-    const k = i / steps;
-    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-    await page.evaluate((y) => window.scrollTo(0, y), from + (y - from) * e);
-    await sleep(16);
-  }
+  await page.evaluate(
+    ({ y, ms }) =>
+      new Promise((done) => {
+        const from = window.scrollY;
+        const start = performance.now();
+        const step = (now) => {
+          const k = Math.min(1, (now - start) / ms);
+          const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+          window.scrollTo(0, from + (y - from) * e);
+          if (k < 1) requestAnimationFrame(step);
+          else done();
+        };
+        requestAnimationFrame(step);
+      }),
+    { y, ms },
+  );
 }
 
 // 1. pick the repository, the way a visitor would
@@ -133,6 +145,7 @@ await sleep(3000);
 mark("end");
 
 await cdp.send("Page.stopScreencast");
+await Promise.all(writes);
 await browser.close();
 writeFileSync(path.join(DIR, "frames.json"), JSON.stringify(frames));
 writeFileSync(path.join(DIR, "marks.json"), JSON.stringify(marks, null, 1));
