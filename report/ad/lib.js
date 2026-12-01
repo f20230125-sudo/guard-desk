@@ -48,21 +48,53 @@ function rrect(x, y, w, h, r) {
 
 // ---------- the face (same marks as the site's Face component) ----------
 const MOUTH = { happy: "M16 29q8 8 16 0", normal: "M18 31h12", sad: "M17 34q7-6 14 0", annoyed: "M17 32.5l14-1.5" };
+// Vera and Iris: the same hair, glasses, lashes and blush as the site's faces (dark-theme hair)
+const HAIR = { vera: "#7a5640", iris: "#9a5a43" };
+const WHO = { "#f0b86e": "vera", "#d98ab8": "iris" };
 function face(cx, cy, r, color, { mood = "normal", talking = 0, blink = 0, alpha = 1 } = {}) {
+  const who = WHO[String(color).toLowerCase()];
   g.save();
   g.globalAlpha *= alpha;
   g.translate(cx - r, cy - r);
   g.scale(r / 24, r / 24);
+  if (who === "iris") {
+    g.fillStyle = HAIR.iris;
+    g.fill(new Path2D("M5 46 C1.6 34 1.4 16 8 9 C13 3.4 35 3.4 40 9 C46.6 16 46.4 34 43 46 C40.5 47.4 37 47.4 35.5 46 L35.5 30 L12.5 30 L12.5 46 C11 47.4 7.5 47.4 5 46 Z"));
+  }
+  if (who === "vera") {
+    g.fillStyle = HAIR.vera;
+    g.beginPath(); g.arc(24, 4.2, 4.2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = color; g.lineWidth = 1.6; g.lineCap = "round"; g.stroke(new Path2D("M20.6 7.4 Q24 8.8 27.4 7.4"));
+  }
+  if (who) {
+    // the women's faces sit a little smaller, framed by the hair
+    const k = who === "vera" ? 0.86 : 0.82;
+    g.translate(24, who === "vera" ? 26.5 : 24.5); g.scale(k, k); g.translate(-24, -24);
+  }
   g.beginPath(); g.arc(24, 24, 22, 0, Math.PI * 2);
   g.fillStyle = "#1c1c1f"; g.fill();
   g.lineWidth = talking > 0 ? 3 : 2.2; g.strokeStyle = color; g.stroke();
+  if (who === "vera") { g.fillStyle = HAIR.vera; g.fill(new Path2D("M3.4 24 C3.4 11 12 3.2 24 3.2 C36 3.2 44.6 11 44.6 24 C42.5 16.5 37 11.8 30 10.6 C25 13.6 16 14.6 7.2 17.4 C5.4 19.4 4.2 21.6 3.4 24 Z")); }
+  if (who === "iris") {
+    g.fillStyle = HAIR.iris; g.fill(new Path2D("M3.4 25 C3.4 11 12 3.2 24 3.2 C36 3.2 44.6 11 44.6 25 C43 18.5 39 13.6 33.5 11.6 C27.5 15.4 19 13.6 14.5 10.6 C9.4 13.2 5.6 18.4 3.4 25 Z"));
+    g.save(); g.translate(36.7, 9.5); g.rotate((32 * Math.PI) / 180); g.fillStyle = color; rrect(-3.2, -1.3, 6.4, 2.6, 1.3); g.fill(); g.restore();
+  }
+  const ey = who ? 23 : 21;
   g.fillStyle = FG;
   const eyeH = 1 - blink * 0.9;
-  for (const ex of [18, 30]) { g.beginPath(); g.ellipse(ex, 21, 2.4, 2.4 * eyeH, 0, 0, Math.PI * 2); g.fill(); }
+  for (const ex of [18, 30]) { g.beginPath(); g.ellipse(ex, ey, 2.4, 2.4 * eyeH, 0, 0, Math.PI * 2); g.fill(); }
+  if (who === "iris") { g.strokeStyle = FG; g.lineWidth = 1.2; g.lineCap = "round"; g.lineJoin = "round"; g.stroke(new Path2D("M20.6 21.9 Q18 19.6 15.4 21.9 l-1.1 -0.8 M27.4 21.9 Q30 19.6 32.6 21.9 l1.1 -0.8")); }
+  if (who) {
+    g.save(); g.globalAlpha *= 0.22; g.fillStyle = color;
+    for (const bx of [12.6, 35.4]) { g.beginPath(); g.arc(bx, 29, 2.9, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+  }
+  if (who === "vera") { g.strokeStyle = FG; g.lineWidth = 1.3; g.stroke(new Path2D("M22.6 23 a4.6 4.6 0 1 1 -9.2 0 a4.6 4.6 0 1 1 9.2 0 Z M34.6 23 a4.6 4.6 0 1 1 -9.2 0 a4.6 4.6 0 1 1 9.2 0 Z M22.6 22.4 Q24 21.3 25.4 22.4")); }
   if (talking > 0) {
-    g.beginPath(); g.ellipse(24, 31, 5, 1 + 3 * talking, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = FG; g.beginPath(); g.ellipse(24, who ? 32 : 31, 5, 1 + 3 * talking, 0, 0, Math.PI * 2); g.fill();
   } else {
     g.strokeStyle = FG; g.lineWidth = 2; g.lineCap = "round";
+    if (who) g.translate(0, 1.5);
     g.stroke(new Path2D(MOUTH[mood] || MOUTH.normal));
   }
   g.restore();
