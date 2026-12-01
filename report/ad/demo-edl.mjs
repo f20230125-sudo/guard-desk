@@ -89,7 +89,9 @@ export function buildDemo({ frames, marks, events, take, voices, lines }) {
   // a short look at the Live page (the room), then real time from the Fix section on
   const tLive = Math.max(0, markAt(/^live page/) ?? 0);
   const tSection = markAt(/^fix section/) ?? tFix - 1;
-  const keep = [[tLive, tLive + 7], [Math.max(tLive, tSection - 2), tRun + 6]];
+  const keep = [[tLive, tLive + 4], [Math.max(tLive, tSection - 2), tRun + 6]];
+  // the take can name when the 3D room fills the frame: twelve seconds of it, in real time
+  if (take?.room_at != null) keep.push([tLive + take.room_at, tLive + take.room_at + 12]);
   for (const s of moments) keep.push([s - KEEP_BEFORE, s + KEEP_AFTER]);
   keep.push([tEnd - 1, tEnd + 7]);
   if (tCase != null) keep.push([tCase + 1.5, tCase + 11]);
