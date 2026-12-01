@@ -62,6 +62,14 @@ export default function ReposPage() {
                     <Link href={`/cases?repo=${encodeURIComponent(name)}`} className="rounded-full border border-line px-2.5 py-1 text-xs hover:bg-surface-2">
                       Cases
                     </Link>
+                    <a
+                      href={`/api/vex?repo=${encodeURIComponent(r.id)}&download=1`}
+                      download={`${name}.openvex.json`}
+                      title="Every verdict for this repository as an OpenVEX document"
+                      className="rounded-full border border-line px-2.5 py-1 text-xs hover:bg-surface-2"
+                    >
+                      VEX
+                    </a>
                     <button
                       type="button"
                       onClick={() => router.push(fixUrl(r.id))}

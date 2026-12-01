@@ -126,3 +126,43 @@ def requires(ecosystem: str, name: str) -> list[str]:
         latest = (data.get("dist-tags") or {}).get("latest")
         return list((((data.get("versions") or {}).get(latest) or {}).get("dependencies") or {}).keys())
     return []
+
+
+def adoption(pkg: PackageInfo, version: str | None) -> dict | None:
+    """How settled a release is: its age, and (npm) its share of last week's downloads.
+
+    A version out for a few days with almost nobody on it is a riskier upgrade than one that has
+    been out for months and most of the ecosystem runs; Mend weighs this next to the fix itself.
+    """
+    if not version:
+        return None
+    from datetime import UTC, datetime
+
+    out: dict = {"version": version}
+    when = pkg.released.get(version)
+    if when:
+        try:
+            t = datetime.fromisoformat(when.replace("Z", "+00:00"))
+            out["released"] = t.date().isoformat()
+            out["age_days"] = (datetime.now(UTC) - (t if t.tzinfo else t.replace(tzinfo=UTC))).days
+        except ValueError:
+            pass
+    if pkg.ecosystem == "npm":
+        try:
+            data = http.get_json(
+                "npm", f"https://api.npmjs.org/versions/{quote(pkg.name, safe='@')}/last-week", log=False
+            )
+            dl = data.get("downloads") or {}
+            total = sum(dl.values()) or 0
+            if total:
+                out["share_of_weekly_downloads"] = round(dl.get(version, 0) / total, 4)
+                out["weekly_downloads"] = dl.get(version, 0)
+        except http.ToolUnavailable:
+            pass
+    age = out.get("age_days")
+    share = out.get("share_of_weekly_downloads")
+    if age is not None and age < 3:
+        out["note"] = "Released in the last three days: newer than most of the ecosystem has tried."
+    elif share is not None and share < 0.001 and (age or 0) < 30:
+        out["note"] = "Few people run this release yet."
+    return out

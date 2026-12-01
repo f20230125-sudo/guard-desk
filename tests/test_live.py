@@ -254,3 +254,69 @@ def test_recap_merges_two_findings_with_the_same_outcome():
     )
     assert sum("site (next)" in line for line in lines) == 1
     assert any("2 alerts" in line for line in lines)
+
+
+def test_vex_export_is_openvex():
+    from sqlalchemy import insert
+
+    from guard import db, vex_export
+
+    with db.tx() as conn:
+        conn.execute(insert(db.repos).values(id="me/site", default_branch="main"))
+        conn.execute(
+            insert(db.advisories).values(id="GHSA-a", aliases=["CVE-2025-1"], summary="s", severity="high", data={})
+        )
+        conn.execute(insert(db.advisories).values(id="GHSA-b", aliases=[], summary="s", severity="high", data={}))
+        conn.execute(insert(db.advisories).values(id="GHSA-c", aliases=[], summary="s", severity="low", data={}))
+        v = {
+            "status": "not_affected",
+            "justification": "code_not_reachable",
+            "confidence": 0.9,
+            "summary": "Never called.",
+            "claims": [{"text": "x", "citations": ["src/a.ts:3"]}],
+        }
+        conn.execute(
+            insert(db.cases).values(
+                id="c1",
+                repo="me/site",
+                ecosystem="npm",
+                package="@scope/pkg",
+                version="1.0.0",
+                advisory="GHSA-a",
+                severity="high",
+                verdict=v,
+            )
+        )
+        conn.execute(
+            insert(db.cases).values(
+                id="c2",
+                repo="me/site",
+                ecosystem="PyPI",
+                package="Flask",
+                version="2.0",
+                advisory="GHSA-b",
+                severity="high",
+                verdict={"status": "affected", "justification": "vulnerable", "confidence": 0.8},
+                fix={"choice": {"version": "2.3.3"}},
+            )
+        )
+        conn.execute(
+            insert(db.cases).values(
+                id="c3",
+                repo="me/site",
+                ecosystem="npm",
+                package="lodash",
+                version="4.0.0",
+                advisory="GHSA-c",
+                severity="low",
+            )
+        )
+    doc = vex_export.document("me/site")
+    assert doc["@context"] == "https://openvex.dev/ns/v0.2.0" and len(doc["statements"]) == 3
+    by = {s["products"][0]["subcomponents"][0]["@id"]: s for s in doc["statements"]}
+    s1 = by["pkg:npm/%40scope/pkg@1.0.0"]
+    assert s1["status"] == "not_affected" and s1["justification"] == "vulnerable_code_not_in_execute_path"
+    assert s1["vulnerability"]["name"] == "CVE-2025-1" and "src/a.ts:3" in s1["status_notes"]
+    assert by["pkg:pypi/flask@2.0"]["status"] == "affected" and "2.3.3" in by["pkg:pypi/flask@2.0"]["action_statement"]
+    assert by["pkg:npm/lodash@4.0.0"]["status"] == "under_investigation"
+    assert all("Not yet reviewed by the owner." in s["status_notes"] for s in doc["statements"])

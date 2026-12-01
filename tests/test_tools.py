@@ -327,3 +327,22 @@ def test_kev_marks_advisories(monkeypatch):
         data["GHSA-x"]["kev"]["cve"] == "CVE-2025-1" and "kev" not in data["GHSA-y"]
     )  # one added, one that left the list
     assert priority.kev_status()["matched"] == 1
+
+
+def test_adoption_names_a_brand_new_release(monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from guard.tools import http, registry
+
+    now = datetime.now(UTC)
+    info = registry.PackageInfo(
+        "npm",
+        "left-pad",
+        ["1.0.0", "1.0.1"],
+        released={"1.0.0": (now - timedelta(days=200)).isoformat(), "1.0.1": (now - timedelta(days=1)).isoformat()},
+    )
+    monkeypatch.setattr(http, "get_json", lambda *a, **k: {"downloads": {"1.0.0": 9990, "1.0.1": 10}})
+    old = registry.adoption(info, "1.0.0")
+    new = registry.adoption(info, "1.0.1")
+    assert old["age_days"] >= 199 and old["share_of_weekly_downloads"] == 0.999 and "note" not in old
+    assert new["age_days"] <= 1 and "last three days" in new["note"]

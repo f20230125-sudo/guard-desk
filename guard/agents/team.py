@@ -186,6 +186,10 @@ def mend_choose(case: dict, advisory: Advisory, orders: dict, tried: list[str]) 
                 "fixed_in_per_advisory": advisory.fixed_in(eco, pkg),
                 "source_repo": info.source_repo,
                 "frozen_by_orders": frozen,
+                # how settled each choice is: its age and how many people already run it
+                "adoption": {
+                    v: registry.adoption(info, v) for v in dict.fromkeys([strict.version, loose.version]) if v
+                },
             }
         )
 
@@ -235,7 +239,9 @@ def mend_choose(case: dict, advisory: Advisory, orders: dict, tried: list[str]) 
     task = (
         f"Case: {case['repo']} has {eco}:{pkg}@{ver}, affected by {advisory.id} ({advisory.severity}). Standing orders: {json.dumps(orders)}.\n"
         "Pick the version to upgrade to. Respect the orders (major upgrades only if allowed; frozen packages are not touched). "
-        "Read the release notes for breaking changes and cite them. If no acceptable version exists, set target_version to null and explain the decision the developer must make."
+        "Read the release notes for breaking changes and cite them. Weigh how settled each choice is (upgrade_candidates gives its age "
+        "and, for npm, its share of last week's downloads): a release out for days that almost nobody runs is a risk worth naming. "
+        "If no acceptable version exists, set target_version to null and explain the decision the developer must make."
     )
     out = run_agent(
         "mend",
@@ -272,6 +278,10 @@ def mend_choose(case: dict, advisory: Advisory, orders: dict, tried: list[str]) 
             ans["blocked_reason"] = "the proposed version failed the version check"
         else:
             ans["bump"] = versions.bump_kind(eco, ver, ans["target_version"])
+            try:  # recorded with the choice, so the case page can show how settled the release is
+                ans["adoption"] = registry.adoption(registry.info(eco, pkg), ans["target_version"])
+            except http.ToolUnavailable:
+                pass
     return ans, ev
 
 

@@ -361,6 +361,22 @@ def get_case(case_id: str) -> dict:
     return out
 
 
+@app.get("/api/vex")
+def vex(repo: str, download: bool = False) -> Response:
+    """One repository's exposure as an OpenVEX document."""
+    from .. import vex_export
+
+    with db.tx() as conn:
+        known = conn.execute(select(db.repos.c.id).where(db.repos.c.id == repo)).first()
+    if not known:
+        raise HTTPException(404, "unknown repository")
+    body = json.dumps(vex_export.document(repo), indent=2, default=str)
+    headers = {"Cache-Control": "no-store"}
+    if download:
+        headers["Content-Disposition"] = f'attachment; filename="{repo.split("/")[-1]}.openvex.json"'
+    return Response(body, media_type="application/json", headers=headers)
+
+
 @app.get("/api/repos")
 def list_repos() -> list[dict]:
     repos = _rows(select(db.repos))

@@ -56,6 +56,9 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
             <Dot status={SEVERITY_STATUS[c.severity] ?? "neutral"} /> {c.severity}
           </span>
           <a href={`https://osv.dev/vulnerability/${c.advisory}`} target="_blank" rel="noopener noreferrer" className="font-mono text-xs underline underline-offset-4">{c.advisory}</a>
+          <a href={`/api/vex?repo=${encodeURIComponent(c.repo)}&download=1`} download className="text-xs underline underline-offset-4" title="Every verdict for this repository as an OpenVEX document">
+            OpenVEX for {shortRepo(c.repo)}
+          </a>
           {c.cvss != null && <span>CVSS {c.cvss}</span>}
           {c.epss != null && <span>EPSS {(c.epss * 100).toFixed(2)}%</span>}
           <VerdictTag c={c} />
@@ -143,6 +146,15 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
               </p>
               <p className="mt-2 text-sm leading-relaxed text-muted">{choice.rationale}</p>
               {choice.breaking_risks?.length > 0 && <p className="mt-2 text-xs text-muted">Risks: {choice.breaking_risks.join("; ")}</p>}
+              {choice.adoption && (
+                <p className="mt-2 text-xs text-muted">
+                  How settled it is: released {choice.adoption.released ?? "?"}
+                  {choice.adoption.age_days != null && ` (${choice.adoption.age_days} days ago)`}
+                  {choice.adoption.share_of_weekly_downloads != null &&
+                    `; ${(choice.adoption.share_of_weekly_downloads * 100).toFixed(1)}% of last week's npm downloads of ${c.package}`}
+                  .{choice.adoption.note && <span className="ml-1 text-fg">{choice.adoption.note}</span>}
+                </p>
+              )}
               {ci && (
                 <p className="mt-3 text-xs text-muted">
                   CI: {ci.status}
