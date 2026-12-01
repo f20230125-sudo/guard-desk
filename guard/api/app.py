@@ -178,18 +178,18 @@ def _model_health(minutes: int = 20) -> dict:
 def _posture() -> dict:
     """Confirmed exposures count fully; unchecked version matches count a little (capped), so a flood of
     unchecked alerts reads as work to do, not as an emergency."""
-    open_ = cases.listing(
-        status=[
-            "open",
-            "queued",
-            "analysing",
-            "analysed",
-            "fixing",
-            "fixed_pending_review",
-            "awaiting_approval",
-            "blocked",
+    # read the cases once: the mood only needs each case's status, severity and verdict
+    with db.tx() as conn:
+        every = [
+            dict(r)
+            for r in conn.execute(
+                select(db.cases.c.status, db.cases.c.severity, db.cases.c.verdict["status"].label("v"))
+            ).mappings()
         ]
-    )
+    for c in every:
+        c["verdict"] = {"status": c.pop("v")} if c.get("v") else None
+    OPEN = {"open", "queued", "analysing", "analysed", "fixing", "fixed_pending_review", "awaiting_approval", "blocked"}
+    open_ = [c for c in every if c["status"] in OPEN]
     confirmed = [c for c in open_ if (c.get("verdict") or {}).get("status") == "affected"]
     unchecked = [c for c in open_ if not c.get("verdict")]
     w = {"critical": 25, "high": 10, "moderate": 3, "low": 1}
@@ -204,7 +204,7 @@ def _posture() -> dict:
         "open": len(open_),
         "confirmed": len(confirmed),
         "unchecked": len(unchecked),
-        "not_affected": sum(1 for c in cases.listing() if (c.get("verdict") or {}).get("status") == "not_affected"),
+        "not_affected": sum(1 for c in every if (c.get("verdict") or {}).get("status") == "not_affected"),
         "by_severity": dict(sev),
     }
 
@@ -257,8 +257,28 @@ def _activity() -> dict:
     return out
 
 
+_FLOOR: dict = {"at": 0.0, "body": None}
+FLOOR_TTL = 3.0  # seconds: open tabs poll every few seconds; they share one read of the database
+
+
+@app.middleware("http")
+async def _fresh_floor_after_writes(request: Request, call_next):
+    """An approval, goal or check changes what the floor shows: the next poll reads it again."""
+    response = await call_next(request)
+    if request.method in ("POST", "DELETE"):
+        _FLOOR["at"] = 0.0
+    return response
+
+
 @app.get("/api/floor")
 def floor(request: Request) -> dict:
+    if _FLOOR["body"] is None or time.time() - _FLOOR["at"] > FLOOR_TTL:
+        _FLOOR["body"] = _floor_body()
+        _FLOOR["at"] = time.time()
+    return {**_FLOOR["body"], "auto": auto.state(), "owner": is_owner(request)}
+
+
+def _floor_body() -> dict:
     today = db.now().replace(hour=0, minute=0, second=0, microsecond=0)
     runs_today = _rows(select(db.runs).where(db.runs.c.started_at >= today))
     counts: Counter = Counter()
@@ -286,7 +306,6 @@ def floor(request: Request) -> dict:
             select(db.approvals).where(db.approvals.c.status == "pending").order_by(db.approvals.c.created_at.desc())
         ),
         "last_sweep": last_sweep[0] if last_sweep else None,
-        "auto": auto.state(),
         "kev": priority.kev_status(),
         "models": _model_health(),
         "activity": {
@@ -294,7 +313,6 @@ def floor(request: Request) -> dict:
             "mood": "annoyed" if (act.get("days") or 0) > ANNOYED_AFTER_DAYS else "happy",
             "annoyed_after_days": ANNOYED_AFTER_DAYS,
         },
-        "owner": is_owner(request),
         "config": settings().public_status(),
     }
 

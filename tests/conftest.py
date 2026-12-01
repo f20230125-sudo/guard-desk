@@ -12,6 +12,8 @@ def fresh_db(tmp_path, monkeypatch):
     monkeypatch.setenv("GUARD_DRY_RUN", "1")
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GUARD_GITHUB_TOKEN", raising=False)
+    # an empty value (not a removed one) so .env cannot fill it back in: tests never call OpenRouter
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
     reset_settings()
     db.reset_engine()
     db.init_db()

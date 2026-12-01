@@ -216,9 +216,25 @@ def listing(status: list[str] | None = None, repos: list[str] | None = None) -> 
         q = q.where(db.cases.c.status.in_(status))
     if repos:
         q = q.where(db.cases.c.repo.in_(repos))
+    A = db.advisories.c
     with db.tx() as conn:
         rows = [dict(r) for r in conn.execute(q).mappings()]
-        advs = {r["id"]: dict(r) for r in conn.execute(select(db.advisories)).mappings()}
+        # only the few advisory fields a listing uses, and only for these cases: the full advisory
+        # (details, affected ranges, references) is several KB each and pages poll this often
+        ids = sorted({r["advisory"] for r in rows if r.get("advisory")})
+        advs = {}
+        for i in range(0, len(ids), 500):
+            for aid, summary, epss, cvss, vector, kev in conn.execute(
+                select(A.id, A.summary, A.epss, A.cvss, A.data["cvss_vector"], A.data["kev"]).where(
+                    A.id.in_(ids[i : i + 500])
+                )
+            ).all():
+                advs[aid] = {
+                    "summary": summary,
+                    "epss": epss,
+                    "cvss": cvss,
+                    "data": {"cvss_vector": vector, "kev": kev},
+                }
     from . import priority
 
     for r in rows:
