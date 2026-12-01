@@ -608,7 +608,7 @@ def recall(ctx: CaseContext, advisory_id: str, exclude: set[str] | None = None) 
         return []
     ids = {advisory_id, ctx.advisory.id, *ctx.advisory.aliases}
     chosen = lessons.relevant(
-        lessons.load(),
+        lessons.load(with_desk=os.environ.get("GUARD_BENCH") != "1"),
         ecosystem=ctx.ecosystem,
         package=ctx.package,
         advisory=advisory_id,

@@ -63,8 +63,64 @@ def test_ids() -> frozenset[str]:
         return frozenset()
 
 
-def load(path: Path = BENCH_LESSONS) -> list[Lesson]:
-    out: list[Lesson] = []
+def _from_dict(d: dict) -> Lesson:
+    les = Lesson(**{k: v for k, v in d.items() if k in Lesson.__dataclass_fields__ and k != "words"})
+    les.words = _words(f"{les.summary} {les.package}")
+    return les
+
+
+def desk() -> list[Lesson]:
+    """Verdicts Uzair approved on the desk."""
+    from sqlalchemy import select
+
+    from . import db
+
+    try:
+        with db.tx() as conn:
+            rows = conn.execute(select(db.lessons.c.data)).all()
+    except Exception:  # no database (a bare benchmark run): bench lessons only
+        return []
+    return [_from_dict(r[0]) for r in rows if r[0]]
+
+
+def remember_approved(case: dict) -> Lesson | None:
+    """Uzair approved Vera's verdict on this case: keep it as a checked case to learn from."""
+    from sqlalchemy import insert, select, update
+
+    from . import db
+
+    v = case.get("verdict") or {}
+    if not v.get("justification"):
+        return None
+    adv = {}
+    with db.tx() as conn:
+        row = conn.execute(select(db.advisories).where(db.advisories.c.id == case["advisory"])).mappings().first()
+        adv = dict(row) if row else {}
+    data = adv.get("data") or {}
+    claims = [c.get("text") or c.get("claim") or "" for c in v.get("claims") or [] if c.get("supported", True)]
+    settled = (v.get("how_used") or "").strip() or "; ".join(x for x in claims[:2] if x)
+    les = Lesson(
+        id=f"desk:{case['id']}",
+        ecosystem=case.get("ecosystem") or "",
+        package=case.get("package") or "",
+        advisory=case["advisory"],
+        cwes=list(data.get("cwes") or []),
+        summary=adv.get("summary") or v.get("vulnerable_code") or "",
+        answer=v["justification"],
+        settled_by=settled[:400],
+        repo=case.get("repo") or "",
+        source="owner-approved",
+    )
+    with db.tx() as conn:
+        if conn.execute(select(db.lessons.c.id).where(db.lessons.c.id == les.id)).first():
+            conn.execute(update(db.lessons).where(db.lessons.c.id == les.id).values(data=les.as_dict()))
+        else:
+            conn.execute(insert(db.lessons).values(id=les.id, data=les.as_dict()))
+    return les
+
+
+def load(path: Path = BENCH_LESSONS, with_desk: bool = False) -> list[Lesson]:
+    out: list[Lesson] = desk() if with_desk else []
     if not path.exists():
         return out
     held_out = test_ids()
@@ -74,9 +130,7 @@ def load(path: Path = BENCH_LESSONS) -> list[Lesson]:
         d = json.loads(line)
         if d["id"] in held_out:
             raise ValueError(f"lesson {d['id']} comes from the held-out test split")
-        les = Lesson(**{k: v for k, v in d.items() if k in Lesson.__dataclass_fields__ and k != "words"})
-        les.words = _words(f"{les.summary} {les.package}")
-        out.append(les)
+        out.append(_from_dict(d))
     return out
 
 

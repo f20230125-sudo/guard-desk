@@ -602,6 +602,12 @@ def write(case: dict, review: dict, approval_id: str) -> dict:
 
         doc = statement(case, review)
         cases.set_fields(case["id"], status="not_affected", fix={**(case.get("fix") or {}), "vex": doc})
+        try:  # Uzair checked this verdict: Vera learns from it
+            from . import lessons
+
+            lessons.remember_approved(case)
+        except Exception as exc:  # learning must never block the write
+            events.emit("error", f"Could not keep the approved verdict as a lesson: {exc}", agent="vera")
         events.emit(
             "approval",
             f"Recorded the VEX statement for {case['advisory']} on {case['repo']}.",

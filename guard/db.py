@@ -182,6 +182,15 @@ memories = Table(
     Column("created_at", DateTime(timezone=True), default=now),
 )
 
+# verdicts Uzair approved: past checked cases Vera learns from (guard/lessons.py)
+lessons = Table(
+    "lessons",
+    metadata,
+    Column("id", String(160), primary_key=True),
+    Column("data", JSON),
+    Column("created_at", DateTime(timezone=True), default=now),
+)
+
 # the team room: what each visitor (or the owner) said to the team, and the answers
 talk = Table(
     "talk",

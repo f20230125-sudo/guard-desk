@@ -90,3 +90,38 @@ def test_prompt_says_examples_are_not_evidence():
     )
     assert "NOT evidence" in text and "never cite them" in text and "A mistake made on it before" in text
     assert as_prompt([]) == ""
+
+
+def test_an_approved_verdict_becomes_a_desk_lesson_but_never_a_bench_one(monkeypatch):
+    from sqlalchemy import insert
+
+    from guard import db
+
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.advisories).values(
+                id="GHSA-aaaa-bbbb-cccc",
+                aliases=["CVE-2025-1"],
+                summary="Server Actions denial of service",
+                severity="high",
+                data={"cwes": ["CWE-400"]},
+            )
+        )
+    case = {
+        "id": "case-1",
+        "repo": "me/site",
+        "ecosystem": "npm",
+        "package": "next",
+        "advisory": "GHSA-aaaa-bbbb-cccc",
+        "verdict": {
+            "status": "not_affected",
+            "justification": "code_not_reachable",
+            "how_used": "The app uses the App Router but defines no Server Actions.",
+            "claims": [{"text": "No 'use server' anywhere.", "supported": True}],
+        },
+    }
+    les = lessons.remember_approved(case)
+    assert les and les.id == "desk:case-1" and les.source == "owner-approved" and les.cwes == ["CWE-400"]
+    assert [x.id for x in lessons.desk()] == ["desk:case-1"]
+    assert "desk:case-1" in [x.id for x in lessons.load(with_desk=True)]
+    assert "desk:case-1" not in [x.id for x in lessons.load()]  # the benchmark's view

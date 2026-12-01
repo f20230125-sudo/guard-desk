@@ -44,6 +44,7 @@ def gold_status(task: dict) -> str:
     return "affected" if task["ground_truth"] == "exploitable" else "not_affected"
 
 
+os.environ["GUARD_BENCH"] = "1"  # benchmark runs learn from the dev split only, never from desk approvals
 os.environ.setdefault("GUARD_PATIENCE", "240")  # nobody is waiting on a benchmark: wait for busy models
 
 
