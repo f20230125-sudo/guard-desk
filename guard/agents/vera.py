@@ -568,6 +568,12 @@ def make_critic(ctx: CaseContext):
 
     wa = workaround(ctx.advisory.details) if ctx.advisory else None
     wa_terms = {t.lower() for t in re.findall(r"`([^`]{2,40})`", wa or "")}
+    # the functions the advisory names, by their last name segment (MapClaims.VerifyAudience -> VerifyAudience)
+    named = {
+        f.replace(":", ".").split(".")[-1]
+        for f in (getattr(ctx.advisory, "vulnerable_functions", None) or [])
+        if f and len(f.replace(":", ".").split(".")[-1]) > 2
+    }
 
     def critic(verdict: dict) -> str | None:
         conds = verdict.get("conditions") or []
@@ -611,6 +617,16 @@ def make_critic(ctx: CaseContext):
                     "Your affected verdict rests only on the version or the manifest. Being installed is not being exposed: "
                     "find where the repository's own code reaches the vulnerable function or feature (directly, or through a "
                     "framework call that runs it) and cite path:line. If nothing reaches it, the answer is not_affected."
+                )
+            if named and not any(
+                c["met"] == "yes" and _code_cites(c) and any(n.lower() in c["condition"].lower() for n in named)
+                for c in conds
+            ):
+                return (
+                    f"The advisory names the vulnerable functions: {', '.join(sorted(named)[:6])}. Using the package is not the "
+                    "same as reaching them. Run reachability (it lists calls to them) or grep for them, and add a condition "
+                    "naming the function with the path:line where this repository calls it, or calls a function of the "
+                    "package that runs it. If nothing calls them, the answer is code_not_reachable."
                 )
             return None
         if verdict["justification"] == "vulnerable":

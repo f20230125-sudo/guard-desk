@@ -617,3 +617,15 @@ def test_check_now_ignores_a_second_press():
     assert heartbeat.claim("check_now", timedelta(minutes=2))
     assert not heartbeat.claim("check_now", timedelta(minutes=2))
     assert heartbeat.claim("check_now", timedelta(seconds=0))
+
+
+def test_critic_wants_a_call_to_the_named_vulnerable_function(tmp_path):
+    from types import SimpleNamespace
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(details="", cwes=[], vulnerable_functions=["MapClaims.VerifyAudience"])
+    critic = vera.make_critic(ctx)
+    uses = {"condition": "the middleware parses tokens with the package", "met": "yes", "citations": ["app.py:1"]}
+    assert "VerifyAudience" in critic(_verdict("affected", "vulnerable", [uses]))
+    calls = {"condition": "app.py calls VerifyAudience on the token claims", "met": "yes", "citations": ["app.py:1"]}
+    assert critic(_verdict("affected", "vulnerable", [uses, calls])) is None
