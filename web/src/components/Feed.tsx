@@ -98,7 +98,7 @@ export function EventRow({ e, offset }: { e: DeskEvent; offset?: string }) {
               {open ? "Hide details" : "Details"}
             </button>
           )}
-          {open && <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-sunken p-3 font-mono text-[11px] leading-relaxed text-muted">{JSON.stringify(e.data, null, 1)}</pre>}
+          {open && <pre tabIndex={0} className="mt-2 max-h-80 overflow-auto rounded-xl bg-sunken p-3 font-mono text-[11px] leading-relaxed text-muted">{JSON.stringify(e.data, null, 1)}</pre>}
         </div>
         <span className="tabular shrink-0 font-mono text-xs text-faint">{offset ?? clock(e.at)}</span>
       </div>

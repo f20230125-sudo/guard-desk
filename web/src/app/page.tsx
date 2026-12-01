@@ -59,7 +59,7 @@ export default function FloorPage() {
       {status === "offline" && <Notice tone="error">The desk&apos;s API is not answering. The page tries again every few seconds.</Notice>}
 
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
-        <div className="side-col flex flex-col gap-4">
+        <div className="side-col flex min-w-0 flex-col gap-4">
           {AGENT_ORDER.map((id) => (
             <AgentCard
               key={id}
@@ -92,7 +92,7 @@ export default function FloorPage() {
           <p className="text-center text-xs text-faint">The three latest runs; each run&apos;s page has every step.</p>
         </div>
 
-        <div className="side-col flex flex-col gap-4">
+        <div className="side-col flex min-w-0 flex-col gap-4">
           <section className="panel p-5" aria-label="Posture">
             <h2 className="eyebrow">Posture</h2>
             <p className="mt-2 flex items-baseline gap-2">

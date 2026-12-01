@@ -153,7 +153,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
           {review && (
             <Section title="Herald's review">
               <p className="text-sm font-medium">{review.title}</p>
-              <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
+              <pre tabIndex={0} className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
               {c.pr_url && <a href={c.pr_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline underline-offset-4">The pull request</a>}
             </Section>
           )}

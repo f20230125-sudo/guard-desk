@@ -7,7 +7,7 @@ import { statusColor } from "@/lib/format";
 export function Diff({ lines }: { lines: string[] }) {
   if (!lines.length) return <p className="px-4 py-3 text-sm text-faint">No changes.</p>;
   return (
-    <div className="max-h-[520px] overflow-auto bg-sunken font-mono text-xs leading-relaxed" role="group" aria-label="Changes">
+    <div className="max-h-[520px] overflow-auto bg-sunken font-mono text-xs leading-relaxed" tabIndex={0} role="group" aria-label="Changes">
       {lines.map((line, index) => {
         const sign = line[0];
         const text = line.slice(1);

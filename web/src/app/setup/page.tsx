@@ -71,7 +71,7 @@ export default function SetupPage() {
         {active ? (
           <div className="mt-3">
             <p className="text-sm">&ldquo;{active.text}&rdquo;</p>
-            <pre className="mt-2 overflow-auto rounded-2xl bg-sunken p-4 font-mono text-xs text-muted">{JSON.stringify(active.rule, null, 1)}</pre>
+            <pre tabIndex={0} className="mt-2 overflow-auto rounded-2xl bg-sunken p-4 font-mono text-xs text-muted">{JSON.stringify(active.rule, null, 1)}</pre>
             <p className="mt-2 text-xs text-faint">Since {shortDate(active.created_at)}. Warden reads these before every plan.</p>
           </div>
         ) : (

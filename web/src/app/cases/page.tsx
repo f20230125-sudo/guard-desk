@@ -90,6 +90,7 @@ function Cases() {
             <Search size={15} aria-hidden className="text-faint" />
             <span className="sr-only">Search cases</span>
             <input
+              type="search"
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);

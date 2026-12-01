@@ -39,7 +39,7 @@ export default function ReposPage() {
           const open = openCount(r);
           const name = shortRepo(r.id);
           return (
-            <section key={r.id} className="panel rise-in flex flex-col p-5" style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}>
+            <section key={r.id} className="panel rise-in flex min-w-0 flex-col p-5" style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}>
               <div className="flex items-baseline justify-between gap-3">
                 <a href={`https://github.com/${r.id}`} target="_blank" rel="noopener noreferrer" className="flex min-w-0 items-center gap-1 font-mono text-sm font-medium hover:underline">
                   <span className="truncate">{name}</span>

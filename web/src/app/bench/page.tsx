@@ -42,8 +42,8 @@ export default function BenchPage() {
       {!vex && !error && <p className="text-sm text-muted">{data ? "No benchmark run has been published yet." : "Loading."}</p>}
       {vex && (
         <>
-          <section className="panel overflow-x-auto p-5">
-            <h2 className="eyebrow">Status: affected or not ({vex.subset}, {vex.cases.length} cases)</h2>
+          <section tabIndex={0} aria-labelledby="status-table" className="panel overflow-x-auto p-5">
+            <h2 id="status-table" className="eyebrow">Status: affected or not ({vex.subset}, {vex.cases.length} cases)</h2>
             <table className="mt-3 w-full min-w-[560px] text-sm">
               <thead className="text-left text-xs text-faint">
                 <tr>
@@ -111,8 +111,8 @@ export default function BenchPage() {
           </ul>
         </section>
           )}
-          <section className="panel overflow-x-auto p-5">
-            <h2 className="eyebrow">Every case</h2>
+          <section tabIndex={0} aria-labelledby="every-case" className="panel overflow-x-auto p-5">
+            <h2 id="every-case" className="eyebrow">Every case</h2>
             <table className="mt-3 w-full min-w-[640px] text-sm">
               <thead className="text-left text-xs text-faint">
                 <tr>

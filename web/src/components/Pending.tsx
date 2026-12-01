@@ -135,7 +135,7 @@ function WriteApproval({ a, owner }: { a: Approval; owner: boolean }) {
           <textarea value={body} onChange={(e) => setBody(e.target.value)} aria-label="Body" rows={10} className="w-full rounded-2xl border border-line-strong bg-surface p-3 font-mono text-xs" />
         </div>
       ) : (
-        <pre className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
+        <pre tabIndex={0} className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
       )}
       {review.concerns && review.concerns.length > 0 && <p className="mt-2 text-xs text-muted">Herald&apos;s concerns: {review.concerns.join("; ")}</p>}
       {a.case_id && (
