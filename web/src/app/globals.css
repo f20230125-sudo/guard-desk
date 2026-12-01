@@ -650,3 +650,7 @@ button.room3d-badge:focus-visible {
     border-radius: 7px;
   }
 }
+/* a name is never hidden behind another agent's bubble */
+.room3d-anchor-badge {
+  z-index: 2;
+}

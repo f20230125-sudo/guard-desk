@@ -1409,7 +1409,7 @@ export default function Room3D({
                   </div>
                 )}
               </div>
-              <div className="room3d-anchor" ref={(el) => void (badges.current[id] = el)}>
+              <div className="room3d-anchor room3d-anchor-badge" ref={(el) => void (badges.current[id] = el)}>
                 {onSelect ? (
                   <button
                     type="button"
