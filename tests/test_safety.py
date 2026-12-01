@@ -675,3 +675,26 @@ def test_a_benchmark_stops_instead_of_recording_a_quota_failure(tmp_path, monkey
     )
     path = vex.run(None, None, "q")
     assert not path.exists() or path.read_text(encoding="utf-8").strip() == ""
+
+
+def test_many_requests_at_once_start_the_watch_only_once(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import timedelta
+
+    from guard import heartbeat
+
+    with ThreadPoolExecutor(8) as pool:
+        wins = list(pool.map(lambda _: heartbeat.claim("race-test", timedelta(minutes=30)), range(16)))
+    assert wins.count(True) == 1
+    assert heartbeat.claim("race-test", timedelta(minutes=30)) is False
+    assert heartbeat.claim("race-test", timedelta(seconds=0)) is True  # after the cooldown it may go again
+
+    monkeypatch.setenv("GITHUB_TOKEN", "tok-test")
+    from guard.config import reset_settings
+
+    reset_settings()
+    sent = []
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: heartbeat.maybe_kick(None, lambda *a: sent.append(a)), range(12)))
+    assert len(sent) == 1
+    reset_settings()
