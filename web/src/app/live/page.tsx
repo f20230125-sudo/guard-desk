@@ -186,7 +186,7 @@ export default function LivePage() {
         <div className="relative bg-sunken px-2 py-4 sm:px-6">
           <Office agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
           {selected && (
-            <div className="sound-pop absolute bottom-4 left-4 right-4 mx-auto max-w-[560px] rounded-2xl border border-line-strong bg-surface p-4 shadow-xl sm:left-auto sm:right-6 sm:mx-0" role="dialog" aria-label={`What ${agentName(selected)} did`}>
+            <div className="sound-pop absolute bottom-4 left-4 right-4 mx-auto max-w-[560px] rounded-2xl border border-line-strong bg-surface p-4 shadow-xl sm:bottom-auto sm:left-6 sm:right-auto sm:top-6 sm:mx-0 sm:w-[min(460px,45%)]" role="dialog" aria-label={`What ${agentName(selected)} did`}>
               <div className="flex items-start gap-3">
                 <Face mood={room[selected].mood} color={agentColor(selected)} size={44} talking={voice.speaking === selected} />
                 <div className="min-w-0 flex-1">
