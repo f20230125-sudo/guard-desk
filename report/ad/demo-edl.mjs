@@ -123,7 +123,7 @@ export function buildDemo({ frames, marks, events, take, voices, lines }) {
     scout: firstCap(/^Scout/, "scout"),
     trace: firstCap(/^Trace/, "trace"),
     herald: firstCap(/Herald asks/, "herald") ?? firstCap(/Herald/, "warden"),
-    evidence: tCase,
+    evidence: tCase != null ? tCase + 1.5 : null, // where the kept part of the case page begins
   };
 
   // the output timeline

@@ -86,7 +86,11 @@ function card(it, t) {
   }
   const dx = (1 - ease((k - 0.1) / 0.6)) * 50;
   text(`CHAPTER ${it.number}`, 620 + dx, 400, { size: 24, weight: 600, font: MONO, color: ag ? ag.color : LIVE, alpha: a, spacing: 4 });
-  text(ch.title, 616 + dx, 490, { size: 76, weight: 800, alpha: a });
+  // long titles shrink to fit the space right of the face
+  let size = 76;
+  g.font = `800 ${size}px ${DISPLAY}`;
+  while (size > 40 && g.measureText(ch.title).width > W - 616 - 120) { size -= 2; g.font = `800 ${size}px ${DISPLAY}`; }
+  text(ch.title, 616 + dx, 490, { size, weight: 800, alpha: a });
   text(ch.sub, 620 + dx, 556, { size: 34, weight: 500, font: BODY, color: MUTED, alpha: ease((k - 0.4) / 0.6) * a });
   if (line) subtitle(line[4], ag ? ag.name : "", t, line[3], line[3] + (line[2] - line[1]));
 }
