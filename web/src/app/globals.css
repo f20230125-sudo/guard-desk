@@ -628,7 +628,7 @@ button.room3d-badge:focus-visible {
 }
 @media (max-width: 640px) {
   .room3d {
-    aspect-ratio: 4 / 3.3;
+    aspect-ratio: 16 / 11.5;
   }
   .room3d-badge {
     font-size: 9.5px;

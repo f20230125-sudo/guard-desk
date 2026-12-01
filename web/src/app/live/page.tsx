@@ -181,7 +181,7 @@ export default function LivePage() {
             <span className={`h-2 w-2 rounded-full ${busy ? "live-dot bg-live" : "bg-faint"}`} aria-hidden />
             {busy ? `${busy} of 5 at work` : "Everyone is between jobs"}
           </span>
-          <span className="text-xs text-muted">Click an agent to see what it did. Move the pointer to look around.</span>
+          <span className="text-xs text-muted">Click an agent to see what they did<span className="hidden sm:inline">; move the pointer to look around</span>.</span>
         </div>
         <div className="relative bg-sunken px-2 py-4 sm:px-6">
           <Office agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
