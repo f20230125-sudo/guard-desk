@@ -14,7 +14,7 @@ import { Button, InlineError } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { agentColor, agentName } from "@/lib/format";
 import { useLive } from "@/lib/live";
-import type { AgentId, Approval, TalkData, TalkDiscussion, TalkMessage, TalkWaiting } from "@/lib/types";
+import type { AgentId, Approval, MemoryItem, TalkData, TalkDiscussion, TalkMessage, TalkWaiting } from "@/lib/types";
 
 export default function TalkPage() {
   const { floor } = useLive();
@@ -30,6 +30,7 @@ export default function TalkPage() {
     load();
   }, [load]);
   const owner = data?.owner ?? false;
+  const [memVersion, setMemVersion] = useState(0);
 
   return (
     <div className="flex flex-col gap-8">
@@ -67,7 +68,8 @@ export default function TalkPage() {
         ))}
       </section>
 
-      {data && <Chat initial={data.messages} owner={owner} />}
+      <Remembers owner={owner} version={memVersion} />
+      {data && <Chat initial={data.messages} owner={owner} onAction={() => setMemVersion((v) => v + 1)} />}
     </div>
   );
 }
@@ -179,7 +181,7 @@ function Waiting({ w, owner, approval, onDone }: { w: TalkWaiting; owner: boolea
 
 const STARTERS = ["What is waiting for Uzair, in one line each?", "Is anything exploited in the wild?", "Why is the next.js alert harmless?", "What did the team do in the last hour?"];
 
-function Chat({ initial, owner }: { initial: TalkMessage[]; owner: boolean }) {
+function Chat({ initial, owner, onAction }: { initial: TalkMessage[]; owner: boolean; onAction: () => void }) {
   const [messages, setMessages] = useState<TalkMessage[]>(initial);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -199,6 +201,7 @@ function Chat({ initial, owner }: { initial: TalkMessage[]; owner: boolean }) {
     try {
       const r = await api.say(m);
       setMessages((xs) => [...xs, { role: "agent", agent: "warden", text: r.text, at: new Date().toISOString() }]);
+      if (r.done) onAction();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : String(e));
     } finally {
@@ -260,6 +263,56 @@ function Chat({ initial, owner }: { initial: TalkMessage[]; owner: boolean }) {
           <Send size={14} aria-hidden /> Send
         </Button>
       </form>
+    </section>
+  );
+}
+
+/** What Uzair has told the team to remember. Warden, Mend and Iris read these before they plan,
+ *  choose an upgrade or write anything up; Vera does not (her verdicts rest on the code). */
+function Remembers({ owner, version }: { owner: boolean; version: number }) {
+  const [items, setItems] = useState<MemoryItem[] | null>(null);
+  const load = useCallback(() => {
+    api
+      .memory()
+      .then(setItems)
+      .catch(() => setItems([]));
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load, version]);
+  return (
+    <section aria-labelledby="remember" className="panel p-5 sm:p-6">
+      <h2 id="remember" className="eyebrow">
+        What the team remembers
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        What Uzair told them to keep in mind. Warden, Mend and Iris read it before they plan, pick an upgrade or write anything up; Vera does not, because her
+        verdicts rest on the code. {owner ? "Tell them in the chat below (\"remember that...\") or remove one here." : "Only Uzair can add or remove one."}
+      </p>
+      {items === null && <p className="mt-3 text-sm text-muted">Loading.</p>}
+      {items && !items.length && <p className="mt-3 text-sm text-faint">Nothing yet.</p>}
+      {items && items.length > 0 && (
+        <ul className="mt-3 flex flex-col divide-y divide-[var(--line)]">
+          {items.map((m) => (
+            <li key={m.id} className="flex items-start gap-3 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm">{m.text}</p>
+                <p className="mt-0.5 text-xs text-faint">From {m.source}</p>
+              </div>
+              {owner && (
+                <button
+                  type="button"
+                  onClick={() => api.forget(m.id).then(load)}
+                  className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:bg-surface-2"
+                  aria-label={`Forget: ${m.text}`}
+                >
+                  Forget
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

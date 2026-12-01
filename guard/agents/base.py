@@ -96,6 +96,10 @@ def run_agent(
     t0 = time.perf_counter()
     all_tools = [*tools, submit_tool(schema, submit_description)]
     by_name = {t.name: t for t in all_tools}
+    if agent in ("warden", "mend", "iris"):  # what Uzair told the team to remember (not Vera: evidence only)
+        from .. import memory
+
+        extra_system += memory.as_prompt()
     messages: list[BaseMessage] = [SystemMessage(persona.system(extra_system)), HumanMessage(task)]
     calls: list[dict] = []
     models: list[str] = []

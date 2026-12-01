@@ -407,3 +407,46 @@ def test_discussion_falls_back_to_the_records(monkeypatch):
     d = talk.discussion(talk._pending()[0])
     assert d["source"] == "records" and d["turns"][0]["agent"] == "vera" and d["to_owner"]["question"]
     assert talk.discussion(talk._pending()[0], generate=False) is None  # a template is not kept
+
+
+def test_memory_from_the_owner_only(monkeypatch):
+    from guard import memory, talk
+
+    c = _client()
+    monkeypatch.setattr(
+        talk, "run_agent", _fake_agent({"text": "Noted.", "action": "remember", "memory": "Never upgrade pandas."})
+    )
+    c.post("/api/talk", json={"message": "remember: never upgrade pandas"})
+    assert memory.listing() == []  # a visitor cannot make the team remember anything
+    c.post("/api/login", json={"passcode": "pc-test"})
+    r = c.post("/api/talk", json={"message": "remember: never upgrade pandas"})
+    assert "Saved" in r.json()["done"] and [m["text"] for m in c.get("/api/memory").json()] == ["Never upgrade pandas."]
+    assert "Never upgrade pandas." in memory.as_prompt()
+    mid = c.get("/api/memory").json()[0]["id"]
+    assert _client().delete(f"/api/memory/{mid}").status_code == 401  # a visitor cannot forget either
+    assert c.delete(f"/api/memory/{mid}").status_code == 200 and memory.listing() == []
+
+
+def test_memories_reach_warden_but_not_vera(monkeypatch):
+    from guard import memory
+    from guard.agents import base
+
+    memory.add("Prefer patch releases.", "test")
+    seen = {}
+
+    class Stop(Exception):
+        pass
+
+    def fake_invoke(agent, messages, **kw):
+        seen[agent] = messages[0].content
+        raise Stop
+
+    monkeypatch.setattr(base.llm, "invoke", fake_invoke)
+    from guard.agents.personas import VERA, WARDEN
+
+    for name, persona in (("warden", WARDEN), ("vera", VERA)):
+        try:
+            base.run_agent(name, persona, "task", [], base.BaseModel, max_steps=1)
+        except Stop:
+            pass
+    assert "Prefer patch releases." in seen["warden"] and "Prefer patch releases." not in seen["vera"]

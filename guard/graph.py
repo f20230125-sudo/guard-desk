@@ -583,6 +583,9 @@ def node_approve(state: State) -> dict:
                 "notes": ((state.get("orders") or {}).get("notes", "") + f" | {fb}").strip(" |"),
             },
         )
+        from . import memory
+
+        memory.add(fb, f"Uzair's answer on {case['package']} in {case['repo'].split('/')[-1]}")
     cases.set_fields(cid, status="analysed")
     return {"results": {f"write:{cid}": {"ok": False, "rejected": fb}}, "triggers": [f"rejected:{cid} {fb}"]}
 

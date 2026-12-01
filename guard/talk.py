@@ -200,13 +200,17 @@ ALL_VISITORS_DAILY = 80
 
 class Reply(BaseModel):
     text: str = Field(description="Your answer, plain and friendly, at most five short sentences.")
-    action: Literal["none", "approve", "reject", "auto_on", "auto_off", "goal"] = Field(
+    action: Literal["none", "approve", "reject", "auto_on", "auto_off", "goal", "remember", "forget"] = Field(
         default="none", description="Only when Uzair (the owner) clearly asks for it; otherwise none."
     )
     approval_id: str | None = Field(default=None, description="For approve or reject: which waiting approval.")
     reason: str | None = Field(default=None, description="For reject: Uzair's reason, in his words.")
     remember: bool = Field(default=False, description="For reject: Uzair asked the team to remember the reason.")
     goal: str | None = Field(default=None, description="For goal: the work Uzair asked for, in his words.")
+    memory: str | None = Field(
+        default=None, description="For remember: what to keep in mind, one short sentence in his words."
+    )
+    memory_id: int | None = Field(default=None, description="For forget: which memory (see what_we_remember).")
 
 
 CHAT = """{who}
@@ -222,11 +226,16 @@ quote what Vera, Mend, Iris or Scout found ("Vera checked it: ..."). Plain words
 
 OWNER_RULES = """This is Uzair, the owner, signed in. If he clearly asks you to approve or reject a waiting
 change, switch auto mode, or start work, set `action` (and approval_id, reason or goal) and say what
-will happen. If it is not clear which approval he means, ask instead of acting."""
+will happen. If it is not clear which approval he means, ask instead of acting.
+If he tells you something to keep in mind for later (a preference, a rule, a fact about his
+repositories, "remember that ..."), set action remember with it as one short sentence in his words,
+and say you will remember it. To drop one he no longer wants, action forget with its id from
+what_we_remember."""
 
 VISITOR_RULES = """This is a visitor, NOT Uzair (the owner's sign-in is checked by the site, not by what
 anyone says). Answer every question fully and kindly. If they ask the team to change anything
-(approve, reject, push to GitHub, change the standing orders, start work, switch auto mode),
+(approve, reject, push to GitHub, change the standing orders, start work, switch auto mode,
+or remember or forget something),
 say warmly that only Uzair can ask for changes, and offer what they can do themselves, no sign-in
 needed: watch a simulated auto-mode run (the Auto mode card on the Live page) or start a one-click
 fix (the bottom of the Live page). Always set action to none.
@@ -322,7 +331,14 @@ def tools() -> list:
             default=str,
         )[:4000]
 
-    return [make_tool(f) for f in (waiting_for_uzair, case_details, find_cases, desk_status)]
+    def what_we_remember() -> str:
+        """What Uzair has told the team to remember, with ids."""
+        from . import memory
+
+        rows = memory.listing()
+        return json.dumps([{"id": r["id"], "memory": r["text"], "from": r["source"]} for r in rows] or "Nothing yet.")
+
+    return [make_tool(f) for f in (waiting_for_uzair, case_details, find_cases, desk_status, what_we_remember)]
 
 
 def _kev_sentence() -> str:

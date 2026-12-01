@@ -22,7 +22,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, auto, cases, db, events, heartbeat, names, priority, recap, runner, talk
+from .. import __version__, auto, cases, db, events, heartbeat, memory, names, priority, recap, runner, talk
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -654,6 +654,21 @@ def get_talk(request: Request, response: Response) -> dict:
     return {"owner": owner_, "waiting": waiting, "messages": messages}
 
 
+@app.get("/api/memory")
+def get_memory() -> list[dict]:
+    """What the team remembers from Uzair (anyone can read it; only he can change it)."""
+    return [
+        {"id": m["id"], "text": m["text"], "source": m["source"], "at": _iso(m["created_at"])} for m in memory.listing()
+    ]
+
+
+@app.delete("/api/memory/{memory_id}", dependencies=[Depends(owner)])
+def delete_memory(memory_id: int) -> dict:
+    if not memory.forget(memory_id):
+        raise HTTPException(404, "No such memory.")
+    return {"forgotten": memory_id}
+
+
 @app.post("/api/talk/discuss/{approval_id}")
 def post_discuss(approval_id: str) -> dict:
     a = next((x for x in talk._pending() if x["id"] == approval_id), None)
@@ -705,6 +720,11 @@ def _talk_act(ans: dict) -> str | None:
     if act in ("auto_on", "auto_off"):
         auto.set_on(act == "auto_on")
         return f"Auto mode is now {'on' if act == 'auto_on' else 'off'}."
+    if act == "remember" and ans.get("memory"):
+        m = memory.add(ans["memory"], f"Talk, {db.now().date().isoformat()}")
+        return "Saved to what the team remembers." if m["new"] else "The team already remembers that."
+    if act == "forget" and ans.get("memory_id"):
+        return "Forgotten." if memory.forget(int(ans["memory_id"])) else "I couldn't find that memory."
     if act == "goal" and ans.get("goal"):
         _handoff(runner.start_goal(ans["goal"][:2000]))
         return "Warden has taken it on; follow it on the Floor."

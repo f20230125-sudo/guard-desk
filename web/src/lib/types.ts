@@ -195,3 +195,4 @@ export type TalkWaiting = {
 };
 export type TalkMessage = { role: "user" | "agent"; agent: AgentId | null; text: string; at: string };
 export type TalkData = { owner: boolean; waiting: TalkWaiting[]; messages: TalkMessage[] };
+export type MemoryItem = { id: number; text: string; source: string; at: string | null };

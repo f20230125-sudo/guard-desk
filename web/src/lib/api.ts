@@ -1,4 +1,4 @@
-import type { Approval, Case, DeskEvent, Floor, Recap, Repo, Run, TalkData, TalkDiscussion } from "./types";
+import type { Approval, Case, DeskEvent, Floor, MemoryItem, Recap, Repo, Run, TalkData, TalkDiscussion } from "./types";
 
 /** The API lives behind the same origin (Next rewrites /api/* to it), so cookies just work. */
 export class ApiError extends Error {
@@ -61,6 +61,8 @@ export const api = {
   talk: () => call<TalkData>("/api/talk"),
   discuss: (approval: string) => post<TalkDiscussion>(`/api/talk/discuss/${approval}`, {}),
   say: (message: string) => post<{ text: string; action: string; done: string | null }>("/api/talk", { message }),
+  memory: () => call<MemoryItem[]>("/api/memory"),
+  forget: (id: number) => call<{ forgotten: number }>(`/api/memory/${id}`, { method: "DELETE" }),
 };
 
 export const REPO_URL = "https://github.com/f20230125-sudo/guard-desk";

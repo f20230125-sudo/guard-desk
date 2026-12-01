@@ -171,6 +171,17 @@ llm_calls = Table(
     Column("at", DateTime(timezone=True), default=now),
 )
 
+# what the team remembers from the owner: preferences and rules he told them, used in later work
+memories = Table(
+    "memories",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("text", Text),
+    Column("source", String(200)),
+    Column("active", Boolean, default=True),
+    Column("created_at", DateTime(timezone=True), default=now),
+)
+
 # the team room: what each visitor (or the owner) said to the team, and the answers
 talk = Table(
     "talk",
