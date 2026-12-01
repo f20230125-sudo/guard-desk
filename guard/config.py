@@ -51,7 +51,8 @@ class Settings:
     model_fast: str = "gemini-3.5-flash-lite"
     model_spare: str = "gemini-3.1-flash-lite"
     groq_models: tuple[str, ...] = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b")
-    openrouter_model: str = "openai/gpt-4o-mini"
+    # OpenRouter's free router: picks a free model that supports what the request needs (tool calls)
+    openrouter_model: str = "openrouter/free"
     embed_model: str = "gemini-embedding-001"
     embed_dim: int = 768
     # Where scheduled and long work runs, and the repository that holds verify.yml.
@@ -102,6 +103,7 @@ def settings() -> Settings:
         google_api_key=os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"),
         groq_api_key=os.environ.get("GROQ_API_KEY"),
         openrouter_api_key=os.environ.get("OPENROUTER_API_KEY"),
+        openrouter_model=os.environ.get("OPENROUTER_MODEL") or "openrouter/free",
         github_token=os.environ.get("GITHUB_TOKEN") or os.environ.get("GUARD_GITHUB_TOKEN"),
         owner_passcode=os.environ.get("OWNER_PASSCODE"),
         session_secret=os.environ.get("SESSION_SECRET") or os.environ.get("OWNER_PASSCODE") or "dev-only-secret",
