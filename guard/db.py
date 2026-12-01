@@ -171,6 +171,20 @@ llm_calls = Table(
     Column("at", DateTime(timezone=True), default=now),
 )
 
+# the team room: what each visitor (or the owner) said to the team, and the answers
+talk = Table(
+    "talk",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("session", String(64), index=True),  # "owner", or a visitor's own random id
+    Column("owner", Boolean, default=False),
+    Column("role", String(10)),  # user | agent
+    Column("agent", String(20)),
+    Column("text", Text),
+    Column("data", JSON, default=dict),
+    Column("at", DateTime(timezone=True), default=now),
+)
+
 kv = Table(
     "kv",
     metadata,

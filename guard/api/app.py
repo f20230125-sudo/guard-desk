@@ -12,6 +12,7 @@ import hmac
 import json
 import platform
 import re
+import secrets
 import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -21,7 +22,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, auto, cases, db, events, heartbeat, names, priority, recap, runner
+from .. import __version__, auto, cases, db, events, heartbeat, names, priority, recap, runner, talk
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -617,6 +618,97 @@ def post_auto(body: AutoSwitch) -> dict:
         )
     )
     return {**st, "started": repo, "run": out}
+
+
+# ---------- the team room ----------
+
+TALK_COOKIE = "gd_talk"
+
+
+def _talk_session(request: Request, response: Response) -> tuple[str, bool]:
+    """The owner's conversation is one, on any device; each visitor gets a private one of their own."""
+    if is_owner(request):
+        return "owner", True
+    sid = request.cookies.get(TALK_COOKIE, "")
+    if not re.fullmatch(r"[0-9a-f]{24}", sid):
+        sid = secrets.token_hex(12)
+        response.set_cookie(TALK_COOKIE, sid, max_age=30 * 24 * 3600, httponly=True, samesite="lax", secure=True)
+    return sid, False
+
+
+@app.get("/api/talk")
+def get_talk(request: Request, response: Response) -> dict:
+    sid, owner_ = _talk_session(request, response)
+    waiting = [
+        {
+            **{k: a.get(k) for k in ("id", "kind", "title", "case_id", "thread_id")},
+            "created_at": _iso(a.get("created_at")),
+            "body": ((a.get("request") or {}).get("review") or {}).get("body"),
+            "discussion": talk.discussion(a, generate=False),
+        }
+        for a in talk._pending()
+    ]
+    messages = [
+        {"role": m["role"], "agent": m["agent"], "text": m["text"], "at": _iso(m["at"])} for m in talk.history(sid)
+    ]
+    return {"owner": owner_, "waiting": waiting, "messages": messages}
+
+
+@app.post("/api/talk/discuss/{approval_id}")
+def post_discuss(approval_id: str) -> dict:
+    a = next((x for x in talk._pending() if x["id"] == approval_id), None)
+    if not a:
+        raise HTTPException(404, "Nothing like that is waiting.")
+    return talk.discussion(a) or {}
+
+
+class Say(BaseModel):
+    message: str
+
+
+@app.post("/api/talk")
+def post_talk(body: Say, request: Request, response: Response) -> dict:
+    sid, owner_ = _talk_session(request, response)
+    msg = body.message.strip()[:1500]
+    if not msg:
+        raise HTTPException(400, "Say something first.")
+    if not owner_ and (limit := talk.over_limit(sid)):
+        raise HTTPException(429, limit)
+    talk.save(sid, owner_, "user", None, msg)
+    ans = talk.reply(sid, owner_, msg)
+    done = _talk_act(ans) if owner_ and ans.get("action") not in (None, "none") else None
+    text = ans["text"] + (f"\n\n{done}" if done else "")
+    talk.save(sid, owner_, "agent", "warden", text, {"action": ans.get("action")})
+    return {"text": text, "action": ans.get("action"), "done": done}
+
+
+def _talk_act(ans: dict) -> str | None:
+    """Carry out what the owner asked for in the team room (only ever called for the owner)."""
+    act = ans.get("action")
+    if act in ("approve", "reject"):
+        a = next((x for x in talk._pending() if x["id"] == ans.get("approval_id")), None)
+        if not a:
+            return "I couldn't find that one waiting any more; it may already be answered."
+        answer = (
+            {"type": "approve"}
+            if act == "approve"
+            else {
+                "type": "reject",
+                "feedback": ans.get("reason") or "no reason given",
+                "remember": bool(ans.get("remember")),
+            }
+        )
+        _handoff(runner.resume(a["thread_id"], answer))
+        if act == "approve":
+            return "Done: Iris is carrying it out. You can follow it on the Floor."
+        return "Done: Iris has set it aside" + (", and the team will remember why." if ans.get("remember") else ".")
+    if act in ("auto_on", "auto_off"):
+        auto.set_on(act == "auto_on")
+        return f"Auto mode is now {'on' if act == 'auto_on' else 'off'}."
+    if act == "goal" and ans.get("goal"):
+        _handoff(runner.start_goal(ans["goal"][:2000]))
+        return "Warden has taken it on; follow it on the Floor."
+    return None
 
 
 @app.post("/api/threads/{thread_id}/resume", dependencies=[Depends(owner)])

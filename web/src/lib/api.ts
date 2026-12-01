@@ -1,4 +1,4 @@
-import type { Approval, Case, DeskEvent, Floor, Recap, Repo, Run } from "./types";
+import type { Approval, Case, DeskEvent, Floor, Recap, Repo, Run, TalkData, TalkDiscussion } from "./types";
 
 /** The API lives behind the same origin (Next rewrites /api/* to it), so cookies just work. */
 export class ApiError extends Error {
@@ -58,6 +58,9 @@ export const api = {
   setAuto: (on: boolean, thread_id?: string) => post<Record<string, unknown>>("/api/auto", { on, thread_id }),
   /** A simulated auto-mode run anyone can watch (dry-run, never switches auto mode on). */
   tryAuto: (thread_id: string) => post<Record<string, unknown>>("/api/auto/try", { thread_id }),
+  talk: () => call<TalkData>("/api/talk"),
+  discuss: (approval: string) => post<TalkDiscussion>(`/api/talk/discuss/${approval}`, {}),
+  say: (message: string) => post<{ text: string; action: string; done: string | null }>("/api/talk", { message }),
 };
 
 export const REPO_URL = "https://github.com/f20230125-sudo/guard-desk";

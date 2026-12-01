@@ -16,6 +16,7 @@ const STATUS_COPY = {
 const NAV = [
   { href: "/", label: "Floor", also: "/runs" },
   { href: "/live", label: "Live", also: "/fix" },
+  { href: "/talk", label: "Talk" },
   { href: "/brief", label: "Brief" },
   { href: "/cases", label: "Cases" },
   { href: "/repos", label: "Repos" },

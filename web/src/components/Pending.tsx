@@ -11,7 +11,7 @@ import { Prose } from "@/components/Prose";
 
 type Task = { id: string; agent: string; action: string; target: string; depends_on: string[]; why: string };
 
-function useAct(a: Approval) {
+export function useAct(a: Approval) {
   const { refresh } = useLive();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +106,7 @@ function PlanReview({ a, owner }: { a: Approval; owner: boolean }) {
   );
 }
 
-function WriteApproval({ a, owner }: { a: Approval; owner: boolean }) {
+export function WriteApproval({ a, owner }: { a: Approval; owner: boolean }) {
   const { busy, error, done, act } = useAct(a);
   const review = (a.request.review as { title?: string; body?: string; action?: string; concerns?: string[] }) ?? {};
   const ci = (a.request.ci as { status?: string; run_url?: string; reason?: string }) ?? null;
@@ -182,7 +182,15 @@ export function Pending({ approvals, owner }: { approvals: Approval[]; owner: bo
           <div className="mt-3">
             {a.kind === "clarify" && <Clarify a={a} owner={owner} />}
             {a.kind === "plan" && <PlanReview a={a} owner={owner} />}
-            {(a.kind === "pull_request" || a.kind === "vex") && <WriteApproval a={a} owner={owner} />}
+            {(a.kind === "pull_request" || a.kind === "vex") && (
+              <p className="text-sm leading-relaxed text-muted">
+                {a.kind === "pull_request" ? "A pull request is ready" : "A statement that this repository is not affected is ready"}. The team
+                talked it through; read what they want to do, in plain words, and {owner ? "answer them" : "see what they recommend"}.{" "}
+                <Link href={`/talk#${a.id}`} className="font-medium text-fg underline underline-offset-4">
+                  Open the discussion
+                </Link>
+              </p>
+            )}
           </div>
           {!owner && <p className="mt-3 text-xs text-faint">Only the owner can answer. Nothing reaches GitHub without that answer.</p>}
         </div>

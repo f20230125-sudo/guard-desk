@@ -175,3 +175,23 @@ export type Recap = {
   events: number;
   agents: Record<AgentId, AgentRecap>;
 };
+
+/** The team room (see guard/talk.py). */
+export type TalkTurn = { agent: AgentId; text: string };
+export type TalkDiscussion = {
+  turns: TalkTurn[];
+  to_owner: { what: string; why: string; changes: string; question: string };
+  source?: "model" | "records";
+};
+export type TalkWaiting = {
+  id: string;
+  kind: "vex" | "pull_request";
+  title: string;
+  case_id: string | null;
+  thread_id: string;
+  created_at: string | null;
+  body?: string | null;
+  discussion: TalkDiscussion | null;
+};
+export type TalkMessage = { role: "user" | "agent"; agent: AgentId | null; text: string; at: string };
+export type TalkData = { owner: boolean; waiting: TalkWaiting[]; messages: TalkMessage[] };
