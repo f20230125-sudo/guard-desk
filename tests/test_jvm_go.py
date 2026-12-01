@@ -1,0 +1,174 @@
+"""Java (Maven, Gradle) and Go support: manifests, Maven versions, imports and reachability."""
+
+from guard.tools import manifests, reach
+from guard.tools.codesearch import Workspace, java_packages
+from guard.tools.versions import MavenVersion, in_osv_range, parse
+
+POM = """<?xml version="1.0"?>
+<!DOCTYPE project [<!ENTITY x "boom">]>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <groupId>com.example</groupId>
+  <artifactId>shop</artifactId>
+  <version>1.4.0</version>
+  <properties>
+    <jackson.version>2.13.2</jackson.version>
+    <snake>${snake.base}.1</snake>
+    <snake.base>1.30</snake.base>
+  </properties>
+  <dependencyManagement>
+    <dependencies>
+      <dependency><groupId>org.apache.commons</groupId><artifactId>commons-text</artifactId><version>1.9</version></dependency>
+    </dependencies>
+  </dependencyManagement>
+  <dependencies>
+    <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
+    <dependency><groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId><version>${snake}</version></dependency>
+    <dependency><groupId>org.apache.commons</groupId><artifactId>commons-text</artifactId></dependency>
+    <dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.13</version><scope>test</scope></dependency>
+    <dependency><groupId>com.example</groupId><artifactId>core</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>org.x</groupId><artifactId>ranged</artifactId><version>[1.0,2.0)</version></dependency>
+  </dependencies>
+</project>
+"""
+
+
+def test_pom_properties_managed_versions_and_scopes():
+    deps = {d.name: d for d in manifests.parse_pom(POM, "pom.xml")}
+    assert deps["com.fasterxml.jackson.core:jackson-databind"].version == "2.13.2"
+    assert deps["org.yaml:snakeyaml"].version == "1.30.1"  # a property that refers to a property
+    assert deps["org.apache.commons:commons-text"].version == "1.9"  # from dependencyManagement
+    assert deps["junit:junit"].dev is True
+    assert deps["com.example:core"].version == "1.4.0"
+    assert deps["org.x:ranged"].version is None and deps["org.x:ranged"].spec == "[1.0,2.0)"
+
+
+def test_child_poms_inherit_the_root_poms_properties():
+    child = """<project><parent><groupId>com.example</groupId><artifactId>shop</artifactId><version>1.4.0</version></parent>
+      <artifactId>web</artifactId>
+      <dependencies>
+        <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version></dependency>
+        <dependency><groupId>org.apache.commons</groupId><artifactId>commons-text</artifactId></dependency>
+      </dependencies></project>"""
+    deps = manifests.merge({"pom.xml": POM, "web/pom.xml": child})
+    web = {d.name: d.version for d in deps if d.manifest == "web/pom.xml"}
+    assert web["com.fasterxml.jackson.core:jackson-databind"] == "2.13.2"
+    assert web["org.apache.commons:commons-text"] == "1.9"
+    assert manifests.is_manifest("web/pom.xml") and manifests.is_manifest("build.gradle.kts")
+
+
+def test_gradle_and_version_catalog():
+    gradle = """
+ext.jacksonVersion = '2.12.1'
+dependencies {
+    implementation 'org.yaml:snakeyaml:1.29'
+    implementation "com.fasterxml.jackson.core:jackson-databind:$jacksonVersion"
+    implementation group: 'commons-io', name: 'commons-io', version: '2.6'
+    testImplementation 'junit:junit:4.12'
+    implementation 'io.netty:netty-all:4.1.+'
+}
+"""
+    deps = {d.name: d for d in manifests.parse_gradle(gradle, "build.gradle")}
+    assert deps["org.yaml:snakeyaml"].version == "1.29"
+    assert deps["com.fasterxml.jackson.core:jackson-databind"].version == "2.12.1"
+    assert deps["commons-io:commons-io"].version == "2.6"
+    assert deps["junit:junit"].dev is True
+    assert deps["io.netty:netty-all"].version is None  # a dynamic version is a range, not a pin
+    toml = """
+[versions]
+jackson = "2.14.0"
+[libraries]
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+guava = "com.google.guava:guava:31.1-jre"
+"""
+    cat = {d.name: d.version for d in manifests.parse_version_catalog(toml, "gradle/libs.versions.toml")}
+    assert cat == {"com.fasterxml.jackson.core:jackson-databind": "2.14.0", "com.google.guava:guava": "31.1-jre"}
+
+
+def test_maven_version_order():
+    order = ["1.0-alpha1", "1.0-beta2", "1.0-M1", "1.0-rc1", "1.0-SNAPSHOT", "1.0", "1.0-sp1", "1.0.1", "1.1"]
+    vs = [MavenVersion.parse(x) for x in order]
+    assert vs == sorted(vs)
+    assert MavenVersion.parse("5.3.20.RELEASE") == MavenVersion.parse("5.3.20")
+    assert MavenVersion.parse("2.13.4.2") > MavenVersion.parse("2.13.4")
+    assert MavenVersion.parse("1.0.0") == MavenVersion.parse("1")
+    assert parse("Maven", "31.1-jre") > parse("Maven", "30.0-jre")
+    affected = {"ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.0.0"}, {"fixed": "2.13.4.1"}]}]}
+    assert in_osv_range("Maven", "2.13.4", affected)
+    assert not in_osv_range("Maven", "2.13.4.2", affected)
+    assert not in_osv_range("Maven", "1.9.13", affected)
+
+
+def test_java_packages_for_maven_artifacts():
+    assert java_packages("com.fasterxml.jackson.core:jackson-databind") == ["com.fasterxml.jackson.databind"]
+    assert "org.apache.zookeeper" in java_packages("org.apache.zookeeper:zookeeper")
+    assert "io.netty" in java_packages("io.netty:netty-codec-http")
+
+
+def _files(root, files: dict[str, str]):
+    for path, text in files.items():
+        f = root / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    return Workspace(root, "t")
+
+
+JAVA = {
+    "pom.xml": POM,
+    "src/main/java/com/example/App.java": "package com.example;\n@SpringBootApplication\npublic class App {\n"
+    "  public static void main(String[] a) { new OrderController(); }\n}\n",
+    "src/main/java/com/example/OrderController.java": "package com.example;\nimport com.example.json.Codec;\n"
+    "@RestController\npublic class OrderController { Codec c; }\n",
+    "src/main/java/com/example/json/Codec.java": "package com.example.json;\n"
+    "import com.fasterxml.jackson.databind.ObjectMapper;\npublic class Codec {\n"
+    "  Object read(String s) throws Exception { return new ObjectMapper().readValue(s, Object.class); }\n}\n",
+    "src/main/java/com/example/legacy/Old.java": "package com.example.legacy;\n"
+    "import com.fasterxml.jackson.databind.ObjectMapper;\npublic class Old { ObjectMapper m; }\n",
+    "src/test/java/com/example/CodecTest.java": "package com.example;\n"
+    "import com.fasterxml.jackson.databind.ObjectMapper;\nclass CodecTest {}\n",
+}
+
+
+def test_java_imports_and_reachability(tmp_path):
+    ws = _files(tmp_path, JAVA)
+    users = [h.path for h in ws.imports_of("Maven", "com.fasterxml.jackson.core:jackson-databind")]
+    assert set(users) == {
+        "src/main/java/com/example/json/Codec.java",
+        "src/main/java/com/example/legacy/Old.java",
+        "src/test/java/com/example/CodecTest.java",
+    }
+    out = reach.analyse(lambda p: (tmp_path / p).read_text(), ws.files(), users, ["ObjectMapper.readValue"])
+    by = {u["file"]: u for u in out["files_that_import_it"]}
+    assert by["src/main/java/com/example/json/Codec.java"]["reachable"] is True
+    # the controller is an entry point itself (it serves web requests), so the chain starts there
+    assert by["src/main/java/com/example/json/Codec.java"]["chain"] == [
+        "src/main/java/com/example/OrderController.java",
+        "src/main/java/com/example/json/Codec.java",
+    ]
+    assert by["src/main/java/com/example/legacy/Old.java"]["reachable"] is False
+    assert by["src/test/java/com/example/CodecTest.java"]["why"] == "test, example or tooling code"
+    calls = out["calls_to_the_named_functions"]
+    assert calls and calls[0]["cite"].startswith("src/main/java/com/example/json/Codec.java:") and calls[0]["reachable"]
+
+
+GO = {
+    "go.mod": "module github.com/acme/shop\n\ngo 1.21\n\nrequire (\n\tgolang.org/x/net v0.7.0\n)\n",
+    "cmd/shop/main.go": 'package main\n\nimport (\n\t"github.com/acme/shop/internal/web"\n)\n\nfunc main() { web.Serve() }\n',
+    "internal/web/server.go": 'package web\n\nimport "net/http"\n\nfunc Serve() { http.ListenAndServe(":8080", nil) }\n',
+    "internal/web/html.go": 'package web\n\nimport (\n\th "golang.org/x/net/html"\n)\n\nfunc Clean(s string) { h.Parse(nil) }\n',
+    "tools/gen/gen.go": 'package gen\n\nimport "golang.org/x/net/html"\n\nfunc Gen() { html.Parse(nil) }\n',
+    "internal/web/html_test.go": 'package web\n\nimport "golang.org/x/net/html"\n',
+}
+
+
+def test_go_reachability(tmp_path):
+    ws = _files(tmp_path, GO)
+    users = [h.path for h in ws.imports_of("Go", "golang.org/x/net")]
+    assert set(users) == {"internal/web/html.go", "tools/gen/gen.go", "internal/web/html_test.go"}
+    out = reach.analyse(lambda p: (tmp_path / p).read_text(), ws.files(), users, ["html.Parse"])
+    by = {u["file"]: u for u in out["files_that_import_it"]}
+    # html.go is in the same package as server.go, which main imports
+    assert by["internal/web/html.go"]["reachable"] is True
+    assert by["internal/web/html.go"]["chain"][0] == "cmd/shop/main.go"
+    assert by["tools/gen/gen.go"]["reachable"] is False
+    assert by["internal/web/html_test.go"]["reachable"] is False
+    assert "cmd/shop/main.go" in out["entry_points"]

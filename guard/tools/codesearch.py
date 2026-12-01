@@ -119,6 +119,70 @@ class Hit:
         return d
 
 
+# Maven artifact -> the Java packages its classes live in, where the group id does not say it
+JAVA_PACKAGES = {
+    "com.fasterxml.jackson.core:jackson-databind": ["com.fasterxml.jackson.databind"],
+    "com.fasterxml.jackson.core:jackson-core": ["com.fasterxml.jackson.core"],
+    "com.google.guava:guava": ["com.google.common"],
+    "com.google.protobuf:protobuf-java": ["com.google.protobuf"],
+    "com.google.code.gson:gson": ["com.google.gson"],
+    "com.squareup.okhttp3:okhttp": ["okhttp3"],
+    "com.squareup.okhttp:okhttp": ["com.squareup.okhttp"],
+    "org.apache.tomcat.embed:tomcat-embed-core": ["org.apache.catalina", "org.apache.coyote", "org.apache.tomcat"],
+    "net.minidev:json-smart": ["net.minidev.json"],
+    "org.apache.httpcomponents:httpclient": ["org.apache.http"],
+    "org.apache.httpcomponents:httpcore": ["org.apache.http"],
+    "org.apache.httpcomponents.client5:httpclient5": ["org.apache.hc.client5"],
+    "commons-io:commons-io": ["org.apache.commons.io"],
+    "commons-fileupload:commons-fileupload": ["org.apache.commons.fileupload"],
+    "commons-collections:commons-collections": ["org.apache.commons.collections"],
+    "org.apache.commons:commons-collections4": ["org.apache.commons.collections4"],
+    "commons-beanutils:commons-beanutils": ["org.apache.commons.beanutils"],
+    "commons-codec:commons-codec": ["org.apache.commons.codec"],
+    "commons-net:commons-net": ["org.apache.commons.net"],
+    "org.apache.commons:commons-text": ["org.apache.commons.text"],
+    "org.apache.commons:commons-compress": ["org.apache.commons.compress"],
+    "org.apache.commons:commons-lang3": ["org.apache.commons.lang3"],
+    "org.apache.commons:commons-configuration2": ["org.apache.commons.configuration2"],
+    "org.apache.logging.log4j:log4j-core": ["org.apache.logging.log4j"],
+    "org.apache.logging.log4j:log4j-api": ["org.apache.logging.log4j"],
+    "log4j:log4j": ["org.apache.log4j"],
+    "xerces:xercesImpl": ["org.apache.xerces"],
+    "xalan:xalan": ["org.apache.xalan", "org.apache.xpath"],
+    "dom4j:dom4j": ["org.dom4j"],
+    "com.h2database:h2": ["org.h2"],
+    "mysql:mysql-connector-java": ["com.mysql"],
+    "com.mysql:mysql-connector-j": ["com.mysql"],
+    "org.freemarker:freemarker": ["freemarker"],
+    "org.apache.ant:ant": ["org.apache.tools.ant"],
+    "io.projectreactor.netty:reactor-netty-http": ["reactor.netty"],
+    "io.projectreactor.netty:reactor-netty-core": ["reactor.netty"],
+    "org.yaml:snakeyaml": ["org.yaml.snakeyaml"],
+    "com.thoughtworks.xstream:xstream": ["com.thoughtworks.xstream"],
+    "org.jdom:jdom2": ["org.jdom2"],
+    "org.json:json": ["org.json"],
+}
+
+
+def java_packages(package: str) -> list[str]:
+    """Java package prefixes to look for when code imports a Maven package "group:artifact":
+    the known ones, the group id, and the group id joined with the artifact's distinctive part."""
+    if package in JAVA_PACKAGES:
+        return JAVA_PACKAGES[package]
+    group, _, artifact = package.partition(":")
+    out = [group]
+    words = [w for w in re.split(r"[-_.]", artifact) if w and w not in group.split(".") and not w.isdigit()]
+    if words:
+        out.append(f"{group}.{words[0]}")
+        parent = group.rpartition(".")[0]
+        if parent.count(".") >= 1:
+            out.append(f"{parent}.{words[0]}")
+    for grp in ("org.codehaus.groovy", "org.apache.groovy"):
+        if group == grp:
+            out.append("groovy")
+    return [x for x in dict.fromkeys(out) if x.count(".") >= 1 or x in ("groovy", "okhttp3", "freemarker")]
+
+
 class Workspace:
     def __init__(self, root: Path | str, label: str = ""):
         self.root = Path(root)
@@ -249,4 +313,13 @@ class Workspace:
         if ecosystem == "Go":
             pattern = rf'"{re.escape(package)}(/[^"]*)?"'
             return self.grep(pattern, regex=True, glob="*.go", ignore_case=False, max_hits=max_hits)
+        if ecosystem == "Maven":
+            alt = "|".join(re.escape(x) for x in java_packages(package))
+            pattern = rf"^\s*import\s+(static\s+)?({alt})(\.|;|\s*$)"
+            hits: list[Hit] = []
+            for glob in ("*.java", "*.kt", "*.scala", "*.groovy"):
+                hits += self.grep(pattern, regex=True, glob=glob, ignore_case=False, max_hits=max_hits - len(hits))
+                if len(hits) >= max_hits:
+                    break
+            return hits
         return []

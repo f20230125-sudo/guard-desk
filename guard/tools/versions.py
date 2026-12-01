@@ -1,7 +1,8 @@
 """Versions: compare them per ecosystem, test them against an advisory's affected
 ranges, and pick the smallest upgrade that leaves every range.
 
-npm and Go use semantic versions; PyPI uses PEP 440 (through `packaging`).
+npm and Go use semantic versions; PyPI uses PEP 440 (through `packaging`); Maven uses its own
+ordering (numbers, then qualifiers: alpha < beta < milestone < rc < snapshot < release < sp).
 """
 
 from __future__ import annotations
@@ -46,9 +47,89 @@ class SemVer:
         return bool(self.pre)
 
 
+_QUAL = {
+    "alpha": 1,
+    "a": 1,
+    "beta": 2,
+    "b": 2,
+    "milestone": 3,
+    "m": 3,
+    "rc": 4,
+    "cr": 4,
+    "snapshot": 5,
+    "ga": 6,
+    "final": 6,
+    "release": 6,
+    "sp": 7,
+}
+_RELEASE = (1, 6, "")
+
+
+def _rank(item: tuple) -> tuple:
+    # at one position: alpha < ... < release < sp < an unknown qualifier (by name) < any number
+    kind, val, word = item
+    if kind == 0:
+        return (2, val, "")
+    if kind == 1:
+        return (1, val, "")
+    return (1, 8, word)
+
+
+@total_ordering
+@dataclass(frozen=True)
+class MavenVersion:
+    """Maven's ComparableVersion, simplified: 1.2.3.4 > 1.2.3; 1.0-rc1 < 1.0 < 1.0-sp1 < 1.0.1;
+    5.3.20.RELEASE == 5.3.20 == 5.3.20.0."""
+
+    items: tuple
+
+    @classmethod
+    def parse(cls, text: str) -> MavenVersion:
+        t = text.strip().lower().lstrip("v")
+        if not t or not t[0].isdigit():
+            raise ValueError(f"not a Maven version: {text!r}")
+        items: list[tuple] = []
+        for tok in re.findall(r"\d+|[a-z]+", t):
+            if tok.isdigit():
+                items.append((0, int(tok), ""))
+            else:
+                while items and items[-1] == (0, 0, ""):  # 1.0-alpha1 is 1-alpha-1
+                    items.pop()
+                items.append((1, _QUAL[tok], "") if tok in _QUAL else (3, 0, tok))
+        while items and items[-1] in ((0, 0, ""), _RELEASE):  # 1.0.0 == 1; 1.0-final == 1.0
+            items.pop()
+        return cls(tuple(items))
+
+    def _padded(self, n: int) -> list[tuple]:
+        # a missing part counts as a release marker: 1.0 vs 1.0-rc1 -> release > rc; 1.0 vs 1.0.1 -> number wins
+        return list(self.items) + [_RELEASE] * (n - len(self.items))
+
+    def __lt__(self, other: MavenVersion) -> bool:
+        n = max(len(self.items), len(other.items))
+        for x, y in zip(self._padded(n), other._padded(n), strict=True):
+            if x != y:
+                return _rank(x) < _rank(y)
+        return False
+
+    @property
+    def is_prerelease(self) -> bool:
+        return any(i[0] == 1 and i[1] < 6 for i in self.items)
+
+    @property
+    def release(self) -> tuple[int, ...]:
+        out = []
+        for i in self.items:
+            if i[0] != 0:
+                break
+            out.append(i[1])
+        return tuple(out)
+
+
 def parse(ecosystem: str, text: str):
     if ecosystem == "PyPI":
         return Version(text)
+    if ecosystem == "Maven":
+        return MavenVersion.parse(text)
     return SemVer.parse(text)
 
 
@@ -66,7 +147,7 @@ def is_prerelease(ecosystem: str, v) -> bool:
 
 
 def parts(ecosystem: str, v) -> tuple[int, int, int]:
-    if ecosystem == "PyPI":
+    if ecosystem in ("PyPI", "Maven"):
         rel = list(v.release) + [0, 0, 0]
         return rel[0], rel[1], rel[2]
     return v.major, v.minor, v.patch

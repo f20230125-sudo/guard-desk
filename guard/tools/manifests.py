@@ -3,7 +3,8 @@
 A lockfile gives the version that is really installed, so it wins over a manifest's
 range. A manifest still tells us which packages are direct and which are dev-only.
 Supported: npm (package-lock.json v1-v3, package.json), PyPI (uv.lock, poetry.lock,
-Pipfile.lock, requirements*.txt, pyproject.toml) and Go (go.mod).
+Pipfile.lock, requirements*.txt, pyproject.toml), Go (go.mod) and Maven (pom.xml,
+build.gradle[.kts], gradle/libs.versions.toml).
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 
@@ -22,6 +24,10 @@ MANIFEST_NAMES = {
     "Pipfile.lock": "PyPI",
     "pyproject.toml": "PyPI",
     "go.mod": "Go",
+    "pom.xml": "Maven",
+    "build.gradle": "Maven",
+    "build.gradle.kts": "Maven",
+    "libs.versions.toml": "Maven",
 }
 REQ_FILE = re.compile(r"(^|/)requirements[^/]*\.(txt|in)$")
 SKIP_DIRS = (
@@ -226,6 +232,151 @@ def parse_go_mod(text: str, path: str) -> list[Dep]:
     return out
 
 
+# ---------- Maven (Java) ----------
+# OSV names a Maven package "groupId:artifactId".
+
+_PROP = re.compile(r"\$\{([^}]+)\}")
+_DOCTYPE = re.compile(r"<!DOCTYPE[^\[>]*(\[[\s\S]*?\])?\s*>")
+
+
+def _strip_ns(root: ET.Element) -> None:
+    for el in root.iter():
+        if isinstance(el.tag, str) and "}" in el.tag:
+            el.tag = el.tag.split("}", 1)[1]
+
+
+def _text(el: ET.Element | None, tag: str) -> str | None:
+    x = el.find(tag) if el is not None else None
+    return x.text.strip() if x is not None and x.text else None
+
+
+def _pom_root(text: str) -> ET.Element:
+    # no DTDs or entities: a pom never needs them, and they are how XML parsers get attacked
+    root = ET.fromstring(_DOCTYPE.sub("", text))
+    _strip_ns(root)
+    return root
+
+
+def _pom_props(root: ET.Element) -> dict[str, str]:
+    props: dict[str, str] = {}
+    sect = root.find("properties")
+    for el in sect if sect is not None else []:
+        if isinstance(el.tag, str) and el.text:
+            props[el.tag] = el.text.strip()
+    version = _text(root, "version") or _text(root.find("parent"), "version")
+    if version:
+        props.setdefault("project.version", version)
+        props.setdefault("version", version)
+    group = _text(root, "groupId") or _text(root.find("parent"), "groupId")
+    if group:
+        props.setdefault("project.groupId", group)
+    return props
+
+
+def _pom_managed(root: ET.Element, fill) -> dict[str, str]:
+    managed: dict[str, str] = {}
+    dm = root.find("dependencyManagement/dependencies")
+    for d in dm if dm is not None else []:
+        g, a, v = fill(_text(d, "groupId")), fill(_text(d, "artifactId")), fill(_text(d, "version"))
+        if g and a and v:
+            managed[f"{g}:{a}"] = v
+    return managed
+
+
+def _filler(props: dict[str, str]):
+    def fill(v: str | None) -> str | None:
+        for _ in range(5):  # properties may refer to properties
+            if not v or "${" not in v:
+                break
+            v = _PROP.sub(lambda m: props.get(m.group(1), m.group(0)), v)
+        return v
+
+    return fill
+
+
+def parse_pom(
+    text: str, path: str, parent_props: dict[str, str] | None = None, parent_managed: dict[str, str] | None = None
+) -> list[Dep]:
+    """A pom.xml's dependencies, with ${properties} filled in (this pom's, then the parent's) and
+    versions from <dependencyManagement> when a dependency declares none."""
+    root = _pom_root(text)
+    props = {**(parent_props or {}), **_pom_props(root)}
+    fill = _filler(props)
+    managed = {**(parent_managed or {}), **_pom_managed(root, fill)}
+    out: list[Dep] = []
+    deps = root.findall("dependencies/dependency") + root.findall("build/plugins/plugin/dependencies/dependency")
+    for d in deps:
+        g, a = fill(_text(d, "groupId")), fill(_text(d, "artifactId"))
+        if not g or not a:
+            continue
+        spec = fill(_text(d, "version")) or managed.get(f"{g}:{a}")
+        exact = spec if spec and "${" not in spec and not re.search(r"[\[\](),]", spec) else None
+        scope = _text(d, "scope") or "compile"
+        out.append(Dep("Maven", f"{g}:{a}", exact, path, True, scope in ("test", "provided"), spec))
+    # managed versions also pin transitive dependencies: keep them, as indirect
+    named = {x.name for x in out}
+    for ga, v in _pom_managed(root, fill).items():
+        if ga not in named and "${" not in v:
+            out.append(Dep("Maven", ga, v, path, False, False, v))
+    return out
+
+
+def pom_context(text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """The properties and managed versions a pom passes on to its modules."""
+    root = _pom_root(text)
+    props = _pom_props(root)
+    return props, _pom_managed(root, _filler(props))
+
+
+_GRADLE_STR = re.compile(r"""['"]([\w.\-]+):([\w.\-]+):([\w.\-+\[\]()$,{}]+?)(?::[\w-]+)?(?:@\w+)?['"]""")
+_GRADLE_MAP = re.compile(
+    r"""group\s*[:=]\s*['"]([\w.\-]+)['"]\s*,\s*name\s*[:=]\s*['"]([\w.\-]+)['"]\s*,\s*version\s*[:=]\s*['"]([^'"]+)['"]"""
+)
+_GRADLE_VAR = re.compile(r"""(?:ext\.|val\s+|def\s+|set\(\s*['"])?(\w+)['"]?\s*[=,]\s*['"]([\w.\-+]+)['"]""")
+_TEST_CONF = re.compile(r"""^\s*(test\w*|androidTest\w*|testFixtures\w*)\s*[(\s'"]""", re.I)
+
+
+def parse_gradle(text: str, path: str) -> list[Dep]:
+    """Dependencies declared as "group:name:version" strings or group:/name:/version: maps."""
+    variables = {m.group(1): m.group(2) for m in _GRADLE_VAR.finditer(text)}
+    out: list[Dep] = []
+    for line in text.splitlines():
+        dev = bool(_TEST_CONF.match(line))
+        for m in list(_GRADLE_STR.finditer(line)) + list(_GRADLE_MAP.finditer(line)):
+            g, a, v = m.group(1), m.group(2), m.group(3)
+            v = re.sub(r"\$\{?(\w+)\}?", lambda x: variables.get(x.group(1), x.group(0)), v)
+            exact = v if re.fullmatch(r"[\w.\-]+", v) and not v.endswith("+") else None
+            out.append(Dep("Maven", f"{g}:{a}", exact, path, True, dev, v))
+    return out
+
+
+def parse_version_catalog(text: str, path: str) -> list[Dep]:
+    """gradle/libs.versions.toml: [libraries] entries with a module and a version or version.ref."""
+    data = tomllib.loads(text)
+    versions = data.get("versions") or {}
+    out: list[Dep] = []
+    for spec in (data.get("libraries") or {}).values():
+        if isinstance(spec, str):
+            parts = spec.split(":")
+            if len(parts) >= 3:
+                out.append(Dep("Maven", f"{parts[0]}:{parts[1]}", parts[2], path, True, False, parts[2]))
+            continue
+        module = spec.get("module") or (
+            f"{spec['group']}:{spec['name']}" if spec.get("group") and spec.get("name") else None
+        )
+        v = spec.get("version")
+        if isinstance(v, dict):
+            v = versions.get(v["ref"]) if v.get("ref") else (v.get("strictly") or v.get("require"))
+        elif v is None and spec.get("version.ref"):
+            v = versions.get(spec["version.ref"])
+        if isinstance(v, dict):
+            v = v.get("strictly") or v.get("require")
+        if module:
+            v = v if isinstance(v, str) else None
+            out.append(Dep("Maven", module, v, path, True, False, v))
+    return out
+
+
 # ---------- one directory of manifests ----------
 
 
@@ -244,11 +395,30 @@ def parse_file(path: str, text: str, direct_npm: set[str] | None = None) -> list
             return parse_pyproject(text, path)
         if name == "go.mod":
             return parse_go_mod(text, path)
+        if name == "pom.xml":
+            return parse_pom(text, path)
+        if name in ("build.gradle", "build.gradle.kts"):
+            return parse_gradle(text, path)
+        if name == "libs.versions.toml":
+            return parse_version_catalog(text, path)
         if REQ_FILE.search(path):
             return parse_requirements(text, path)
-    except (ValueError, tomllib.TOMLDecodeError, KeyError, TypeError):
+    except (ValueError, tomllib.TOMLDecodeError, KeyError, TypeError, ET.ParseError):
         return []
     return []
+
+
+def _root_pom_context(files: dict[str, str]) -> tuple[str, dict[str, str], dict[str, str]] | None:
+    """Multi-module Maven builds keep versions in the top pom's <properties> and
+    <dependencyManagement>; its modules inherit them."""
+    poms = sorted((p for p in files if PurePosixPath(p).name == "pom.xml"), key=lambda p: (p.count("/"), p))
+    if len(poms) < 2:
+        return None
+    try:
+        props, managed = pom_context(files[poms[0]])
+    except (ValueError, ET.ParseError):
+        return None
+    return poms[0], props, managed
 
 
 def merge(files: dict[str, str]) -> list[Dep]:
@@ -257,6 +427,7 @@ def merge(files: dict[str, str]) -> list[Dep]:
     For each directory, a lockfile's resolved versions replace the manifest's ranges;
     a manifest entry with no lockfile stays, with its exact pin if it has one.
     """
+    parent = _root_pom_context(files)
     by_dir: dict[str, dict[str, str]] = {}
     for path, text in files.items():
         by_dir.setdefault(str(PurePosixPath(path).parent), {})[path] = text
@@ -266,7 +437,13 @@ def merge(files: dict[str, str]) -> list[Dep]:
         declared: list[Dep] = []
         locked: list[Dep] = []
         for path, text in group.items():
-            deps = parse_file(path, text)
+            if parent and PurePosixPath(path).name == "pom.xml" and path != parent[0]:
+                try:
+                    deps = parse_pom(text, path, parent[1], parent[2])
+                except (ValueError, ET.ParseError):
+                    deps = []
+            else:
+                deps = parse_file(path, text)
             (
                 locked
                 if PurePosixPath(path).name in ("package-lock.json", "uv.lock", "poetry.lock", "Pipfile.lock")
