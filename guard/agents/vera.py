@@ -440,6 +440,14 @@ Before you decide affected, answer two questions with evidence from this reposit
   feature flag, a reverse proxy in front of the server (HTTP request smuggling), a particular OS or platform. If it
   depends on configuration the project does not enable, the answer is requires_configuration; if it depends on a
   deployment or runtime the project does not define, requires_environment.
+Importing or using a package is not the same as reaching its vulnerable code: find the specific function or
+feature the advisory names (a parser, a verifier, a server handler) and check that the project calls it. A crash or
+denial-of-service bug in a server component the project itself runs on its normal path is reached even when only
+local processes talk to it, unless the advisory requires an outside attacker.
+Go: an advisory names a package path inside a module (golang.org/x/net/html is in the module golang.org/x/net).
+The module in go.mod is what is installed; check imports of the package path itself before deciding.
+Java: compare versions by Maven's rules (4.3.11.Final is below 5.4.23.Final); trust installed_version_in_affected_range
+in case_brief. A multi-module build can pin a library at several versions; one vulnerable module is enough.
 If case_brief names a workaround (for example a minimum version of a sub-dependency), check whether the
 repository already meets it (the lockfile shows installed sub-dependency versions). If it does, the
 repository is not affected (code_not_reachable for a patched sub-dependency, requires_configuration for a

@@ -23,5 +23,25 @@
  "run-llama-llama_index-c7d061e-CVE-2025-6176": {
   "settled_by": "The affected package is brotli itself (decompression without a size limit); llama_index fetches web content and decompresses brotli-encoded responses through it.",
   "mistake": "Answered code_not_reachable because the advisory text mentions Scrapy and the project does not use Scrapy. Check the affected package the advisory lists (here brotli) and the project's own use of it, not the downstream project named in its description."
+ },
+ "redisson-redisson-47f6a39-CVE-2020-25638": {
+  "settled_by": "Some of Redisson's Hibernate integration modules pin hibernate-core 4.3.11.Final, 5.1.16.Final and 5.2.18.Final, all at or below the last affected 5.4.23.Final, so a vulnerable version is installed; Redisson only implements a cache region and never builds queries with SQL comments, so the vulnerable path is not called.",
+  "mistake": "Compared Maven versions as text and concluded no vulnerable version is used, then answered code_not_present. Compare versions by Maven's rules (4.3.11.Final < 5.4.23.Final); installed but never called is code_not_reachable."
+ },
+ "juanfont-headscale-e172c29-CVE-2024-45338": {
+  "settled_by": "The module golang.org/x/net is in go.mod at a vulnerable version, but no Go file imports its html package, where the flaw is.",
+  "mistake": "Answered code_not_present because the html package is never imported. The module that contains it is installed, so the code is present but not reached: code_not_reachable. For Go, the vulnerable package is a path inside a module."
+ },
+ "cilium-cilium-43bff35-CVE-2026-35469": {
+  "settled_by": "spdystream comes in through client-go for port-forwarding; the client side also parses frames the other end sends, and Cilium runs that path only when a feature that port-forwards is used, which is optional.",
+  "mistake": "Answered code_not_reachable on the view that only a server parses inbound SPDY frames. A client parses the frames sent back to it too; when that client path runs only behind an optional feature or setting, the answer is requires_configuration."
+ },
+ "rancher-rancher-4dc4f53-CVE-2025-47914": {
+  "settled_by": "Rancher starts an SSH agent server (golang.org/x/crypto/ssh/agent ServeAgent) on a socket during every catalog git operation; the flaw is a crash on malformed agent messages, and that server code runs on Rancher's normal path.",
+  "mistake": "Answered code_not_reachable because only local git subprocesses talk to the agent. For a crash (denial of service) bug in a server component the project itself runs on its normal path, the vulnerable code is reached: vulnerable. Do not require an outside attacker unless the advisory does."
+ },
+ "labstack-echo-fdacff0-CVE-2020-26160": {
+  "settled_by": "The flaw is in jwt-go's audience check (VerifyAudience with a list-valued aud claim). Echo's JWT middleware parses tokens and checks the signature with jwt-go but never verifies the audience.",
+  "mistake": "Answered vulnerable because Echo's middleware imports and uses jwt-go. Importing and using a package is not reaching its vulnerable function; check whether the specific function the advisory names (here the audience check) is ever called."
  }
 }
