@@ -67,6 +67,10 @@ def request(
             )
         raise ToolUnavailable(service, "fault injected for testing")
     hdrs = dict(headers or {})
+    # GitHub's REST API allows 60 requests an hour without a token and 5,000 with one. Every call to
+    # api.github.com carries the token (and only those calls: it is never sent to another host).
+    if url.startswith("https://api.github.com/") and "Authorization" not in hdrs and settings().github_token:
+        hdrs["Authorization"] = f"Bearer {settings().github_token}"
     if etag:
         hdrs["If-None-Match"] = etag
     last_error = ""

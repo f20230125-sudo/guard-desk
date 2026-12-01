@@ -378,3 +378,27 @@ def test_reachability_follows_the_projects_own_imports():
     assert users["src/lib/parse.ts"]["reachable"] and users["src/lib/parse.ts"]["chain"][0] == "src/app/api/x/route.ts"
     calls = out["calls_to_the_named_functions"]
     assert calls and calls[0]["cite"] == "web/render.py:3" and calls[0]["reachable"]
+
+
+def test_github_api_calls_carry_the_token_and_other_hosts_never_do(monkeypatch):
+    import httpx
+
+    from guard.config import reset_settings
+    from guard.tools import http
+
+    monkeypatch.setenv("GITHUB_TOKEN", "tok-test")
+    reset_settings()
+    seen = []
+
+    class Fake:
+        def request(self, method, url, params=None, json=None, headers=None):
+            seen.append((url, (headers or {}).get("Authorization")))
+            return httpx.Response(200, json={}, request=httpx.Request(method, url))
+
+    monkeypatch.setattr(http, "client", lambda: Fake())
+    http.get_json("github", "https://api.github.com/advisories", log=False)
+    http.get_json("osv", "https://api.osv.dev/v1/vulns/X", log=False)
+    http.get_json("github_web", "https://github.com/a/b/commit/c.diff", log=False)
+    assert seen[0] == ("https://api.github.com/advisories", "Bearer tok-test")
+    assert seen[1][1] is None and seen[2][1] is None
+    reset_settings()
