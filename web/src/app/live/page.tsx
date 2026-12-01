@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AutoMode } from "@/components/AutoMode";
 import { Face } from "@/components/Face";
-import { Room, type Flight, type RoomAgent, type Screen } from "@/components/Room";
+import { Office } from "@/components/Office";
+import type { Flight, RoomAgent, Screen } from "@/components/Room";
 import { Button, Notice, SeverityCounts } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fixUrl } from "@/lib/fix";
@@ -183,7 +184,7 @@ export default function LivePage() {
           <span className="text-xs text-muted">Click an agent to see what it did. Move the pointer to look around.</span>
         </div>
         <div className="relative bg-sunken px-2 py-4 sm:px-6">
-          <Room agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
+          <Office agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
           {selected && (
             <div className="sound-pop absolute bottom-4 left-4 right-4 mx-auto max-w-[560px] rounded-2xl border border-line-strong bg-surface p-4 shadow-xl sm:left-auto sm:right-6 sm:mx-0" role="dialog" aria-label={`What ${agentName(selected)} did`}>
               <div className="flex items-start gap-3">

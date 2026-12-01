@@ -4,7 +4,8 @@ import { Check, Circle, Hourglass, Loader2, Minus } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Room, type Flight, type RoomAgent } from "@/components/Room";
+import { Office } from "@/components/Office";
+import type { Flight, RoomAgent } from "@/components/Room";
 import { Notice } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { AGENT_ORDER, agentColor, agentName, clock } from "@/lib/format";
@@ -210,7 +211,7 @@ function Fix() {
 
       <section aria-label="The office" className="panel overflow-hidden">
         <div className="bg-sunken px-2 py-4 sm:px-6">
-          <Room agents={room} flights={flights} label={`The team working on ${repo}`} />
+          <Office agents={room} flights={flights} label={`The team working on ${repo}`} />
         </div>
         {workerQuiet && (
           <p className="border-t border-line px-5 py-3 text-xs text-muted">
