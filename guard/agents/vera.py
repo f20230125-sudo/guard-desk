@@ -20,7 +20,7 @@ from ..rag import corpus
 from ..rag.cite import Evidence, check_all
 from ..rag.kb import kb
 from ..rag.store import Index
-from ..tools import advisories, http, manifests, registry
+from ..tools import advisories, http, manifests, reach, registry
 from ..tools.advisories import Advisory
 from ..tools.codesearch import Workspace
 from ..tools.versions import in_osv_range
@@ -340,6 +340,25 @@ def tools_for(ctx: CaseContext) -> list:
             return f"None of the {len(direct[:25])} direct dependencies checked depends on {ctx.package}."
         return json.dumps({"pulled_in_by": found}, indent=1)
 
+    def reachability(also_packages: str = "") -> str:
+        """Whether the project's entry points (web routes and pages, servers, command-line mains) reach the files that
+        import the affected package, following the project's own imports, with the chain of files; and where the
+        code calls the functions the advisory names. Pass also_packages (comma-separated names, e.g. a framework
+        who_uses found) to include files that import those. Use it before deciding code_not_reachable or affected."""
+        users = []
+        for name in [ctx.package, *[x.strip() for x in also_packages.split(",") if x.strip()]][:5]:
+            for h in ws.imports_of(ctx.ecosystem, name, max_hits=40):
+                users.append(h.path)
+                ev.add_lines(h.path, {h.line: h.text})
+        named = list((ctx.advisory.vulnerable_functions if ctx.advisory else None) or [])
+        out = reach.analyse(lambda p: "\n".join(ws._lines(p)), ws.files(), users, named)
+        for c in out["calls_to_the_named_functions"]:
+            path, _, line = c["cite"].rpartition(":")
+            ev.add_lines(path, {int(line): c["line"]})
+        if not named:
+            out["calls_to_the_named_functions"] = "The advisory names no functions; grep for the ones the fix changed."
+        return json.dumps(out, indent=1)
+
     def repository_overview() -> str:
         """Layout of the repository: top folders, file types, configuration files."""
         return json.dumps(ws.overview(), indent=1)
@@ -356,6 +375,7 @@ def tools_for(ctx: CaseContext) -> list:
             dependency_declarations,
             repository_overview,
             who_uses,
+            reachability,
         )
     ]
 
@@ -371,7 +391,9 @@ then grep / read_file / search_evidence for the vulnerable functions and for con
 enables or disables the vulnerable feature. If find_imports finds no direct import, call who_uses:
 the package may be pulled in by a framework the project imports, which can run the vulnerable code
 for it. Then decide whether the project's normal use of that framework reaches the vulnerable
-function, and cite where the project uses the framework.
+function, and cite where the project uses the framework. reachability shows which of the files that
+import it are reached from an entry point (a route, a page, a server, a command-line main) and where
+the code calls the functions the advisory names; read the files it points to before you decide.
 
 The verdicts, precisely:
 - vulnerable: the vulnerable code is reached and triggerable here. It may be reached INDIRECTLY: a

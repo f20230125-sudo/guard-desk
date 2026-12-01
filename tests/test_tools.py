@@ -346,3 +346,35 @@ def test_adoption_names_a_brand_new_release(monkeypatch):
     new = registry.adoption(info, "1.0.1")
     assert old["age_days"] >= 199 and old["share_of_weekly_downloads"] == 0.999 and "note" not in old
     assert new["age_days"] <= 1 and "last three days" in new["note"]
+
+
+def test_reachability_follows_the_projects_own_imports():
+    from guard.tools import reach
+
+    files = {
+        "app.py": "from flask import Flask\nfrom web.views import show\napp = Flask(__name__)\n@app.route('/')\ndef home():\n    return show()\n",
+        "web/__init__.py": "",
+        "web/views.py": "from .render import page\ndef show():\n    return page()\n",
+        "web/render.py": "import yaml\ndef page():\n    return yaml.load(open('x'))\n",
+        "scripts/migrate.py": "import yaml\nprint(yaml.safe_load('a: 1'))\n",
+        "tests/test_render.py": "import yaml\n",
+        "src/app/api/x/route.ts": "import { parse } from '@/lib/parse'\nexport async function GET() { return parse() }\n",
+        "src/lib/parse.ts": "import YAML from 'yaml'\nexport function parse() { return YAML.parse('a') }\n",
+    }
+    out = reach.analyse(
+        lambda p: files[p],
+        list(files),
+        ["web/render.py", "scripts/migrate.py", "tests/test_render.py", "src/lib/parse.ts"],
+        ["yaml.load"],
+    )
+    users = {u["file"]: u for u in out["files_that_import_it"]}
+    assert users["web/render.py"]["reachable"] and users["web/render.py"]["chain"] == [
+        "app.py",
+        "web/views.py",
+        "web/render.py",
+    ]
+    assert not users["scripts/migrate.py"]["reachable"]
+    assert not users["tests/test_render.py"]["reachable"] and "test" in users["tests/test_render.py"]["why"]
+    assert users["src/lib/parse.ts"]["reachable"] and users["src/lib/parse.ts"]["chain"][0] == "src/app/api/x/route.ts"
+    calls = out["calls_to_the_named_functions"]
+    assert calls and calls[0]["cite"] == "web/render.py:3" and calls[0]["reachable"]
