@@ -28,6 +28,34 @@ const vex = readJson(path.join(ROOT, "results", "vex_bench.json"));
 const scen = readJson(path.join(ROOT, "results", "scenarios.json"));
 const history = readJson(path.join(ROOT, "results", "vex_history.json")) ?? [];
 
+const train = readJson(path.join(ROOT, "results", "vex_training.json"));
+const tRun = (r) => (r && !r.pending ? r : null);
+const trainRow = (r, fallback) => {
+  const x = tRun(r);
+  if (!x) return `<tr><td>${esc(fallback)}</td><td colspan="5">not run yet</td></tr>`;
+  const go = x.by_language?.go, java = x.by_language?.java;
+  return `<tr><td>${esc(x.label)}${x.complete === false ? ` (${x.n} of ${train.split.test} cases)` : ""}</td><td>${pct(x.status?.accuracy)}</td><td>${pct(x.status?.f1)}</td><td>${pct(x.justification_accuracy)}</td><td>${pct(go?.accuracy)}</td><td>${pct(java?.accuracy)}</td></tr>`;
+};
+const paired = train?.test?.paired_before_after;
+const trainTokens = {
+  "train.test": train?.split?.test ?? "n/a",
+  "train.dev": train ? train.split.dev - 20 : "n/a",
+  "train.lessons": train?.lessons?.count ?? "n/a",
+  "train.mistakes": train?.lessons?.from_mistakes ?? "n/a",
+  "train.analyses": train?.lessons?.failure_analyses_written ?? "n/a",
+  "train.table": train
+    ? `<table><tr><th>On the ${train.split.test} held-out cases</th><th>Right</th><th>F1</th><th>Reason right</th><th>Go (${train.split.test_by_language.go})</th><th>Java (${train.split.test_by_language.java})</th></tr>` +
+      `<tr><td>Version matching (flags everything)</td><td>${pct(train.test.version_matching.accuracy)}</td><td>${pct(train.test.version_matching.f1)}</td><td>-</td><td>-</td><td>-</td></tr>` +
+      trainRow(train.test.before, "v3, before training") +
+      trainRow(train.test.after, "v4, after training") +
+      trainRow(train.test.after_without_lessons, "v4 with lessons switched off") +
+      `</table>`
+    : "<p>(The training results are not in yet.)</p>",
+  "train.paired": paired
+    ? `Case by case on the same ${paired.cases} cases, v4 got ${paired.fixed} right that v3 had wrong and ${paired.broke} wrong that v3 had right. With this few cases, the difference is a direction, not a precise size.`
+    : "",
+};
+
 const base = vex?.baselines?.["Version matching (Dependabot-style), same tasks"] ?? {};
 const wrong = (vex?.cases ?? []).filter((c) => c.pred_status !== c.gold_status);
 const cat = (c) => (c ?? "none").replaceAll("_", " ");
@@ -65,6 +93,7 @@ const tokens = {
   effort: vex
     ? `On VEX-Bench a task took a median of ${median(vex.cases.map((c) => c.seconds).filter(Boolean))} seconds and ${median(vex.cases.map((c) => c.steps).filter(Boolean))} agent steps on free models. The whole desk runs on free tiers: no task in this report cost money.`
     : "",
+  ...trainTokens,
 };
 
 function median(a) {

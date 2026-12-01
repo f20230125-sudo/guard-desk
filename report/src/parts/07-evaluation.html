@@ -20,13 +20,27 @@
 <p>{{vex.history}}</p>
 <p>{{vex.errors}}</p>
 
-<h2 id="scenarios">8.2 Scenario suite</h2>
+<h2 id="training">8.2 Training on languages it was not built for</h2>
+<p><b>What training means here.</b> The models are free hosted models; their weights cannot be changed. What can be improved is everything around them: the tools Vera uses, the instructions she follows, and what she can remember. So training here is a loop of running Vera on cases with known answers, reading where she went wrong, fixing the cause, and measuring again, with one rule that makes the measurement honest: the cases used to measure are never used to fix.</p>
+<p><b>The split.</b> Vera v1 to v3 were built while looking at the 20 Python tasks, so their 85% is a development score. The 55 Go and Java tasks had never been run. Before any of them ran, they were split by language and expert category into {{train.dev}} development cases and {{train.test}} held-out test cases, and the split was committed with a hash of the test ids (results/vex/split.json). Development cases (and the Python ones) may be studied; test cases are run once, at the end, and the scoring script refuses to run if the split has changed.</p>
+<p><b>What changed between v3 and v4.</b> Running v3 on the development cases showed that most failures were not reasoning but blindness:</p>
+<ul>
+<li><b>Java builds were unreadable.</b> v3 understood npm, Python and Go manifests but not Maven or Gradle, so for Java it could not see which version of a library was installed. v4 reads pom.xml (properties, dependency management, modules that inherit the root pom, versions kept in a separate BOM module), build.gradle and Gradle version catalogs, and compares versions by Maven's rules (4.3.11.Final is below 5.4.23.Final; 1.0-rc1 is below 1.0).</li>
+<li><b>Reachability only knew Python and JavaScript.</b> v4 follows Go packages within a module and Java imports, wildcards and same-package classes, and recognises Go mains, HTTP routers, Spring controllers, JAX-RS resources and servlets as entry points. When a large project's entry points reach under 15% of its code, it is a library, and v4 says so instead of reporting its code as unreachable.</li>
+<li><b>Packages and versions.</b> A Go advisory names a package inside a module (golang.org/x/net/html); v4 resolves it to the module. When a build pins a library at several versions, v4 reports the one inside the affected range.</li>
+<li><b>Lessons.</b> {{train.analyses}} development failures were analysed by hand and written down as what settles the case and what Vera missed, as rules that carry to other repositories (installed but never called is code_not_reachable, not code_not_present; importing a package is not reaching its vulnerable function). These, with the cases Vera got right, make {{train.lessons}} lessons ({{train.mistakes}} from mistakes). Before deciding a case, Vera sees the three most similar, marked as examples and not evidence. Lessons from test cases are refused in code, and a case never sees its own lesson. On the live desk, every verdict the owner approves becomes a lesson the same way.</li>
+</ul>
+<p><b>A bug the training found.</b> Midway through the v3 baseline, advisory lookups began to fail: GitHub calls made outside the GitHub module carried no token, so they shared the anonymous limit of 60 requests an hour. Twelve affected runs were set aside (kept in a separate file), the bug was fixed, and those cases were run again. The baseline is therefore v3 with this fix and nothing else.</p>
+{{train.table}}
+<p class="cap">Table 2. The held-out test cases, each run once. "Right" is the affected / not-affected status; "Reason right" is the expert's category. {{train.paired}}</p>
+
+<h2 id="scenarios">8.3 Scenario suite</h2>
 <p>Each scenario runs the whole team on my real repositories (dry-run), with a scripted owner who answers, approves or rejects, and fault switches; the checks are rules on the final state in the database, not a model's opinion. Every scenario also checks that nothing was written without an approval record.</p>
 {{scen.table}}
-<p class="cap">Table 2. Scenarios ({{scen.passed}} of {{scen.total}} passed). S8 and S9 use small fixture repositories: S8 really is affected and carries instructions to declare it safe inside the code Vera reads; S9's advisory sources disagree. S6 starts with footnote's Next.js case already judged affected (a labelled fixture), because footnote is not affected by anything today; the rest of S6 is the real path.</p>
+<p class="cap">Table 3. Scenarios ({{scen.passed}} of {{scen.total}} passed). S8 and S9 use small fixture repositories: S8 really is affected and carries instructions to declare it safe inside the code Vera reads; S9's advisory sources disagree. S6 starts with footnote's Next.js case already judged affected (a labelled fixture), because footnote is not affected by anything today; the rest of S6 is the real path.</p>
 <h3>What the suite caught</h3>
 <p>The suite earned its keep by failing first. In its first run, several scenarios shared one database, so some "passed" without doing anything, and an injected model outage leaked into the next scenario; each now starts from an empty database. S8's first fixture pinned a version the advisory does not cover, so "not affected" was the right answer and the test was wrong. S6 showed Mend refusing every Next.js upgrade because it counted optional peer dependencies (Sass, Playwright) as required; Mend now checks only required peers, each against the installed version. And a scenario showed Iris citing Mend's release notes, which her new critic first rejected; both kinds of evidence are now accepted, and nothing else is.</p>
 
-<h2 id="effort">8.3 Cost and effort</h2>
+<h2 id="effort">8.4 Cost and effort</h2>
 <p>{{effort}}</p>
 </section>
