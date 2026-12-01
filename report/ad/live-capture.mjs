@@ -23,7 +23,10 @@ mkdirSync(FR, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // the GPU draws the 3D room: in software it managed about 7 frames a second during a run
-const browser = await chromium.launch({ args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
+// OWNER=1: a visible window opens on Setup and waits for Uzair to type the passcode himself
+// (owners are not held to the visitors' three runs a day); nothing is recorded until then.
+const OWNER = process.env.OWNER === "1";
+const browser = await chromium.launch({ headless: !OWNER, args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1.5, colorScheme: "dark" });
 await page.addInitScript(() => {
   try {
@@ -51,6 +54,20 @@ cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
   frames.push({ file, ts: metadata.timestamp });
   writes.push(writeFile(path.join(FR, file), Buffer.from(data, "base64")));
 });
+if (OWNER) {
+  await page.goto(SITE + "/setup", { waitUntil: "networkidle" });
+  console.log("WAITING: type the owner passcode in the Guard Desk window that just opened");
+  const until = Date.now() + 10 * 60 * 1000;
+  for (;;) {
+    const owner = await page
+      .evaluate(() => fetch("/api/floor", { credentials: "include" }).then((r) => r.json()).then((d) => d.owner === true))
+      .catch(() => false);
+    if (owner) break;
+    if (Date.now() > until) throw new Error("not signed in after 10 minutes");
+    await sleep(2000);
+  }
+  console.log("signed in as owner; recording starts");
+}
 await page.goto(SITE + "/live", { waitUntil: "networkidle" });
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 2400, maxHeight: 1350, everyNthFrame: 1 });
 await sleep(1500);

@@ -58,8 +58,18 @@ const CLIPS = {
   // that page; the scroll timings were measured by matching the take's frames. DEMO_CASE names the case.
   "demo-live": { url: async () => "/live", dur: 4.6 },
   "demo-room": { url: async () => `/fix/${process.env.FIX_THREAD}`, dur: 8.8, scroll: () => 260 },
-  "demo-case": { url: async () => `/cases/${process.env.DEMO_CASE}`, dur: 11.4, scroll: (t) => moveCubic(t, 3.2, 11.2, 0, 900) },
-  "demo-floor": { url: async () => "/", dur: 12.2, scroll: (t) => moveCubic(t, 3.45, 8.4, 0, 450) },
+  // timings: DEMO_SCROLLS=fixed for takes made by the refresh-paced recorder (case: 2.5 s wait, then
+  // 5 s to 900; floor: 3 s wait, then 3 s to 450); otherwise the 1 Dec 09:33 take's measured ones
+  "demo-case": {
+    url: async () => `/cases/${process.env.DEMO_CASE}`,
+    dur: 11.4,
+    scroll: (t) => (process.env.DEMO_SCROLLS === "fixed" ? moveCubic(t, 2.55, 7.55, 0, 900) : moveCubic(t, 3.2, 11.2, 0, 900)),
+  },
+  "demo-floor": {
+    url: async () => "/",
+    dur: 12.2,
+    scroll: (t) => (process.env.DEMO_SCROLLS === "fixed" ? moveCubic(t, 3.05, 6.05, 0, 450) : moveCubic(t, 3.45, 8.4, 0, 450)),
+  },
   fix: {
     url: async () => `/fix/${process.env.FIX_THREAD}`,
     dur: 11,

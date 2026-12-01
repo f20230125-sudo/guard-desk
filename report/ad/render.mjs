@@ -106,6 +106,15 @@ if (MODE.startsWith("demo")) {
     .map(([clip, re]) => (clips[clip] && clips[clip].take === path.basename(takeDir) && at(re) ? { clip, dir: clips[clip].dir, frames: clips[clip].frames, t0: at(re).t } : null))
     .filter(Boolean);
   console.log("re-shot stretches:", demo.redo.map((r) => `${r.clip}@${r.t0.toFixed(1)}`).join(", ") || "none");
+  // the run page's log <-> room scrolls (2 s, ending at the mark): the browser painted them at
+  // about 18 frames a second, so the edit shows a dissolve between the two views instead
+  demo.dissolves = marks.filter((m) => /^(log|room)$/.test(m.label)).map((m) => [m.t - 2.05, m.t + 0.05]);
+  // and the case page's and the Floor's scrolls (fixed times after their marks, with the
+  // refresh-paced recorder): the page holds, dissolves to where the scroll ends, and holds
+  if (take.frames > 15000) {
+    if (at(/^case /)) demo.dissolves.push([at(/^case /).t + 2.45, at(/^case /).t + 7.65]);
+    if (at(/^floor/)) demo.dissolves.push([at(/^floor/).t + 2.95, at(/^floor/).t + 6.15]);
+  }
   config.demo = demo;
   PAGE = "demo.html";
   OUTNAME = "guard-desk-demo.mp4";

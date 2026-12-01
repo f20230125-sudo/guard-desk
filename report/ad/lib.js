@@ -153,6 +153,13 @@ function browser(name, t, start, dur, { url = "guard-desk.vercel.app", zoomFrom 
     const sw = v.naturalWidth / z, sh = v.naturalHeight / z;
     const sx = (v.naturalWidth - sw) / 2, sy = (v.naturalHeight - sh) / 2;
     g.drawImage(v, sx, sy, sw, sh, x, y + bar, cw, ch);
+    // a blend toward the next recorded frame (see the demo's frame blending)
+    const nx = current[name + "_next"];
+    if (nx && nx.naturalWidth) {
+      g.globalAlpha = a * current[name + "_w"];
+      g.drawImage(nx, sx, sy, sw, sh, x, y + bar, cw, ch);
+      g.globalAlpha = a;
+    }
   }
   g.restore();
 }
