@@ -253,3 +253,29 @@ def test_of_several_installed_versions_the_vulnerable_one_is_reported(tmp_path):
         ],
     )
     assert vera.guess_package(adv, ws) == ("Maven", "org.hibernate:hibernate-core", "5.2.18.Final")
+
+
+def test_an_imported_bom_sets_its_groups_versions():
+    pom = """<project><artifactId>app</artifactId>
+      <properties><netty.version>4.1.94.Final</netty.version></properties>
+      <dependencyManagement><dependencies>
+        <dependency><groupId>io.netty</groupId><artifactId>netty-bom</artifactId><version>${netty.version}</version>
+          <type>pom</type><scope>import</scope></dependency>
+        <dependency><groupId>com.fasterxml.jackson</groupId><artifactId>jackson-bom</artifactId><version>2.15.2</version>
+          <type>pom</type><scope>import</scope></dependency>
+      </dependencies></dependencyManagement>
+      <dependencies>
+        <dependency><groupId>io.netty</groupId><artifactId>netty-handler</artifactId></dependency>
+        <dependency><groupId>com.fasterxml.jackson.core</groupId><artifactId>jackson-databind</artifactId></dependency>
+        <dependency><groupId>org.other</groupId><artifactId>thing</artifactId></dependency>
+      </dependencies></project>"""
+    deps = {d.name: d.version for d in manifests.parse_pom(pom, "pom.xml")}
+    assert deps["io.netty:netty-handler"] == "4.1.94.Final"
+    assert deps["com.fasterxml.jackson.core:jackson-databind"] == "2.15.2"
+    assert deps["org.other:thing"] is None
+    assert not any(k.endswith(":*") for k in deps)
+
+
+def test_java_packages_that_differ_from_the_group():
+    assert java_packages("com.graphql-java:graphql-java") == ["graphql"]
+    assert java_packages("at.yawk.lz4:lz4-java") == ["net.jpountz"]

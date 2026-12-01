@@ -280,7 +280,22 @@ def _pom_managed(root: ET.Element, fill) -> dict[str, str]:
         g, a, v = fill(_text(d, "groupId")), fill(_text(d, "artifactId")), fill(_text(d, "version"))
         if g and a and v:
             managed[f"{g}:{a}"] = v
+            if _text(d, "scope") == "import" and _text(d, "type") == "pom":
+                # an imported BOM (netty-bom, jackson-bom) sets the versions of its group's artifacts;
+                # the BOM's own version is the release they share
+                managed.setdefault(f"{g}:*", v)
     return managed
+
+
+def _managed_version(managed: dict[str, str], group: str, artifact: str) -> str | None:
+    """A version from <dependencyManagement>: the artifact's own entry, else an imported BOM of its group
+    (or of a parent group: com.fasterxml.jackson's BOM covers com.fasterxml.jackson.core)."""
+    if f"{group}:{artifact}" in managed:
+        return managed[f"{group}:{artifact}"]
+    for key, v in managed.items():
+        if key.endswith(":*") and (group == key[:-2] or group.startswith(key[:-2] + ".")):
+            return v
+    return None
 
 
 def _filler(props: dict[str, str]):
@@ -309,14 +324,14 @@ def parse_pom(
         g, a = fill(_text(d, "groupId")), fill(_text(d, "artifactId"))
         if not g or not a:
             continue
-        spec = fill(_text(d, "version")) or managed.get(f"{g}:{a}")
+        spec = fill(_text(d, "version")) or _managed_version(managed, g, a)
         exact = spec if spec and "${" not in spec and not re.search(r"[\[\](),]", spec) else None
         scope = _text(d, "scope") or "compile"
         out.append(Dep("Maven", f"{g}:{a}", exact, path, True, scope in ("test", "provided"), spec))
     # managed versions also pin transitive dependencies: keep them, as indirect
     named = {x.name for x in out}
     for ga, v in _pom_managed(root, fill).items():
-        if ga not in named and "${" not in v:
+        if ga not in named and "${" not in v and not ga.endswith(":*"):
             out.append(Dep("Maven", ga, v, path, False, False, v))
     return out
 

@@ -161,6 +161,15 @@ JAVA_PACKAGES = {
     "com.thoughtworks.xstream:xstream": ["com.thoughtworks.xstream"],
     "org.jdom:jdom2": ["org.jdom2"],
     "org.json:json": ["org.json"],
+    "com.graphql-java:graphql-java": ["graphql"],
+    "org.lz4:lz4-java": ["net.jpountz"],
+    "at.yawk.lz4:lz4-java": ["net.jpountz"],  # the maintained fork keeps the original package
+    "org.xerial.snappy:snappy-java": ["org.xerial.snappy"],
+    "com.github.luben:zstd-jni": ["com.github.luben.zstd"],
+    "org.bouncycastle:bcprov-jdk18on": ["org.bouncycastle"],
+    "org.bouncycastle:bcprov-jdk15on": ["org.bouncycastle"],
+    "io.vertx:vertx-core": ["io.vertx.core"],
+    "io.vertx:vertx-web": ["io.vertx.ext.web"],
 }
 
 
