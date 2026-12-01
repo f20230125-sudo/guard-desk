@@ -1,10 +1,4 @@
-"""The agents' display names.
-
-Internal ids never change ("trace", "herald"): they key the database, the URLs, the colours and
-the voice files. On 1 December 2026 two agents were renamed: the analyst Trace became Vera and
-the liaison Herald became Iris (both speak with women's voices). Older log lines in the database
-still carry the old names; `current()` shows them with the new ones when they are served.
-"""
+"""The agents' display names, and older log lines shown with the current ones."""
 
 from __future__ import annotations
 

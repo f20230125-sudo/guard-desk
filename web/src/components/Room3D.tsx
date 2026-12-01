@@ -57,7 +57,7 @@ const DESK_WIDTH = 1.55;
 const TOP = 0.76; // desk top height
 const Y = new THREE.Vector3(0, 1, 0);
 
-// Vera (id "trace") and Iris (id "herald") are women: hair, eyelashes, Iris's pendant
+// Vera and Iris: hair, eyelashes, Iris's pendant
 const FEMALE = new Set<AgentId>(["trace", "herald"]);
 
 const STATE_WORD = { working: "working", waiting: "waiting for Uzair", idle: "between jobs" } as const;

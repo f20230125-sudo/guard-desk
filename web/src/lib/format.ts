@@ -52,8 +52,6 @@ export function agentColor(agent: string): string {
   return ["warden", "scout", "trace", "mend", "herald"].includes(agent) ? `var(--agent-${agent})` : "var(--fg-faint)";
 }
 
-/** Display names. Ids stay fixed ("trace", "herald"); on 1 Dec 2026 the analyst became Vera and
- *  the liaison became Iris (both speak with women's voices). */
 export const AGENT_NAMES: Record<string, string> = { warden: "Warden", scout: "Scout", trace: "Vera", mend: "Mend", herald: "Iris" };
 
 export function agentName(agent: string): string {

@@ -21,8 +21,6 @@ Guard Desk does what a careful engineer would: it reads the advisory and the ups
 | **Mend** (engineer) | Picks the smallest safe upgrade the orders allow, reads the release notes for breaking changes, runs the project's own build and tests in GitHub Actions; on failure tries another version | registries, release notes, semver resolver, CI |
 | **Iris** (liaison) | Reviews the evidence and writes the pull request, or an OpenVEX "not affected" statement; asks the owner first | OpenVEX writer, pull request (approval-gated) |
 
-In the code the analyst's id is `trace` (guard/agents/trace.py) and the liaison's is `herald`: the database, URLs and file names use the ids, and the names people see are Vera and Iris.
-
 Each agent has a voice: open the site and press **Meet the team**.
 
 ## How it meets the brief

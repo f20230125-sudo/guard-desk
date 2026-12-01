@@ -45,7 +45,7 @@ export function FaceMarks({ mood, color, talking = false, ring = 2, seed }: { mo
   const key = mood in MOUTHS ? mood : "normal";
   const brows = BROWS[key];
   const r = rhythm(seed ?? color);
-  // Vera (the analyst) and Iris (the liaison) are women: Vera wears her hair in a bun, Iris has a fringe
+  // Vera wears her hair in a bun, Iris has a fringe
   const vera = /agent-trace\b/.test(color);
   const iris = /agent-herald\b/.test(color);
   return (

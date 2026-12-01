@@ -48,7 +48,7 @@ def _iso(value: Any) -> str:
 
 def _rows(q) -> list[dict]:
     with db.tx() as conn:
-        # older lines carry the agents' old names (Trace, Herald); they are served with today's
+        # older log lines are shown with the current names
         return [names.current_in(json.loads(json.dumps(dict(r), default=_iso))) for r in conn.execute(q).mappings()]
 
 
