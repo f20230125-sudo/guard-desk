@@ -71,13 +71,41 @@ export default function SetupPage() {
         {active ? (
           <div className="mt-3">
             <p className="text-sm">&ldquo;{active.text}&rdquo;</p>
-            <pre tabIndex={0} className="mt-2 overflow-auto rounded-2xl bg-sunken p-4 font-mono text-xs text-muted">{JSON.stringify(active.rule, null, 1)}</pre>
+            <OrderList rule={active.rule as Record<string, unknown>} />
             <p className="mt-2 text-xs text-faint">Since {shortDate(active.created_at)}. Warden reads these before every plan.</p>
           </div>
         ) : (
           <p className="mt-3 text-sm text-muted">None yet. Tell Warden what you want on the Floor.</p>
         )}
       </section>
+    </div>
+  );
+}
+
+/** The standing orders as Warden understood them, in plain words. */
+function OrderList({ rule }: { rule: Record<string, unknown> }) {
+  const repos = (rule.repos as string[] | undefined) ?? [];
+  const freeze = (rule.freeze as { package?: string; until?: string | null }[] | undefined) ?? [];
+  const rows: [string, string][] = [
+    ["Repositories", repos.length ? repos.join(", ") : "All watched repositories"],
+    ["Lowest severity that counts", String(rule.severity_min ?? "moderate")],
+    ["Dev-only dependencies", rule.include_dev ? "Count" : "Do not count"],
+    ["Major-version upgrades", rule.allow_major ? "Allowed" : "Not allowed"],
+    ["Frozen packages", freeze.length ? freeze.map((f) => (f.until ? `${f.package} until ${f.until}` : f.package)).join(", ") : "None"],
+    ["Deadline", rule.deadline ? String(rule.deadline) : "None"],
+    ["Pull requests", rule.open_prs === false ? "Report only" : "Prepare them (always after approval)"],
+  ];
+  return (
+    <div className="mt-3 rounded-2xl bg-sunken p-4">
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted">{k}</dt>
+            <dd className="text-fg">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {typeof rule.notes === "string" && rule.notes && <p className="mt-3 text-xs leading-relaxed text-muted">Notes: {rule.notes}</p>}
     </div>
   );
 }

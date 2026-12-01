@@ -125,6 +125,7 @@ def start_goal(
     thread_id: str | None = None,
     queue_max: int | None = None,
     auto: bool = False,
+    keep_orders: bool = True,
 ) -> dict:
     db.init_db()
     thread_id = thread_id or f"th-{uuid.uuid4().hex[:10]}"
@@ -136,6 +137,8 @@ def start_goal(
             start["queue_max"] = queue_max
         if auto:
             start["auto"] = True
+        if not keep_orders:
+            start["keep_orders"] = False  # an automatic or visitor run uses the orders, it does not set them
         return _drive(graph, start, thread_id)
 
 
@@ -241,10 +244,13 @@ def main() -> None:
         elif auto.state()["on"] and (repo := auto.pick()):
             # Auto mode: the team picks the next repository itself.
             print(
-                json.dumps(start_goal(auto.goal(repo), review_plan=False, queue_max=3, auto=True), default=str)[:2000]
+                json.dumps(
+                    start_goal(auto.goal(repo), review_plan=False, queue_max=3, auto=True, keep_orders=False),
+                    default=str,
+                )[:2000]
             )
         elif goal := watch_goal(r):
-            print(json.dumps(start_goal(goal, review_plan=False, queue_max=3), default=str)[:2000])
+            print(json.dumps(start_goal(goal, review_plan=False, queue_max=3, keep_orders=False), default=str)[:2000])
     elif cmd == "sweep":
         from . import cases
 

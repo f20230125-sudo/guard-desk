@@ -524,7 +524,9 @@ def post_fix(body: Fix, request: Request) -> dict:
         f"Fix {short}: find the critical and high advisories that really affect it and prepare the fixes. "
         "No major upgrades; dev dependencies do not count."
     )
-    return _handoff(runner.start_goal(goal, review_plan=False, thread_id=thread, queue_max=FIX_QUEUE))
+    return _handoff(
+        runner.start_goal(goal, review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, keep_orders=False)
+    )
 
 
 def _aware(t: datetime) -> datetime:
@@ -563,7 +565,9 @@ def post_auto(body: AutoSwitch) -> dict:
         return {**st, "started": None, "note": "Nothing to pick: no unchecked critical or high alerts."}
     thread = body.thread_id if body.thread_id and re.fullmatch(r"th-[0-9a-f]{10}", body.thread_id) else None
     out = _handoff(
-        runner.start_goal(auto.goal(repo), review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, auto=True)
+        runner.start_goal(
+            auto.goal(repo), review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, auto=True, keep_orders=False
+        )
     )
     return {**st, "started": repo, "run": out}
 
