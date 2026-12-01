@@ -49,7 +49,7 @@ const POINTS: Point[] = [
     title: "Tool calling",
     asks: "At least three functional tools; the agents decide when and how to use them.",
     built: [
-      "Knowledge tools: OSV and GitHub advisory databases, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, release notes, code search and file reading.",
+      "Knowledge tools: OSV and GitHub advisory databases, CISA's Known Exploited Vulnerabilities list, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, release notes, code search and file reading.",
       "Capability tools: a CVSS 3.x calculator, a semantic-version resolver, a plan validator, an OpenVEX writer.",
       "Action tools (approval-gated): CI verification in GitHub Actions, opening a pull request.",
       "The models call tools through native function calling; every call is logged with its arguments and timing.",
@@ -233,7 +233,7 @@ export default function BriefPage() {
         </dl>
         <p className="mt-4 text-xs text-faint">
           Built with LangGraph, LangChain, Qdrant, FastAPI, Next.js, Neon Postgres, Vercel and GitHub Actions. Models: Google Gemini and Gemma on the
-          free tier, Groq as a fallback. Data: OSV, GitHub Advisory Database, FIRST EPSS, NIST NVD, MITRE CWE, OWASP, OpenVEX, VEX-Bench (MIT).
+          free tier, Groq as a fallback. Data: OSV, GitHub Advisory Database, CISA KEV, FIRST EPSS, NIST NVD, MITRE CWE, OWASP, OpenVEX, VEX-Bench (MIT).
         </p>
       </section>
     </div>

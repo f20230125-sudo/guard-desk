@@ -112,7 +112,7 @@ Model answers vary between runs; the raw results of every run are kept in `resul
 
 ## Acknowledgements
 
-**Data and services**: OSV.dev (Apache-2.0 data), GitHub Advisory Database (CC-BY-4.0), FIRST EPSS, NIST National Vulnerability Database, MITRE CWE (CWE terms of use), OWASP Cheat Sheet Series (CC BY-SA 4.0), OpenVEX specification (Apache-2.0), Semantic Versioning 2.0.0 (CC BY 3.0), npm, PyPI and the Go module proxy, VEX-Bench by Shi et al., EMNLP 2026 (MIT licence, https://github.com/steven1518/vex-bench).
+**Data and services**: OSV.dev (Apache-2.0 data), GitHub Advisory Database (CC-BY-4.0), CISA Known Exploited Vulnerabilities catalog (public domain), FIRST EPSS, NIST National Vulnerability Database, MITRE CWE (CWE terms of use), OWASP Cheat Sheet Series (CC BY-SA 4.0), OpenVEX specification (Apache-2.0), Semantic Versioning 2.0.0 (CC BY 3.0), npm, PyPI and the Go module proxy, VEX-Bench by Shi et al., EMNLP 2026 (MIT licence, https://github.com/steven1518/vex-bench).
 **Models**: Google Gemini and Gemma via Google AI Studio (free tier), including Gemini text-to-speech for the agents' voices; Groq (free tier) as a fallback.
 **Libraries**: LangGraph and LangChain (MIT), Qdrant client (Apache-2.0), FastAPI, SQLAlchemy, psycopg, httpx, pydantic, packaging, Next.js, React, Tailwind CSS, lucide icons; fonts Hubot Sans, Mona Sans and Martian Mono (SIL OFL).
 **Platforms**: Vercel, Neon, GitHub Actions.

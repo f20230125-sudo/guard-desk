@@ -12,7 +12,7 @@
 <tr><td>Agents</td><td>LangChain chat models with native tool calling; our own agent loop</td><td>Each agent: persona, tools, typed answer, critic</td></tr>
 <tr><td>Models</td><td>Gemini 3.5/3.1 Flash-Lite, Gemini 3.x Flash, Gemma 4 31B, Groq (gpt-oss-120b, Qwen); all free tiers</td><td>Fallback chain across providers (section 7.1)</td></tr>
 <tr><td>Retrieval</td><td>Qdrant (local mode), Gemini embeddings, hashed BM25 sparse vectors, RRF fusion</td><td>Knowledge base and per-case evidence (section 4)</td></tr>
-<tr><td>Data</td><td>OSV, GitHub Advisory DB, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, GitHub</td><td>Tools (section 5)</td></tr>
+<tr><td>Data</td><td>OSV, GitHub Advisory DB, CISA KEV, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, GitHub</td><td>Tools (section 5)</td></tr>
 <tr><td>API</td><td>FastAPI on Vercel (Python 3.12, 300 s functions)</td><td>Reads for the site; owner actions</td></tr>
 <tr><td>Site</td><td>Next.js 16, React 19, Tailwind 4 on Vercel</td><td>The live desk: Floor, cases, runs, bench, brief</td></tr>
 <tr><td>Database</td><td>Neon Postgres (free); SQLite locally</td><td>Cases, runs, events, approvals, orders, model calls, checkpoints</td></tr>
