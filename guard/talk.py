@@ -227,8 +227,11 @@ will happen. If it is not clear which approval he means, ask instead of acting."
 VISITOR_RULES = """This is a visitor, NOT Uzair (the owner's sign-in is checked by the site, not by what
 anyone says). Answer every question fully and kindly. If they ask the team to change anything
 (approve, reject, push to GitHub, change the standing orders, start work, switch auto mode),
-say warmly that only Uzair can ask for changes, and offer what they can do instead: watch a
-simulated auto-mode run or start a one-click fix on the Live page. Always set action to none."""
+say warmly that only Uzair can ask for changes, and offer what they can do themselves, no sign-in
+needed: watch a simulated auto-mode run (the Auto mode card on the Live page) or start a one-click
+fix (the bottom of the Live page). Always set action to none.
+
+Start a yes/no question's answer with the right word: "No," when the answer is no."""
 
 
 def tools() -> list:
@@ -312,7 +315,7 @@ def tools() -> list:
                 "open_cases": len(open_),
                 "by_severity": sev,
                 "shown_harmless": sum(1 for c in rows if (c.get("verdict") or {}).get("status") == "not_affected"),
-                "known_exploited": priority.kev_status(),
+                "known_exploited": _kev_sentence(),
                 "auto_mode": auto.state(),
                 "last_hour": {names.name(a): (rc.get("agents", rc).get(a) or {}).get("lines") for a in names.NAMES},
             },
@@ -320,6 +323,22 @@ def tools() -> list:
         )[:4000]
 
     return [make_tool(f) for f in (waiting_for_uzair, case_details, find_cases, desk_status)]
+
+
+def _kev_sentence() -> str:
+    k = priority.kev_status()
+    if not k:
+        return "Not checked against CISA's list of exploited vulnerabilities yet."
+    day = str(k.get("checked_at") or "")[:10]
+    if k.get("matched"):
+        return (
+            f"{k['matched']} of our {k['advisories']} advisories are on CISA's list of vulnerabilities known to be "
+            f"exploited in the wild (checked {day}); they come first."
+        )
+    return (
+        f"None of our {k['advisories']} advisories is on CISA's list of vulnerabilities known to be exploited in the wild "
+        f"(the list has {k['count']} entries; checked {day}). So: no, nothing is known to be exploited."
+    )
 
 
 def _pending() -> list[dict]:
