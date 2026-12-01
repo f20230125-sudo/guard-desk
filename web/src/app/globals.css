@@ -38,6 +38,8 @@
   --agent-trace: #f0b86e;
   --agent-mend: #5fc9d2;
   --agent-herald: #d98ab8;
+  --hair-vera: #7a5640;
+  --hair-iris: #9a5a43;
 
   /* Chart series, in a fixed order. These are the dark steps of the dataviz reference palette,
      checked against --surface with its validator (colour-blind separation and contrast). */
@@ -69,6 +71,8 @@
     --agent-trace: #a15c07;
     --agent-mend: #0b7a85;
     --agent-herald: #a8407f;
+    --hair-vera: #3a2a20;
+    --hair-iris: #5c3426;
     --series-1: #2a78d6;
     --series-2: #eb6834;
   }
@@ -95,6 +99,8 @@
   --agent-trace: #a15c07;
   --agent-mend: #0b7a85;
   --agent-herald: #a8407f;
+  --hair-vera: #3a2a20;
+  --hair-iris: #5c3426;
   --series-1: #2a78d6;
   --series-2: #eb6834;
 }

@@ -44,6 +44,14 @@ def _num(pattern: str, text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def _clip(text: str, limit: int) -> str:
+    """Cut at a word boundary, with an ellipsis."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:.") + "…"
+
+
 def _plural(n: int, word: str, many: str | None = None) -> str:
     return f"{n} {word if n == 1 else (many or word + 's')}"
 
@@ -61,7 +69,7 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
         if agent == "warden":
             goals = [e["text"].removeprefix("Started: ") for e in ev if e["kind"] == "start"]
             if goals:
-                lines.append(f"Took on {_plural(len(goals), 'job')}, the latest: “{goals[-1][:90]}”")
+                lines.append(f"Took on {_plural(len(goals), 'job')}, the latest: “{_clip(goals[-1], 90)}”")
             plans = sum(1 for e in ev if e["kind"] == "plan" and e["text"].startswith("Plan with"))
             replans = sum(1 for t in says if t.startswith("Replanned"))
             if plans:
@@ -112,7 +120,9 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     )
                     if m:
                         took[m.group(1)].add(m.group(2).split("/")[-1].rstrip("."))
-                for e in verdicts[-3:]:
+                # one line per repository and finding (two advisories with the same outcome read as one)
+                found: dict[str, int] = {}
+                for e in verdicts:
                     v = e["data"]["verdict"]
                     c = cases_by_id.get(e.get("case_id") or "") or {}
                     adv = (re.match(r"Verdict on (\S+?):", e["text"]) or [None, None])[1]
@@ -123,10 +133,14 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                         name = next(iter(repos)) if len(repos) == 1 else "one of the repositories"
                         where = name + (f" ({adv})" if adv else "")
                     if v["status"] == "affected":
-                        lines.append(f"{where}: a real problem, its code uses the vulnerable part.")
+                        line = f"{where}: a real problem, its code uses the vulnerable part."
                     else:
                         why = PLAIN_REASON.get(v.get("justification", ""), "the risky part is never used")
-                        lines.append(f"{where}: harmless, because {why}.")
+                        line = f"{where}: harmless, because {why}."
+                    n = found.pop(line, 0)  # re-insert, so the order follows the latest verdict
+                    found[line] = n + 1
+                for line, n in list(found.items())[-3:]:
+                    lines.append(line if n == 1 else line.replace(": ", f": {n} alerts, ", 1))
         elif agent == "mend":
             skipped = sum(1 for t in says if "nothing to upgrade" in t)
             ci = [t for t in says if t.startswith(("Started CI", "CI "))]
