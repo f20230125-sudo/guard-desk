@@ -112,7 +112,7 @@ def run_agent(
         try:
             reply = llm.invoke(agent, messages, tools=all_tools, tier=tier)
         except llm.NoModelAvailable as exc:
-            events.emit("error", f"No model could answer: {exc}", agent=agent)
+            events.emit("error", f"No model could answer: {exc}.", agent=agent)
             return Outcome(False, None, step, calls, str(exc), models, time.perf_counter() - t0)
         models.append(reply.model)
         msg: AIMessage = reply.message

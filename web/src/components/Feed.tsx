@@ -54,6 +54,7 @@ function markColor(e: DeskEvent): string | undefined {
 /** Model answers can arrive as Markdown; the log shows them as plain sentences. */
 export function tidy(text: string): string {
   return text
+    .replace(/\s*\{'error':[^;]*/g, "")
     .replace(/^#{1,6}\s*/gm, "")
     .replace(/\s#{2,6}\s/g, " ")
     .replace(/^\s*[-*]\s+/gm, "")

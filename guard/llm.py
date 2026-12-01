@@ -305,6 +305,30 @@ class NoModelAvailable(RuntimeError):
     pass
 
 
+def plain_reason(error: str) -> str:
+    """A model failure in a few words for the log; the raw error stays in llm_calls."""
+    e = error.lower()
+    if "503" in e or "unavailable" in e or "high demand" in e or "overloaded" in e:
+        return "busy at the provider"
+    if "413" in e or "too large" in e or "request_too_large" in e:
+        return "the request was too large for it"
+    if "per minute" in e or "perminute" in e or "rate_limit" in e or "tpm" in e or "rpm" in e:
+        return "at its per-minute limit"
+    if "429" in e or "resource_exhausted" in e or "quota" in e:
+        return "out of today's quota"
+    if "timeout" in e or "timed out" in e:
+        return "timed out"
+    return "returned an error"
+
+
+def _summary(reasons: list[str]) -> str:
+    counts: dict[str, int] = {}
+    for r in reasons:
+        counts[r] = counts.get(r, 0) + 1
+    parts = [f"{n} {r}" for r, n in sorted(counts.items(), key=lambda kv: -kv[1])]
+    return f"all {len(reasons)} model attempts failed ({', '.join(parts)})" if reasons else "no model was free"
+
+
 def _call(provider: str, model: str, messages: list, tools: list | None):
     """One request. Groq rejects a reply that names a tool not in the request (open models do this
     now and then); that is a sampling slip, not an outage, so it gets one more try, a little warmer."""
@@ -376,12 +400,12 @@ def invoke(
                 if not fall:
                     raise
                 bench(provider, model, wait)
-                errors.append(f"{model}: {str(exc)[:120]}")
+                errors.append(plain_reason(str(exc)))
                 events.emit(
                     "model",
-                    f"{model} unavailable ({str(exc)[:80]}). Trying the next model.",
+                    f"{model} is {plain_reason(str(exc))}. Trying the next model.",
                     agent=agent,
-                    data={"model": model, "error": True},
+                    data={"model": model, "error": True, "detail": str(exc)[:200]},
                 )
                 continue
             ms = round((time.perf_counter() - t0) * 1000)
@@ -403,4 +427,4 @@ def invoke(
         waits += 1
         events.emit("model", f"Every model is at its per-minute limit; waiting {wait:.0f} s.", agent=agent)
         time.sleep(wait + 1)
-    raise NoModelAvailable("every model in the tier is out of quota or failing: " + "; ".join(errors[-4:]))
+    raise NoModelAvailable(_summary(errors))
