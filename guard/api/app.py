@@ -112,12 +112,14 @@ def health() -> dict[str, object]:
     t0 = time.perf_counter()
     with db.tx() as conn:
         conn.execute(text("select 1"))
+        kick = conn.execute(select(db.kv.c.value).where(db.kv.c.key == heartbeat.KEY)).first()
     return {
         "ok": True,
         "version": __version__,
         "python": platform.python_version(),
         "db_ms": round((time.perf_counter() - t0) * 1000, 1),
         "uptime_s": round(time.time() - _STARTED, 1),
+        "watch_started_by_site": (kick[0] or {}).get("at") if kick else None,
         "config": settings().public_status(),
     }
 

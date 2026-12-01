@@ -62,7 +62,9 @@ export function plain(e: DeskEvent): string | null {
       if (t.startsWith("Recorded")) return "Filed the statement";
       return "Approval updated";
     case "model":
-      return t.includes("unavailable") || t.includes("refused") ? "That model is busy; trying another" : "Thinking";
+      return t.includes("Trying the next model") || t.includes("unavailable") || t.includes("refused") ? "That model is busy; trying another" : "Thinking";
+    case "submit":
+      return "Finished a task";
     case "error":
       return "Hit a snag; working around it";
     case "done":

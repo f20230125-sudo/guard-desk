@@ -71,7 +71,10 @@ const LONG = 280;
 export function EventRow({ e, offset }: { e: DeskEvent; offset?: string }) {
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(false);
-  const text = tidy(e.text);
+  // the line already starts with the agent's name, which is shown beside it: say it once
+  const who = agentName(e.agent);
+  const raw = tidy(e.text);
+  const text = raw.startsWith(who + " ") ? raw.slice(who.length + 1).replace(/^./, (c) => c.toUpperCase()) : raw;
   const long = text.length > LONG;
   const Icon = ICONS[e.kind] ?? ChevronRight;
   const hasData = e.data && Object.keys(e.data).length > 0;

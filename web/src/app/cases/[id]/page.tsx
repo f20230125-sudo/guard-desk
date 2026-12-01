@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { caseStatusText, justificationText, SEVERITY_STATUS, shortRepo } from "@/lib/format";
 import { useLive } from "@/lib/live";
 import type { Case } from "@/lib/types";
+import { Prose } from "@/components/Prose";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -153,7 +154,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
           {review && (
             <Section title="Iris's review">
               <p className="text-sm font-medium">{review.title}</p>
-              <pre tabIndex={0} className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded-2xl bg-sunken p-4 font-sans text-sm leading-relaxed text-muted">{review.body}</pre>
+              <div tabIndex={0} role="region" aria-label="The write-up" className="mt-2 max-h-96 overflow-auto rounded-2xl bg-sunken p-4 text-sm leading-relaxed text-muted"><Prose text={review.body} /></div>
               {c.pr_url && <a href={c.pr_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm underline underline-offset-4">The pull request</a>}
             </Section>
           )}
