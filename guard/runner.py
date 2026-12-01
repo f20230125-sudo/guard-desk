@@ -225,12 +225,6 @@ def main() -> None:
         from . import cases
 
         db.init_db()
-        from . import migrate_ids
-
-        try:
-            print("migrate:", migrate_ids.run())
-        except Exception as exc:  # never stop the scheduled check
-            print("migrate failed:", exc)
         events.start_run("sweep", "Scheduled check", agent="scout", where=where())
         r = cases.sweep()
         events.finish_run(
