@@ -68,3 +68,19 @@ def _kick(last_sweep: datetime | None, dispatch) -> bool:
     except Exception:  # a failed kick is retried after the cooldown; the page must not fail
         return False
     return True
+
+
+def claim(key: str, every: timedelta) -> bool:
+    """True (and recorded) unless the same action was claimed less than `every` ago."""
+    now = datetime.now(UTC)
+    with db.tx() as conn:
+        row = conn.execute(select(db.kv).where(db.kv.c.key == key)).mappings().first()
+        last = _parse((row["value"] or {}).get("at")) if row else None
+        if last is not None and now - last < every:
+            return False
+        value = {"at": now.isoformat()}
+        if row:
+            conn.execute(update(db.kv).where(db.kv.c.key == key).values(value=value, updated_at=db.now()))
+        else:
+            conn.execute(insert(db.kv).values(key=key, value=value))
+    return True

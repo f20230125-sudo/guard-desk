@@ -576,6 +576,9 @@ def post_resume(thread_id: str, body: Answer) -> dict:
 @app.post("/api/check", dependencies=[Depends(owner)])
 def post_check() -> dict:
     if settings().github_token:
+        # a second press within two minutes does not start a second check
+        if not heartbeat.claim("check_now", timedelta(minutes=2)):
+            return {"status": "already started"}
         github.dispatch_workflow("watch.yml", "main", {})
         return {"status": "dispatched"}
     events.start_run("sweep", "Check now", agent="scout", where=runner.where())

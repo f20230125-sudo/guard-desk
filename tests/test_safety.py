@@ -616,3 +616,13 @@ def test_old_names_are_shown_with_the_new_ones():
     assert out["text"] == "Vera takes GHSA-1 on a/b. Iris waits."
     assert out["path"] == "src/Trace.py" and out["agent"] == "trace"  # code, paths and ids are left alone
     assert names.current("a stack trace") == "a stack trace"
+
+
+def test_check_now_ignores_a_second_press():
+    from datetime import timedelta
+
+    from guard import heartbeat
+
+    assert heartbeat.claim("check_now", timedelta(minutes=2))
+    assert not heartbeat.claim("check_now", timedelta(minutes=2))
+    assert heartbeat.claim("check_now", timedelta(seconds=0))
