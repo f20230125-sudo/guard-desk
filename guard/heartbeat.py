@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import insert, select, update
+from sqlalchemy.exc import IntegrityError
 
 from . import db
 from .config import settings
@@ -53,16 +54,10 @@ def _kick(last_sweep: datetime | None, dispatch) -> bool:
     if not settings().github_token:
         return False
     now = datetime.now(UTC)
-    with db.tx() as conn:
-        row = conn.execute(select(db.kv).where(db.kv.c.key == KEY)).mappings().first()
-        last_kick = _parse((row["value"] or {}).get("at")) if row else None
-        if not due(last_sweep, last_kick, now):
-            return False
-        value = {"at": now.isoformat()}
-        if row:
-            conn.execute(update(db.kv).where(db.kv.c.key == KEY).values(value=value, updated_at=db.now()))
-        else:
-            conn.execute(insert(db.kv).values(key=KEY, value=value))
+    if not due(last_sweep, None, now):  # the scheduled check ran recently
+        return False
+    if not claim(KEY, COOLDOWN):  # another request already kicked it within the cooldown
+        return False
     try:
         dispatch("watch.yml", "main", {})
     except Exception:  # a failed kick is retried after the cooldown; the page must not fail
@@ -71,16 +66,26 @@ def _kick(last_sweep: datetime | None, dispatch) -> bool:
 
 
 def claim(key: str, every: timedelta) -> bool:
-    """True (and recorded) unless the same action was claimed less than `every` ago."""
-    now = datetime.now(UTC)
+    """True (and recorded) unless the same action was claimed less than `every` ago.
+
+    Atomic: one conditional UPDATE (or the first INSERT) decides, so when many requests arrive at once
+    (several open tabs, a page test) exactly one of them wins. Reading first and writing after let
+    four requests start the same workflow within a minute (1 Dec)."""
+    now = db.now()
+    value = {"at": datetime.now(UTC).isoformat()}
     with db.tx() as conn:
-        row = conn.execute(select(db.kv).where(db.kv.c.key == key)).mappings().first()
-        last = _parse((row["value"] or {}).get("at")) if row else None
-        if last is not None and now - last < every:
-            return False
-        value = {"at": now.isoformat()}
-        if row:
-            conn.execute(update(db.kv).where(db.kv.c.key == key).values(value=value, updated_at=db.now()))
-        else:
-            conn.execute(insert(db.kv).values(key=key, value=value))
-    return True
+        won = conn.execute(
+            update(db.kv)
+            .where(db.kv.c.key == key, db.kv.c.updated_at <= now - every)
+            .values(value=value, updated_at=now)
+        ).rowcount
+        if won == 1:
+            return True
+        if conn.execute(select(db.kv.c.key).where(db.kv.c.key == key)).first():
+            return False  # claimed recently by someone else
+    try:  # the first claim ever: the primary key lets only one insert through
+        with db.tx() as conn:
+            conn.execute(insert(db.kv).values(key=key, value=value, updated_at=now))
+        return True
+    except IntegrityError:
+        return False
