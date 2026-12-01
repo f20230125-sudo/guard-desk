@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { CaseRow } from "@/components/CaseList";
+import { DECISIONS } from "@/components/Decision";
 import { Button, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -32,6 +33,7 @@ function Cases() {
   const [rows, setRows] = useState<Case[] | null>(null);
   const [filter, setFilter] = useState("open");
   const [severity, setSeverity] = useState<Severity | null>(null);
+  const [decision, setDecision] = useState<string | null>(null);
   const [q, setQ] = useState(repoParam);
   const [limit, setLimit] = useState(PAGE);
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +56,10 @@ function Cases() {
     return byFilter.filter(
       (c) =>
         (!severity || c.severity === severity) &&
+        (!decision || c.decision === decision) &&
         (!needle || [c.repo, c.package, c.advisory, c.summary ?? ""].some((v) => v.toLowerCase().includes(needle))),
     );
-  }, [byFilter, severity, q]);
+  }, [byFilter, severity, decision, q]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -113,6 +116,23 @@ function Cases() {
                 className={`rounded-full px-2.5 py-1 text-xs capitalize ${severity === s ? "bg-fg text-bg" : "border border-line hover:bg-surface-2"}`}
               >
                 {s} {rows ? `(${byFilter.filter((c) => c.severity === s).length})` : ""}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="What to do">
+            {DECISIONS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={decision === d}
+                title={{ Act: "Fix now", Attend: "Fix sooner than usual", "Track*": "Watch closely", Track: "No action now" }[d]}
+                onClick={() => {
+                  setDecision((x) => (x === d ? null : d));
+                  setLimit(PAGE);
+                }}
+                className={`rounded-full px-2.5 py-1 text-xs ${decision === d ? "bg-fg text-bg" : "border border-line hover:bg-surface-2"}`}
+              >
+                {d} {rows ? `(${byFilter.filter((c) => c.decision === d).length})` : ""}
               </button>
             ))}
           </div>

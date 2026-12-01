@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { VerdictTag } from "@/components/CaseList";
+import { DecisionPanel } from "@/components/Decision";
 import { EventRow } from "@/components/Feed";
 import { Dot, Notice } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -64,6 +65,7 @@ export default function CasePage({ params }: { params: Promise<{ id: string }> }
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
+          {c.priority && <DecisionPanel p={c.priority} />}
           <Section title="Vera's verdict">
             {v ? (
               <div className="flex flex-col gap-4">

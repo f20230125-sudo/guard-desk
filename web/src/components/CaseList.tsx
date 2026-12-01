@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { caseStatusText, justificationText, shortRepo, SEVERITY_STATUS } from "@/lib/format";
 import type { Case } from "@/lib/types";
+import { DecisionTag, ExploitedTag } from "./Decision";
 import { Dot } from "./ui";
 
 export function VerdictTag({ c }: { c: Case }) {
@@ -23,6 +24,10 @@ export function CaseRow({ c, compact = false }: { c: Case; compact?: boolean }) 
           <span className="text-[11px] font-medium uppercase tracking-wide text-faint">{c.severity}</span>
           <span className="truncate font-mono text-xs">
             {c.package}@{c.version ?? "?"}
+          </span>
+          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+            {c.kev && <ExploitedTag />}
+            <DecisionTag d={c.decision} />
           </span>
         </p>
         {!compact && c.summary && <p className="mt-1 line-clamp-2 text-sm leading-relaxed text-muted">{c.summary}</p>}

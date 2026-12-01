@@ -182,6 +182,12 @@ def sweep(repo_names: list[str] | None = None, owner: str | None = None, force: 
         result.open_cases = len(
             conn.execute(select(db.cases.c.id).where(db.cases.c.status.in_(["open", "queued", "analysing"]))).all()
         )
+    try:  # which of the advisories are known to be exploited in the wild (CISA's list)
+        from . import priority
+
+        priority.refresh_kev()
+    except Exception as exc:  # the sweep itself has succeeded; the list is tried again next time
+        events.emit("tool", f"CISA's known-exploited list was not checked: {str(exc)[:120]}", agent="scout")
     return result
 
 
@@ -191,8 +197,11 @@ def get(cid: str) -> dict | None:
         if not row:
             return None
         adv = conn.execute(select(db.advisories).where(db.advisories.c.id == row["advisory"])).mappings().first()
+    from . import priority
+
     out = dict(row)
     out["advisory_data"] = dict(adv) if adv else None
+    out["priority"] = priority.decide(out, out["advisory_data"])
     return out
 
 
@@ -210,13 +219,25 @@ def listing(status: list[str] | None = None, repos: list[str] | None = None) -> 
     with db.tx() as conn:
         rows = [dict(r) for r in conn.execute(q).mappings()]
         advs = {r["id"]: dict(r) for r in conn.execute(select(db.advisories)).mappings()}
+    from . import priority
+
     for r in rows:
         a = advs.get(r["advisory"]) or {}
         r["summary"] = a.get("summary")
         r["epss"] = a.get("epss")
         r["cvss"] = a.get("cvss")
+        r["kev"] = bool((a.get("data") or {}).get("kev"))
+        r["decision"] = priority.decide(r, a)["decision"]
     order = {"critical": 4, "high": 3, "moderate": 2, "low": 1}
-    rows.sort(key=lambda r: (-order.get(r["severity"] or "", 0), -(r["epss"] or 0)))
+    # known exploited first, then the decision, then severity and the chance of exploitation
+    rows.sort(
+        key=lambda r: (
+            -r["kev"],
+            -priority.ORDER.get(r["decision"], 0),
+            -order.get(r["severity"] or "", 0),
+            -(r["epss"] or 0),
+        )
+    )
     return rows
 
 

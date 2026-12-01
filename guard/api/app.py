@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, auto, cases, db, events, heartbeat, names, recap, runner
+from .. import __version__, auto, cases, db, events, heartbeat, names, priority, recap, runner
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -286,6 +286,7 @@ def floor(request: Request) -> dict:
         ),
         "last_sweep": last_sweep[0] if last_sweep else None,
         "auto": auto.state(),
+        "kev": priority.kev_status(),
         "models": _model_health(),
         "activity": {
             **(act := _activity()),

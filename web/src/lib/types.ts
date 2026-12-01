@@ -42,6 +42,7 @@ export type Floor = {
   approvals: Approval[];
   last_sweep: Run | null;
   auto?: { on: boolean; since: string | null };
+  kev?: KevStatus | null;
   models?: { ok: number; failed: number; busy: boolean };
   activity?: { last_push_at: string | null; repo: string | null; days: number | null; mood: string; annoyed_after_days: number };
   owner: boolean;
@@ -109,6 +110,20 @@ export type Verdict = {
   models?: string[];
 };
 
+/** What to do about a case (adapted from CISA's SSVC; see guard/priority.py). */
+export type DecisionName = "Act" | "Attend" | "Track*" | "Track";
+export type Priority = {
+  decision: DecisionName;
+  meaning: string;
+  exploitation: "active" | "poc" | "none";
+  automatable: boolean | null;
+  impact: "total" | "partial" | null;
+  exposure: "affected" | "not affected" | "unchecked";
+  kev: { added?: string; due?: string; ransomware?: boolean; name?: string; cve?: string } | null;
+  why: string[];
+};
+export type KevStatus = { checked_at: string; version: string; count: number; advisories: number; matched: number };
+
 export type Case = {
   id: string;
   repo: string;
@@ -127,6 +142,9 @@ export type Case = {
   summary?: string | null;
   epss?: number | null;
   cvss?: number | null;
+  kev?: boolean;
+  decision?: DecisionName;
+  priority?: Priority;
   advisory_data?: { data: Record<string, unknown> } | null;
   events?: DeskEvent[];
   approvals?: Approval[];

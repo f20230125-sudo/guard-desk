@@ -55,7 +55,7 @@ def prefilter(rows: list[dict], orders: dict) -> tuple[list[dict], list[dict]]:
             drop.append(r)
         else:
             keep.append(r)
-    keep.sort(key=lambda r: (-RANK.get(r["severity"] or "", 0), -(r.get("epss") or 0)))
+    keep.sort(key=lambda r: (-bool(r.get("kev")), -RANK.get(r["severity"] or "", 0), -(r.get("epss") or 0)))
     return keep, drop
 
 
@@ -76,6 +76,7 @@ def scout_triage(case_ids: list[str], orders: dict, limit: int | None = None) ->
             "advisory": r["advisory"],
             "severity": r["severity"],
             "epss": r["epss"],
+            "known_exploited": bool(r.get("kev")),
             "dev_only": (r.get("fix") or {}).get("dev"),
             "direct": (r.get("fix") or {}).get("direct"),
             "summary": (r["summary"] or "")[:140],
@@ -97,7 +98,8 @@ def scout_triage(case_ids: list[str], orders: dict, limit: int | None = None) ->
         f"Standing orders: {json.dumps(orders)}\n\nOpen cases from the sweep:\n{json.dumps(table, indent=1, default=str)}\n\n"
         f"Queue at most {queue_max(limit)} cases Vera should analyse now (the most urgent and most likely to matter) and defer the rest, following the standing orders "
         "(severity threshold, whether dev-only dependencies count, scope). Several cases for the same package and version "
-        "can be queued together; Vera looks at each advisory separately."
+        "can be queued together; Vera looks at each advisory separately. A case marked known_exploited (on CISA's list "
+        "of vulnerabilities exploited in the wild) goes first, whatever its severity."
     )
     out = run_agent(
         "scout",

@@ -266,3 +266,64 @@ def test_who_uses_finds_the_framework_that_pulls_the_package_in(tmp_path, monkey
 )
 def test_npm_ranges(version, spec, ok):
     assert versions.npm_satisfies(version, spec) is ok
+
+
+def test_priority_decision_follows_the_evidence():
+    from guard import priority
+
+    net_total = {"epss": 0.02, "data": {"cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}}
+    local = {"epss": 0.01, "data": {"cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:R/S:U/C:L/I:N/A:N"}}
+    kev = {
+        "epss": 0.5,
+        "data": {
+            "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "kev": {"added": "2025-12-05", "cve": "CVE-1"},
+        },
+    }
+    affected, clean, unchecked = {"verdict": {"status": "affected"}}, {"verdict": {"status": "not_affected"}}, {}
+    assert priority.decide(affected, kev)["decision"] == "Act"
+    assert priority.decide(unchecked, kev)["decision"] == "Attend"
+    assert priority.decide(clean, kev)["decision"] == "Track"  # not running the code beats everything
+    assert priority.decide(affected, net_total)["decision"] == "Track*"
+    assert priority.decide(unchecked, net_total)["decision"] == "Track*"
+    assert priority.decide(affected, local)["decision"] == "Track"
+    assert (
+        priority.decide(affected, {"epss": 0.3, "data": {}})["decision"] == "Track*"
+    )  # likely exploited, vector unknown
+    d = priority.decide(affected, kev)
+    assert d["exploitation"] == "active" and d["automatable"] and d["impact"] == "total"
+    assert any("known-exploited list since 2025-12-05" in w for w in d["why"])
+
+
+def test_kev_marks_advisories(monkeypatch):
+    from sqlalchemy import insert, select
+
+    from guard import db, priority
+
+    db.init_db()
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.advisories).values(id="GHSA-x", aliases=["CVE-2025-1"], summary="s", severity="high", data={})
+        )
+        conn.execute(
+            insert(db.advisories).values(
+                id="GHSA-y", aliases=["CVE-2025-2"], summary="s", severity="high", data={"kev": {"cve": "CVE-2025-2"}}
+            )
+        )
+    monkeypatch.setattr(
+        priority,
+        "kev_catalog",
+        lambda: {
+            "version": "t",
+            "count": 1,
+            "entries": {"CVE-2025-1": {"added": "2025-01-01", "due": None, "ransomware": False, "name": "n"}},
+        },
+    )
+    st = priority.refresh_kev()
+    assert st["matched"] == ["GHSA-x"]
+    with db.tx() as conn:
+        data = {r[0]: r[1] for r in conn.execute(select(db.advisories.c.id, db.advisories.c.data))}
+    assert (
+        data["GHSA-x"]["kev"]["cve"] == "CVE-2025-1" and "kev" not in data["GHSA-y"]
+    )  # one added, one that left the list
+    assert priority.kev_status()["matched"] == 1

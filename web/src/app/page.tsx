@@ -108,6 +108,21 @@ export default function FloorPage() {
             <div className="mt-2">
               <SeverityCounts counts={floor?.posture.by_severity ?? {}} />
             </div>
+            {floor?.kev && (
+              <p className="mt-3 border-t border-line pt-3 text-xs leading-relaxed text-muted">
+                {floor.kev.matched ? (
+                  <>
+                    <Link href="/cases" className="font-semibold text-fg underline underline-offset-4">
+                      {plural(floor.kev.matched, "advisory", "advisories")} known to be exploited in the wild
+                    </Link>{" "}
+                    (CISA&apos;s list); they come first.
+                  </>
+                ) : (
+                  <>None of the {floor.kev.advisories} advisories is on CISA&apos;s list of vulnerabilities exploited in the wild</>
+                )}{" "}
+                {now != null && <>· checked {ago(floor.kev.checked_at, now)}</>}.
+              </p>
+            )}
           </section>
           <section className="panel overflow-hidden" aria-label="Open cases">
             <div className="flex items-baseline justify-between px-5 pt-4">
