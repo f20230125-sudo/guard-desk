@@ -156,11 +156,30 @@ def _checkpoints() -> int:
     return n
 
 
+_AUTOMATIC = re.compile(r"^(The scheduled check found|No new matches, but|Auto mode: fix |Fix \S+: find the critical)")
+
+
+def _restore_orders() -> str | None:
+    """Automatic and visitor runs used to save their goal as the standing orders; make the last
+    orders the owner set active again."""
+    with db.tx() as conn:
+        rows = conn.execute(select(db.orders).order_by(db.orders.c.id.desc())).mappings().all()
+        if not rows or not _AUTOMATIC.match(rows[0]["text"] or ""):
+            return None
+        owner = next((r for r in rows if not _AUTOMATIC.match(r["text"] or "")), None)
+        if owner is None:
+            return None
+        conn.execute(update(db.orders).values(active=False))
+        conn.execute(update(db.orders).where(db.orders.c.id == owner["id"]).values(active=True))
+    return (owner["text"] or "")[:80]
+
+
 def run() -> dict | None:
     db.init_db()
     if not _claim():
         return None
     out: dict[str, Any] = _rows()
+    out["orders"] = _restore_orders()
     try:
         out["checkpoints"] = _checkpoints()
     except Exception as exc:  # the log rows matter most; record what happened
