@@ -654,3 +654,67 @@ button.room3d-badge:focus-visible {
 .room3d-anchor-badge {
   z-index: 2;
 }
+/* what an agent is up to between jobs, or what it says when poked */
+.room3d-act {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  width: max-content;
+  max-width: 190px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  padding: 3px 9px;
+  font-size: 10.5px;
+  font-style: italic;
+  line-height: 1.3;
+  color: var(--fg-muted);
+  text-align: center;
+  pointer-events: none;
+}
+.room3d-anchor-act[data-kind="poke"] {
+  z-index: 3;
+}
+.room3d-anchor-act[data-kind="poke"] .room3d-act {
+  border-style: solid;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--fg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.room3d-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 3px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.room3d-reset {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.room3d-reset:hover {
+  color: var(--fg);
+}
+@media (max-width: 640px) {
+  .room3d-act {
+    font-size: 8.5px;
+    max-width: 110px;
+    padding: 2px 6px;
+  }
+}

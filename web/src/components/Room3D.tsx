@@ -17,8 +17,10 @@
  * Frame-exact capture for the videos: set window.__guardTime (ms) and, if wanted,
  * window.__guardRoomTilt, then call window.__guardRoomRender().
  */
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { agentName } from "@/lib/format";
 import type { AgentId } from "@/lib/types";
@@ -59,6 +61,94 @@ const Y = new THREE.Vector3(0, 1, 0);
 
 // Vera and Iris: hair, eyelashes, Iris's pendant
 const FEMALE = new Set<AgentId>(["vera", "iris"]);
+
+// ---------- between jobs: what each agent gets up to ----------
+// Only one agent is up at a time (a 20 s turn each in a 100 s cycle), and only when it has no
+// work. Routes are in room coordinates and keep to the aisles; `face` is the direction the agent
+// faces while doing it (0 = +x, PI = -x, PI/2 = -z, -PI/2 = +z).
+type Kind = "coffee" | "board" | "window" | "books" | "stretch" | "toolbox" | "plant";
+type Activity = { kind: Kind; spot: [number, number]; face: number; route: [number, number][]; label: string };
+const STAND: Record<AgentId, [number, number]> = {
+  warden: [4.6, 0.62],
+  scout: [0.55, 3.0],
+  vera: [7.35, 2.0],
+  mend: [0.55, 5.75],
+  iris: [4.2, 4.75],
+};
+const COFFEE: [number, number] = [0.98, 1.95];
+const ACTIVITIES: Record<AgentId, Activity[]> = {
+  warden: [
+    { kind: "board", spot: [4.6, 0.62], face: Math.PI / 2, route: [], label: "Thinking about the next plan" },
+    { kind: "coffee", spot: COFFEE, face: Math.PI, route: [[3.1, 0.78]], label: "Coffee break" },
+  ],
+  scout: [
+    { kind: "window", spot: [0.5, 3.75], face: Math.PI, route: [], label: "Watching the sky for new advisories" },
+    { kind: "coffee", spot: COFFEE, face: Math.PI, route: [[0.8, 2.45]], label: "Coffee break" },
+  ],
+  vera: [
+    { kind: "books", spot: [7.8, 0.95], face: Math.PI / 2, route: [], label: "Reading up in the CWE catalogue" },
+    { kind: "stretch", spot: [7.35, 2.0], face: -Math.PI / 2, route: [], label: "Stretching her legs" },
+  ],
+  mend: [
+    { kind: "stretch", spot: [0.55, 5.75], face: 0, route: [], label: "Stretching" },
+    { kind: "toolbox", spot: [0.75, 6.42], face: -Math.PI / 2, route: [], label: "Sorting the toolbox" },
+    { kind: "coffee", spot: COFFEE, face: Math.PI, route: [[0.6, 4.4], [0.6, 2.6]], label: "Coffee break" },
+  ],
+  iris: [
+    { kind: "coffee", spot: COFFEE, face: Math.PI, route: [[3.1, 3.3], [3.1, 1.9]], label: "Coffee break" },
+    { kind: "plant", spot: [1.0, 0.95], face: 2.41, route: [[3.1, 3.3], [3.1, 1.9], [1.45, 1.15]], label: "Watering the plant" },
+  ],
+};
+const SLOT = 20; // seconds an agent is up
+const CYCLE = SLOT * 5;
+const WALK = 0.85; // walking speed, room units a second
+const RISE = 0.6; // seconds to stand up or sit down
+const HIPS_SEATED = SEAT + 0.04;
+const HIPS_STANDING = 0.84;
+
+// what an agent says when the visitor pokes it, by what it is doing
+const POKE: Record<string, Record<AgentId, string[]>> = {
+  working: {
+    warden: ["Not now, I'm rewriting the plan.", "Give me a minute, I'm planning."],
+    scout: ["Busy! Forty repositories to read.", "Shh, I'm checking the advisories."],
+    vera: ["Not now, I'm reading the code.", "Busy. This one needs evidence."],
+    mend: ["Hands full, I'm testing an upgrade.", "One sec, the build is running."],
+    iris: ["Writing this up, back in a moment.", "Nearly done with the write-up!"],
+  },
+  waiting: {
+    warden: ["Waiting for Uzair's yes.", "Nothing moves until Uzair answers."],
+    scout: ["Waiting on Uzair.", "Waiting on Uzair."],
+    vera: ["Waiting on Uzair.", "Waiting on Uzair."],
+    mend: ["Waiting on Uzair.", "Waiting on Uzair."],
+    iris: ["I've asked Uzair; waiting for his yes.", "It's on his desk now. Waiting."],
+  },
+  idle: {
+    warden: ["No goals right now. Give me one?", "Quiet. I like quiet."],
+    scout: ["All quiet out there.", "Nothing new since the last check."],
+    vera: ["Nothing to investigate. Bring me an alert.", "Hi! Got a CVE for me?"],
+    mend: ["Nothing to fix. Lovely.", "Spanners ready when you are."],
+    iris: ["Nothing to write up yet.", "Hello! Inbox zero."],
+  },
+};
+const POKE_AWAY: Record<Kind, string[]> = {
+  coffee: ["Coffee first, then advisories.", "On my break, back in a bit."],
+  board: ["Thinking. Plans don't write themselves.", "Hmm, what's next for the team?"],
+  window: ["Keeping an eye on the sky.", "Just watching. Something's always coming."],
+  books: ["Reading. Shh.", "Did you know there are 900+ CWEs?"],
+  stretch: ["Too much sitting!", "Stretch break. Back soon."],
+  toolbox: ["Where's my 10 mm spanner?", "Tidy toolbox, tidy upgrades."],
+  plant: ["The plant needs looking after too.", "Watering. Even plants need care."],
+};
+
+type RoomObject = "screen" | "board" | "shelf" | "coffee" | "window" | "plant";
+const OBJECT_LABEL: Record<RoomObject, string> = {
+  screen: "Open cases",
+  board: "Who does what",
+  shelf: "The knowledge base",
+  coffee: "Send someone for a coffee",
+  window: "Day or night",
+  plant: "Water the plant",
+};
 
 const STATE_WORD = { working: "working", waiting: "waiting for Uzair", idle: "between jobs" } as const;
 
@@ -127,6 +217,27 @@ type Station = {
   antenna?: THREE.MeshBasicMaterial;
   card: THREE.MeshStandardMaterial | null;
   landAt: number;
+  // the character, apart from its desk, so it can get up and walk
+  body: THREE.Group;
+  seatLegs: THREE.Group;
+  walkLegs: THREE.Group;
+  hips: THREE.Group[];
+  mugHeld: THREE.Object3D;
+  bookHeld: THREE.Object3D;
+  yaw: number; // the way the character faces, in room terms
+  index: number;
+};
+
+type Pose = {
+  away: boolean;
+  act: Activity | null;
+  label: string | null;
+  pos: [number, number]; // room position of the character
+  face: number; // room yaw
+  hips: number; // hip height
+  walking: boolean;
+  doing: boolean; // at the spot, doing it
+  doingFor: number; // seconds into the activity
 };
 
 class Office {
@@ -167,9 +278,24 @@ class Office {
   private tick = 0;
   private perf = { frames: 0, sum: 0, last: 0, level: 2 };
   readonly reduced: boolean;
-  private els: { badge: Partial<Record<AgentId, HTMLElement | null>>; bubble: Partial<Record<AgentId, HTMLElement | null>> };
+  private els: {
+    badge: Partial<Record<AgentId, HTMLElement | null>>;
+    bubble: Partial<Record<AgentId, HTMLElement | null>>;
+    act: Partial<Record<AgentId, HTMLElement | null>>;
+  };
+  private objectHits: THREE.Mesh[] = [];
+  private hoveredObject: RoomObject | null = null;
+  private orbit = { yaw: 0, pitch: 0, tyaw: 0, tpitch: 0 };
+  private drag: { x: number; y: number; yaw: number; pitch: number; moved: boolean } | null = null;
+  private nightOverride: boolean | null = null;
+  private sendOff: { id: AgentId; act: Activity; start: number } | null = null;
+  private pokes: Partial<Record<AgentId, { at: number; line: string }>> = {};
+  private pokeCount: Partial<Record<AgentId, number>> = {};
+  private poses: Partial<Record<AgentId, Pose>> = {};
+  private lastT = 0;
   onSelect?: (id: AgentId) => void;
   onHover?: (id: AgentId | null) => void;
+  onHoverObject?: (o: RoomObject | null) => void;
 
   constructor(canvas: HTMLCanvasElement, props: Props, els: Office["els"], reduced: boolean) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "low-power" });
@@ -192,6 +318,11 @@ class Office {
       g.fillRect(0, 0, 64, 64);
     });
 
+    // soft reflections from a neutral studio room, so metal, screens and glass read as such
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.32;
+    pmrem.dispose();
     this.hemi = new THREE.HemisphereLight("#ffffff", "#8c8c90", 1.5);
     this.scene.add(this.hemi);
     // sunlight through the window on the left wall, casting the soft shadows
@@ -285,6 +416,7 @@ class Office {
   }
 
   private isNight(): boolean {
+    if (this.nightOverride !== null) return this.nightOverride;
     const h = new Date().getHours() + new Date().getMinutes() / 60;
     return h < 6.5 || h > 18.5;
   }
@@ -292,7 +424,7 @@ class Office {
   private applyLight() {
     const night = this.isNight();
     const dark = this.palette.dark;
-    this.hemi.intensity = night ? 0.75 : dark ? 1.15 : 1.5;
+    this.hemi.intensity = night ? 0.6 : dark ? 0.95 : 1.25;
     this.hemi.groundColor.copy(this.shade(45));
     this.sun.intensity = night ? 0.25 : dark ? 1.3 : 1.7;
     this.sun.color.set(night ? "#9fb2d9" : "#fff2dc");
@@ -498,6 +630,50 @@ class Office {
     const handle = this.add(new THREE.TorusGeometry(0.12, 0.02, 6, 16, Math.PI), this.tone(60, 0.5, 0.3), 0, 0.36, 0, tb);
     handle.rotation.y = 0;
 
+    // a framed print on the left wall, behind Mend
+    const art = canvasTexture(240, 180, (g) => {
+      g.fillStyle = "#f4f1ea";
+      g.fillRect(0, 0, 240, 180);
+      const cols = ["#b7a8f5", "#7da3ff", "#f0b86e", "#5fc9d2", "#d98ab8"];
+      cols.forEach((c, i) => {
+        g.fillStyle = c;
+        g.globalAlpha = 0.85;
+        g.beginPath();
+        g.arc(40 + i * 40, 90 + Math.sin(i * 1.7) * 30, 26 - i * 2, 0, Math.PI * 2);
+        g.fill();
+      });
+      g.globalAlpha = 1;
+      g.strokeStyle = "#2a2a2e";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(20, 150);
+      g.bezierCurveTo(80, 120, 150, 170, 220, 130);
+      g.stroke();
+    });
+    const artGroup = new THREE.Group();
+    artGroup.position.set(0.02, 1.95, 6.25);
+    this.scene.add(artGroup);
+    this.add(this.rbox(0.05, 0.86, 1.12, 0.015), this.tone(78, 0.5), 0.02, 0, 0, artGroup, false);
+    const print = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.74), new THREE.MeshStandardMaterial({ map: art, roughness: 0.9 }));
+    print.rotation.y = Math.PI / 2;
+    print.position.x = 0.05;
+    artGroup.add(print);
+
+    // what the visitor can click in the room
+    const hitBox = (kind: RoomObject, x: number, y: number, z: number, w: number, h: number, d: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false }));
+      m.position.set(x, y, z);
+      m.userData.object = kind;
+      this.scene.add(m);
+      this.objectHits.push(m);
+    };
+    hitBox("screen", 1.95, 1.95, 0.1, 2.35, 1.45, 0.25);
+    hitBox("board", 4.6, 2.05, 0.1, 2.5, 1.2, 0.25);
+    hitBox("shelf", 8.35, 1.15, 0.26, 1.7, 2.3, 0.5);
+    hitBox("coffee", 0.3, 0.6, 1.75, 0.55, 1.2, 1.0);
+    hitBox("window", 0.06, 1.85, 3.55, 0.18, 1.6, 2.5);
+    hitBox("plant", 0.5, 0.6, 0.5, 0.7, 1.4, 0.7);
+
     return { light: lampLight, bulb: lampBulb, patch, plant: leaves, hands };
   }
   private cardMats: Record<string, THREE.MeshStandardMaterial> = {};
@@ -600,14 +776,31 @@ class Office {
     // ---- the agent ----
     const legMat = this.agentMat(id, 0.45, "black", 0.8);
     const bodyMat = this.agentMat(id, 0, "white", 0.65);
+    const body = new THREE.Group();
+    root.add(body);
+    const seatLegs = new THREE.Group();
+    body.add(seatLegs);
     for (const side of [1, -1]) {
-      this.limb(new THREE.Vector3(0.02, SEAT + 0.08, side * 0.11), new THREE.Vector3(0.44, SEAT + 0.08, side * 0.12), 0.085, legMat, root);
-      this.limb(new THREE.Vector3(0.44, SEAT + 0.08, side * 0.12), new THREE.Vector3(0.47, 0.07, side * 0.12), 0.075, legMat, root);
-      this.add(this.rbox(0.2, 0.07, 0.11, 0.03), this.tone(75, 0.6), 0.53, 0.035, side * 0.12, root);
+      this.limb(new THREE.Vector3(0.02, SEAT + 0.08, side * 0.11), new THREE.Vector3(0.44, SEAT + 0.08, side * 0.12), 0.085, legMat, seatLegs);
+      this.limb(new THREE.Vector3(0.44, SEAT + 0.08, side * 0.12), new THREE.Vector3(0.47, 0.07, side * 0.12), 0.075, legMat, seatLegs);
+      this.add(this.rbox(0.2, 0.07, 0.11, 0.03), this.tone(75, 0.6), 0.53, 0.035, side * 0.12, seatLegs);
+    }
+    // standing legs, each swinging from the hip
+    const walkLegs = new THREE.Group();
+    walkLegs.visible = false;
+    body.add(walkLegs);
+    const hips: THREE.Group[] = [];
+    for (const side of [1, -1]) {
+      const hip = new THREE.Group();
+      hip.position.set(0, HIPS_STANDING, side * 0.11);
+      walkLegs.add(hip);
+      this.limb(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -HIPS_STANDING + 0.1, 0), 0.08, legMat, hip);
+      this.add(this.rbox(0.2, 0.07, 0.11, 0.03), this.tone(75, 0.6), 0.05, -HIPS_STANDING + 0.035, 0, hip);
+      hips.push(hip);
     }
     const upper = new THREE.Group();
     upper.position.set(0, SEAT + 0.04, 0);
-    root.add(upper);
+    body.add(upper);
     const torso = this.add(new THREE.CapsuleGeometry(0.205, 0.32, 6, 16), bodyMat, 0, 0.34, 0, upper);
     torso.scale.set(0.95, 1, 1.12);
     const head = new THREE.Group();
@@ -661,16 +854,27 @@ class Office {
     // arms reach for the keyboard; their angles are set every frame
     const arms: Station["arms"] = [];
     for (const side of [1, -1]) {
-      const limb = this.add(new THREE.CylinderGeometry(0.062, 0.058, 1, 10), bodyMat, 0, 0, 0, root);
-      const fore = this.add(new THREE.CylinderGeometry(0.056, 0.05, 1, 10), bodyMat, 0, 0, 0, root);
-      const elbow = this.add(new THREE.SphereGeometry(0.058, 10, 8), bodyMat, 0, 0, 0, root);
-      const hand = this.add(new THREE.SphereGeometry(0.056, 12, 10), this.faceMat, 0, 0, 0, root);
+      const limb = this.add(new THREE.CylinderGeometry(0.062, 0.058, 1, 10), bodyMat, 0, 0, 0, body);
+      const fore = this.add(new THREE.CylinderGeometry(0.056, 0.05, 1, 10), bodyMat, 0, 0, 0, body);
+      const elbow = this.add(new THREE.SphereGeometry(0.058, 10, 8), bodyMat, 0, 0, 0, body);
+      const hand = this.add(new THREE.SphereGeometry(0.056, 12, 10), this.faceMat, 0, 0, 0, body);
       arms.push({ limb, fore, elbow, hand, side });
     }
 
     // a ring over the head while waiting for Uzair
-    const halo = this.add(new THREE.TorusGeometry(0.2, 0.016, 8, 36), this.agentBasic(id, 0.1) as THREE.MeshBasicMaterial, 0.03, SEAT + 1.32, 0, root, false);
+    const halo = this.add(new THREE.TorusGeometry(0.2, 0.016, 8, 36), this.agentBasic(id, 0.1) as THREE.MeshBasicMaterial, 0.03, SEAT + 1.32, 0, body, false);
     halo.rotation.x = Math.PI / 2;
+    // what the character can carry: a coffee and a book
+    const mugHeld = new THREE.Group();
+    this.add(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 14), this.tone(1, 0.5), 0, 0, 0, mugHeld);
+    this.add(new THREE.CylinderGeometry(0.038, 0.038, 0.005, 14), new THREE.MeshStandardMaterial({ color: "#4a3426", roughness: 0.3 }), 0, 0.046, 0, mugHeld, false);
+    mugHeld.visible = false;
+    body.add(mugHeld);
+    const bookHeld = new THREE.Group();
+    this.add(this.rbox(0.03, 0.26, 0.2, 0.01), this.agentMat(IDS[(IDS.indexOf(id) + 2) % 5], 0.2, "black"), 0, 0, 0, bookHeld);
+    this.add(new THREE.BoxGeometry(0.02, 0.24, 0.185), this.tone(1, 0.9), 0.012, 0, 0, bookHeld, false);
+    bookHeld.visible = false;
+    body.add(bookHeld);
     // the selection ring on the floor
     const ringMat = this.agentBasic(id, 0) as THREE.MeshBasicMaterial;
     ringMat.transparent = true;
@@ -688,7 +892,7 @@ class Office {
     const hit = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.9, 1.6), new THREE.MeshBasicMaterial({ visible: false }));
     hit.position.set(0.55, 0.95, 0);
     hit.userData.agent = id;
-    root.add(hit);
+    body.add(hit);
 
     return {
       spot,
@@ -716,6 +920,14 @@ class Office {
       antenna,
       card: null,
       landAt: -10,
+      body,
+      seatLegs,
+      walkLegs,
+      hips,
+      mugHeld,
+      bookHeld,
+      yaw: spot.yaw,
+      index: SPOTS.indexOf(spot),
     };
   }
 
@@ -897,8 +1109,10 @@ class Office {
     this.camera.lookAt(this.center);
     this.camera.updateMatrixWorld();
   }
-  private fit() {
-    this.place(0, 0);
+  private fitYaw = 0;
+  private fit(yaw = 0, pitch = 0) {
+    this.fitYaw = yaw;
+    this.place(yaw, pitch);
     const inv = this.camera.matrixWorldInverse;
     let minX = Infinity,
       maxX = -Infinity,
@@ -928,13 +1142,35 @@ class Office {
       this.tilt.tx = 0;
       this.tilt.ty = 0;
       this.setHover(null);
+      this.setHoverObject(null);
       return;
     }
-    if (!this.reduced) {
-      this.tilt.tx = (nx - 0.5) * 0.12;
-      this.tilt.ty = (ny - 0.5) * 0.06;
+    if (this.drag) {
+      // dragging turns the room (a little up and down, more around)
+      const dx = nx - this.drag.x;
+      const dy = ny - this.drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.012) this.drag.moved = true;
+      if (this.drag.moved) {
+        this.orbit.tyaw = Math.max(-0.8, Math.min(0.8, this.drag.yaw - dx * 1.8));
+        this.orbit.tpitch = Math.max(-0.1, Math.min(0.22, this.drag.pitch + dy * 0.7));
+        this.setHover(null);
+        this.setHoverObject(null);
+        if (this.reduced) this.renderOnce();
+        return;
+      }
     }
-    this.setHover(this.pick(nx, ny));
+    if (!this.reduced) {
+      this.tilt.tx = (nx - 0.5) * 0.08;
+      this.tilt.ty = (ny - 0.5) * 0.04;
+    }
+    const hit = this.pickAny(nx, ny);
+    this.setHover(hit?.agent ?? null);
+    this.setHoverObject(hit?.object ?? null);
+  }
+  private setHoverObject(o: RoomObject | null) {
+    if (o === this.hoveredObject) return;
+    this.hoveredObject = o;
+    this.onHoverObject?.(o);
   }
   pick(nx: number, ny: number): AgentId | null {
     this.raycaster.setFromCamera(new THREE.Vector2(nx * 2 - 1, -(ny * 2 - 1)), this.camera);
@@ -1037,7 +1273,10 @@ class Office {
       this.tilt.x += (this.tilt.tx - this.tilt.x) * 0.08;
       this.tilt.y += (this.tilt.ty - this.tilt.y) * 0.08;
     }
-    this.place(this.tilt.x, this.tilt.y);
+    this.orbit.yaw += (this.orbit.tyaw - this.orbit.yaw) * (this.reduced ? 1 : 0.14);
+    this.orbit.pitch += (this.orbit.tpitch - this.orbit.pitch) * (this.reduced ? 1 : 0.14);
+    if (Math.abs(this.orbit.yaw - this.fitYaw) > 0.004 || (this.orbit.yaw !== 0 && Math.abs(this.orbit.tyaw - this.orbit.yaw) < 0.004 && this.fitYaw !== this.orbit.yaw)) this.fit(this.orbit.yaw, this.orbit.pitch);
+    this.place(this.tilt.x + this.orbit.yaw, this.tilt.y + this.orbit.pitch);
 
     const live = this.palette.live;
     const warn = this.palette.warn;
@@ -1048,21 +1287,90 @@ class Office {
       const waiting = a.state === "waiting";
       const s = st.seed;
 
-      // posture: lean in to work, sit back between jobs
-      const lean = working ? -0.17 : waiting ? -0.04 : 0.06;
+      // where the agent is: at its desk, or up for its turn between jobs
+      const free = !working && !waiting && !a.bubble;
+      const pose = this.pose(st, T, free);
+      this.poses[id] = pose;
+      const dx = pose.pos[0] - st.spot.x;
+      const dz = pose.pos[1] - st.spot.z;
+      const rc = Math.cos(-st.spot.yaw);
+      const rs = Math.sin(-st.spot.yaw);
+      st.body.position.set(dx * rc + dz * rs, 0, -dx * rs + dz * rc);
+      if (pose.away) {
+        let diff = pose.face - st.yaw;
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+        st.yaw += diff * 0.2;
+      } else st.yaw = st.spot.yaw;
+      st.body.rotation.y = st.yaw - st.spot.yaw;
+      st.upper.position.y = pose.hips;
+      const standing = pose.hips > (HIPS_SEATED + HIPS_STANDING) / 2;
+      st.seatLegs.visible = !standing;
+      st.walkLegs.visible = standing;
+      st.hips.forEach((h, i) => (h.rotation.z = pose.walking ? (i === 0 ? 1 : -1) * Math.sin(T * 7.5) * 0.45 : 0));
+      const kind = pose.doing ? pose.act?.kind : null;
+      st.mugHeld.visible = kind === "coffee";
+      st.bookHeld.visible = kind === "books";
+      if (kind === "books") {
+        st.bookHeld.position.set(0.34, pose.hips + 0.5, 0);
+        st.bookHeld.rotation.set(0, 0, 0.45);
+      }
+
+      // posture: lean in to work, sit back between jobs, bend down to the toolbox or the plant
+      const lean = pose.away
+        ? kind === "toolbox"
+          ? -0.5
+          : kind === "plant"
+            ? -0.3
+            : kind === "books"
+              ? -0.08
+              : 0
+        : working
+          ? -0.17
+          : waiting
+            ? -0.04
+            : 0.06;
       st.upper.rotation.z = lean + (reduced ? 0 : Math.sin(T * 1.6 + s) * 0.012);
       st.torso.scale.y = 1 + (reduced ? 0 : Math.sin(T * 1.6 + s) * 0.015);
-      // the hop when a hand-off lands
+      // the hop when a hand-off lands, a little bounce in each step
       const since = T - st.landAt;
-      st.root.position.y = !reduced && since > 0 && since < 0.5 ? Math.sin((since / 0.5) * Math.PI) * 0.09 : 0;
+      st.body.position.y =
+        (!reduced && since > 0 && since < 0.5 ? Math.sin((since / 0.5) * Math.PI) * 0.09 : 0) +
+        (pose.walking ? Math.abs(Math.sin(T * 7.5)) * 0.03 : 0);
 
       // the head: bent to the screen while working; between jobs it looks around, but always away
-      // from the visitor (toward the mug, the window or the room), never straight out of the scene
+      // from the visitor (toward the mug, the window or the room), never straight out of the scene.
+      // A poke makes it glance up at the visitor for a moment, as a person would.
       const away = st.spot.yaw === FACE_X ? 1 : -1;
       const idleLook = away * (0.12 + 0.3 * (wander(T, s) + 1) * 0.5);
-      const glance = working ? wander(T * 0.6, s) * 0.05 : waiting ? away * 0.06 * (1 + Math.sin(T * 0.8 + s)) : idleLook;
+      let glance = working ? wander(T * 0.6, s) * 0.05 : waiting ? away * 0.06 * (1 + Math.sin(T * 0.8 + s)) : idleLook;
+      let pitch = working ? -0.33 + Math.sin(T * 3 + s) * 0.015 : waiting ? -0.22 : -0.12 + wander(T * 0.7, s + 3) * 0.08;
+      if (pose.away) {
+        glance = wander(T * 0.8, s) * 0.12;
+        pitch =
+          kind === "board"
+            ? 0.14
+            : kind === "books" || kind === "toolbox" || kind === "plant"
+              ? -0.35
+              : kind === "coffee"
+                ? pose.doingFor % 5 < 1.2
+                  ? 0.12
+                  : -0.04
+                : kind === "stretch"
+                  ? (pose.doingFor % 4 < 2 ? 0.2 : 0)
+                  : -0.05;
+      }
+      const poke = this.pokes[id];
+      const pokedFor = poke ? T - poke.at : 99;
+      if (pokedFor >= 0 && pokedFor < 1.4 && !reduced) {
+        const env = Math.sin((pokedFor / 1.4) * Math.PI);
+        const cam = this.camera.position;
+        const toCam = Math.atan2(-(cam.z - pose.pos[1]), cam.x - pose.pos[0]);
+        const rel = Math.atan2(Math.sin(toCam - st.yaw), Math.cos(toCam - st.yaw));
+        glance += (Math.max(-0.7, Math.min(0.7, rel)) - glance) * env;
+        pitch += (0.08 - pitch) * env;
+      }
       st.head.rotation.y = glance;
-      st.head.rotation.z = working ? -0.33 + Math.sin(T * 3 + s) * 0.015 : waiting ? -0.22 : -0.12 + wander(T * 0.7, s + 3) * 0.08;
+      st.head.rotation.z = pitch;
 
       // eyes: blink on their own clock; while working they run along the lines of code
       const open = reduced ? 1 : eyeOpen(T, s);
@@ -1086,9 +1394,14 @@ class Office {
         const sx = 0.03,
           sy = 0.56,
           sz = arm.side * 0.215;
-        const shoulder = new THREE.Vector3(sx * cos - sy * sin, SEAT + 0.04 + sx * sin + sy * cos, sz);
+        const shoulder = new THREE.Vector3(sx * cos - sy * sin, st.upper.position.y + sx * sin + sy * cos, sz);
         let hand: THREE.Vector3;
-        if (working) {
+        if (pose.away) {
+          hand = this.handFor(arm.side, pose, T);
+        } else if (working && arm.side > 0 && pokedFor >= 0 && pokedFor < 1.4 && !reduced) {
+          // a raised hand: "one moment"
+          hand = new THREE.Vector3(0.4, TOP + 0.45, 0.2);
+        } else if (working) {
           const tap = reduced ? 0 : Math.max(0, Math.sin(T * 17 + arm.side * 1.7 + s)) * 0.025;
           hand = new THREE.Vector3(0.57 + (reduced ? 0 : Math.sin(T * 5 + arm.side + s) * 0.015), TOP + 0.06 + tap, arm.side * 0.1);
         } else if (waiting && arm.side < 0) {
@@ -1102,6 +1415,7 @@ class Office {
         this.orient(arm.fore, elbow, hand);
         arm.elbow.position.copy(elbow);
         arm.hand.position.copy(hand);
+        if (arm.side < 0) st.mugHeld.position.set(hand.x + 0.05, hand.y + 0.03, hand.z);
       }
 
       // screen, its light on the face, the logo and the lamp
@@ -1182,6 +1496,152 @@ class Office {
     this.drawWallScreen();
   }
 
+  /** Where an agent is and what it is doing at time T: at its desk, or up for its turn. */
+  private pose(st: Station, T: number, free: boolean): Pose {
+    const id = st.spot.id;
+    const seated: Pose = { away: false, act: null, label: null, pos: [st.spot.x, st.spot.z], face: st.spot.yaw, hips: HIPS_SEATED, walking: false, doing: false, doingFor: 0 };
+    if (this.reduced || !free) return seated;
+    let act: Activity | null = null;
+    let u = -1;
+    const sent = this.sendOff && T >= this.sendOff.start && T - this.sendOff.start < SLOT ? this.sendOff : null;
+    if (sent) {
+      if (sent.id === id) {
+        act = sent.act;
+        u = T - sent.start;
+      }
+    } else {
+      const phase = ((((T + 5) % CYCLE) + CYCLE) % CYCLE) - st.index * SLOT;
+      if (phase >= 0 && phase < SLOT) {
+        const list = ACTIVITIES[id];
+        act = list[(Math.floor((T + 5) / CYCLE) + st.index) % list.length];
+        u = phase;
+      }
+    }
+    if (!act) return seated;
+    const pts: [number, number][] = [STAND[id], ...act.route, act.spot].filter(
+      (p, i, all) => i === 0 || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) > 0.01,
+    );
+    const segs = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    const len = segs.reduce((a, b) => a + b, 0);
+    const w = len / WALK;
+    if (SLOT - 2 * RISE - 2 * w < 3) return seated; // too far for one turn
+    const along = (s: number): { p: [number, number]; dir: number } => {
+      let left = Math.max(0, Math.min(len, s));
+      for (let i = 0; i < segs.length; i++) {
+        if (left <= segs[i] || i === segs.length - 1) {
+          const k = segs[i] ? Math.min(1, left / segs[i]) : 1;
+          const a = pts[i];
+          const b = pts[i + 1];
+          return { p: [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], dir: Math.atan2(-(b[1] - a[1]), b[0] - a[0]) };
+        }
+        left -= segs[i];
+      }
+      return { p: pts[pts.length - 1], dir: act!.face };
+    };
+    const chair: [number, number] = [st.spot.x, st.spot.z];
+    const stand = STAND[id];
+    const mix = (a: [number, number], b: [number, number], k: number): [number, number] => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+    const base = { away: true, act, label: act.label, walking: false, doing: false, doingFor: 0 };
+    if (u < RISE) {
+      const k = u / RISE;
+      return { ...base, pos: mix(chair, stand, k), face: st.spot.yaw, hips: HIPS_SEATED + (HIPS_STANDING - HIPS_SEATED) * k };
+    }
+    if (u < RISE + w) {
+      const a = along((u - RISE) * WALK);
+      return { ...base, pos: a.p, face: a.dir, hips: HIPS_STANDING, walking: true };
+    }
+    const back = SLOT - RISE - w;
+    if (u < back) return { ...base, pos: act.spot, face: act.face, hips: HIPS_STANDING, doing: true, doingFor: u - RISE - w };
+    if (u < SLOT - RISE) {
+      const a = along(len - (u - back) * WALK);
+      return { ...base, pos: a.p, face: a.dir + Math.PI, hips: HIPS_STANDING, walking: true };
+    }
+    const k = (u - (SLOT - RISE)) / RISE;
+    return { ...base, pos: mix(stand, chair, k), face: st.spot.yaw, hips: HIPS_STANDING + (HIPS_SEATED - HIPS_STANDING) * k };
+  }
+
+  /** Where the hands go while the agent is up (in the character's own frame, facing +x). */
+  private handFor(side: number, p: Pose, T: number): THREE.Vector3 {
+    const h = p.hips;
+    const rest = new THREE.Vector3(0.04, h - 0.02, side * 0.27);
+    if (p.walking) return new THREE.Vector3(0.02 - side * Math.sin(T * 7.5) * 0.14, h - 0.02, side * 0.27);
+    if (!p.doing || !p.act) return rest;
+    const right = side < 0;
+    switch (p.act.kind) {
+      case "coffee":
+        return right ? (p.doingFor % 5 < 1.2 ? new THREE.Vector3(0.2, h + 0.78, -0.06) : new THREE.Vector3(0.26, h + 0.42, -0.12)) : rest;
+      case "board":
+        return right ? new THREE.Vector3(0.5, h + 0.75 + Math.sin(T * 2) * 0.04, -0.12) : rest;
+      case "window":
+        return new THREE.Vector3(-0.2, h + 0.22, side * 0.1);
+      case "books":
+        return new THREE.Vector3(0.3, h + 0.42, side * 0.1);
+      case "stretch":
+        return p.doingFor % 4 < 2 ? new THREE.Vector3(0.02, h + 1.45, side * 0.22) : rest;
+      case "toolbox":
+        return new THREE.Vector3(0.42, h + 0.05, side * 0.1);
+      case "plant":
+        return right ? new THREE.Vector3(0.42, h + 0.15, -0.05) : rest;
+    }
+    return rest;
+  }
+
+  // ---------- the visitor's hands on the room ----------
+  pickAny(nx: number, ny: number): { agent?: AgentId; object?: RoomObject } | null {
+    this.raycaster.setFromCamera(new THREE.Vector2(nx * 2 - 1, -(ny * 2 - 1)), this.camera);
+    const hits = this.raycaster.intersectObjects([...this.stations.map((s) => s.hit), ...this.objectHits], false);
+    const o = hits[0]?.object;
+    if (!o) return null;
+    if (o.userData.agent) return { agent: o.userData.agent as AgentId };
+    return { object: o.userData.object as RoomObject };
+  }
+  pointerDown(nx: number, ny: number) {
+    this.drag = { x: nx, y: ny, yaw: this.orbit.tyaw, pitch: this.orbit.tpitch, moved: false };
+  }
+  /** True when the press was a click (not a drag). */
+  pointerUp(): boolean {
+    const click = !!this.drag && !this.drag.moved;
+    this.drag = null;
+    return click;
+  }
+  dragging(): boolean {
+    return !!this.drag?.moved;
+  }
+  resetView() {
+    this.orbit.tyaw = 0;
+    this.orbit.tpitch = 0;
+    this.renderOnce();
+  }
+  toggleNight() {
+    this.nightOverride = !this.isNight();
+    this.sky.night = null;
+    this.applyLight();
+    this.renderOnce();
+  }
+  /** Send a free agent off for a coffee (or to water the plant). Returns who went, if anyone. */
+  sendFor(kind: Kind): AgentId | null {
+    const T = this.time();
+    for (const st of this.stations) {
+      const id = st.spot.id;
+      const a = this.props.agents[id];
+      const act = ACTIVITIES[id].find((x) => x.kind === kind);
+      if (!act || (a && (a.state !== "idle" || a.bubble))) continue;
+      this.sendOff = { id, act, start: T };
+      return id;
+    }
+    return null;
+  }
+  /** The agent answers when poked, the way a person would, by what it is doing. */
+  poke(id: AgentId) {
+    const a = this.props.agents[id];
+    const p = this.poses[id];
+    const lines = p?.away && p.act ? POKE_AWAY[p.act.kind] : POKE[a?.state ?? "idle"][id];
+    const n = this.pokeCount[id] ?? 0;
+    this.pokeCount[id] = n + 1;
+    this.pokes[id] = { at: this.time(), line: lines[n % lines.length] };
+    this.renderOnce();
+  }
+
   private stationOf(id: AgentId): Station {
     return this.stations.find((s) => s.spot.id === id)!;
   }
@@ -1192,20 +1652,35 @@ class Office {
 
   private placeOverlay() {
     const v = new THREE.Vector3();
+    const T = this.time();
     for (const st of this.stations) {
       const id = st.spot.id;
+      const top = st.upper.position.y + 1.38;
+      const hasBubble = !!(this.props.agents[id]?.bubble || this.props.agents[id]?.state === "waiting");
       for (const [kind, local] of [
         ["badge", new THREE.Vector3(-0.05, 0.02, 0)],
-        ["bubble", new THREE.Vector3(0.05, SEAT + 1.42, 0)],
+        ["bubble", new THREE.Vector3(0.05, top, 0)],
+        ["act", new THREE.Vector3(0.05, top + (hasBubble ? 0.42 : 0), 0)],
       ] as const) {
         const el = this.els[kind][id];
         if (!el) continue;
-        v.copy(local).applyAxisAngle(Y, st.spot.yaw).add(st.root.position).add(new THREE.Vector3(0, 0, 0));
+        v.copy(local);
+        st.body.localToWorld(v);
         v.project(this.camera);
         const x = ((v.x + 1) / 2) * this.width;
         const y = ((1 - v.y) / 2) * this.height;
         el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
-        el.style.visibility = "visible";
+        if (kind !== "act") {
+          el.style.visibility = "visible";
+          continue;
+        }
+        // what the agent says when poked (3 s), otherwise what it is up to between jobs
+        const poke = this.pokes[id];
+        const text = poke && T - poke.at >= 0 && T - poke.at < 3.2 ? poke.line : this.poses[id]?.label ?? null;
+        const span = el.firstElementChild as HTMLElement | null;
+        if (span && span.textContent !== (text ?? "")) span.textContent = text ?? "";
+        el.dataset.kind = poke && T - poke.at < 3.2 ? "poke" : "activity";
+        el.style.visibility = text ? "visible" : "hidden";
       }
     }
   }
@@ -1311,16 +1786,22 @@ export default function Room3D({
   selected?: AgentId | null;
   onSelect?: (id: AgentId) => void;
 }) {
+  const router = useRouter();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const office = useRef<Office | null>(null);
   const badges = useRef<Partial<Record<AgentId, HTMLElement | null>>>({});
   const bubbles = useRef<Partial<Record<AgentId, HTMLElement | null>>>({});
+  const acts = useRef<Partial<Record<AgentId, HTMLElement | null>>>({});
   const latest = useRef<Props>({ agents, flights, screen, selected });
   const select = useRef(onSelect);
   const [supported] = useState(hasWebGL);
   const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<AgentId | null>(null);
+  const [hoverObject, setHoverObject] = useState<RoomObject | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
+  const [turned, setTurned] = useState(false);
+  const [grabbing, setGrabbing] = useState(false);
 
   useEffect(() => {
     latest.current = { agents, flights, screen, selected };
@@ -1335,13 +1816,14 @@ export default function Room3D({
     let o: Office;
     try {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      o = new Office(canvas.current, latest.current, { badge: badges.current, bubble: bubbles.current }, reduced);
+      o = new Office(canvas.current, latest.current, { badge: badges.current, bubble: bubbles.current, act: acts.current }, reduced);
     } catch {
       queueMicrotask(() => setFailed(true));
       return;
     }
     office.current = o;
     o.onHover = (id) => setHover(id);
+    o.onHoverObject = (x) => setHoverObject(x);
     const el = wrap.current;
     const ro = new ResizeObserver(() => o.resize(el.clientWidth, el.clientHeight));
     ro.observe(el);
@@ -1373,6 +1855,19 @@ export default function Room3D({
     const r = wrap.current!.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] as const;
   };
+  const touchAgent = (id: AgentId) => {
+    office.current?.poke(id);
+    select.current?.(id);
+  };
+  const openObject = (o: RoomObject) => {
+    if (o === "screen") router.push("/cases");
+    else if (o === "board") router.push("/team");
+    else if (o === "shelf") router.push("/brief");
+    else if (o === "window") office.current?.toggleNight();
+    else if (o === "coffee") office.current?.sendFor("coffee");
+    else if (o === "plant") office.current?.sendFor("plant");
+  };
+  const onButton = (e: { target: EventTarget }) => !!(e.target as HTMLElement).closest("button");
 
   return (
     <div
@@ -1380,17 +1875,35 @@ export default function Room3D({
       className="room3d mx-auto w-full max-w-[1040px]"
       role={onSelect ? "group" : "img"}
       aria-label={label ?? `The team's office: ${summary}.`}
-      style={{ cursor: hover && onSelect ? "pointer" : undefined }}
+      style={{ cursor: grabbing ? "grabbing" : hover || hoverObject ? "pointer" : "grab" }}
+      onPointerDown={(e: ReactPointerEvent) => {
+        if (onButton(e) || e.button !== 0) return;
+        const [x, y] = norm(e);
+        office.current?.pointerDown(x, y);
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+      }}
       onPointerMove={(e: ReactPointerEvent) => {
         const [x, y] = norm(e);
         office.current?.pointer(x, y);
+        const g = office.current?.dragging() ?? false;
+        if (g !== grabbing) setGrabbing(g);
+        if (g && !turned) setTurned(true);
+        const r = wrap.current!.getBoundingClientRect();
+        setTip({ x: e.clientX - r.left, y: e.clientY - r.top });
       }}
-      onPointerLeave={() => office.current?.pointer(null, null)}
-      onClick={(e) => {
-        if (!onSelect || (e.target as HTMLElement).closest("button")) return;
+      onPointerUp={(e: ReactPointerEvent) => {
+        if (onButton(e)) return;
+        const click = office.current?.pointerUp() ?? false;
+        setGrabbing(false);
+        if (!click) return;
         const [x, y] = norm(e);
-        const id = office.current?.pick(x, y);
-        if (id) select.current?.(id);
+        const hit = office.current?.pickAny(x, y);
+        if (hit?.agent) touchAgent(hit.agent);
+        else if (hit?.object) openObject(hit.object);
+      }}
+      onPointerLeave={() => {
+        office.current?.pointer(null, null);
+        setTip(null);
       }}
     >
       <canvas ref={canvas} aria-hidden="true" />
@@ -1409,6 +1922,10 @@ export default function Room3D({
                   </div>
                 )}
               </div>
+              {/* what the agent is up to between jobs, or what it says when poked */}
+              <div className="room3d-anchor room3d-anchor-act" ref={(el) => void (acts.current[id] = el)} aria-live="polite">
+                <span className="room3d-act" />
+              </div>
               <div className="room3d-anchor room3d-anchor-badge" ref={(el) => void (badges.current[id] = el)}>
                 {onSelect ? (
                   <button
@@ -1417,7 +1934,7 @@ export default function Room3D({
                     data-agent={id}
                     aria-pressed={selected === id}
                     aria-label={`${agentName(id)}, ${STATE_WORD[a?.state ?? "idle"]}. Show what ${agentName(id)} did`}
-                    onClick={() => onSelect(id)}
+                    onClick={() => touchAgent(id)}
                     onPointerEnter={() => setHover(id)}
                     onPointerLeave={() => setHover(null)}
                   >
@@ -1434,7 +1951,24 @@ export default function Room3D({
             </div>
           );
         })}
+        {hoverObject && tip && !grabbing && (
+          <div className="room3d-tip" style={{ transform: `translate(${tip.x + 14}px, ${tip.y + 14}px)` }}>
+            {OBJECT_LABEL[hoverObject]}
+          </div>
+        )}
       </div>
+      {turned && (
+        <button
+          type="button"
+          className="room3d-reset"
+          onClick={() => {
+            office.current?.resetView();
+            setTurned(false);
+          }}
+        >
+          Reset view
+        </button>
+      )}
     </div>
   );
 }

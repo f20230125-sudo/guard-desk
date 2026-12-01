@@ -181,7 +181,7 @@ export default function LivePage() {
             <span className={`h-2 w-2 rounded-full ${busy ? "live-dot bg-live" : "bg-faint"}`} aria-hidden />
             {busy ? `${busy} of 5 at work` : "Everyone is between jobs"}
           </span>
-          <span className="text-xs text-muted">Click an agent to see what they did<span className="hidden sm:inline">; move the pointer to look around</span>.</span>
+          <span className="text-xs text-muted">Click an agent to see what they did; click the screen, the board, the shelf or the coffee machine<span className="hidden sm:inline">; drag to turn the room</span>.</span>
         </div>
         <div className="relative bg-sunken px-2 py-4 sm:px-6">
           <Office agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
@@ -195,7 +195,7 @@ export default function LivePage() {
                     {ROLE[selected]} · {room[selected].state === "working" ? "working now" : room[selected].state === "waiting" ? "waiting for Uzair" : "between jobs"}
                   </p>
                   <ul className="mt-2 flex flex-col gap-1 text-sm leading-snug">
-                    {(recap?.agents[selected].lines ?? ["Loading…"]).slice(0, 4).map((l) => (
+                    {(recap?.agents[selected]?.lines ?? ["Loading…"]).slice(0, 4).map((l) => (
                       <li key={l} className="flex gap-2">
                         <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: agentColor(selected) }} />
                         <span>{l}</span>
