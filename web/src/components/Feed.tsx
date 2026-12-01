@@ -51,8 +51,27 @@ function markColor(e: DeskEvent): string | undefined {
   return undefined;
 }
 
+/** Model answers can arrive as Markdown; the log shows them as plain sentences. */
+export function tidy(text: string): string {
+  return text
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\s#{2,6}\s/g, " ")
+    .replace(/^\s*[-*]\s+/gm, "")
+    .replace(/\s[-*]\s+(?=\*\*)/g, " ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const LONG = 280;
+
 export function EventRow({ e, offset }: { e: DeskEvent; offset?: string }) {
   const [open, setOpen] = useState(false);
+  const [full, setFull] = useState(false);
+  const text = tidy(e.text);
+  const long = text.length > LONG;
   const Icon = ICONS[e.kind] ?? ChevronRight;
   const hasData = e.data && Object.keys(e.data).length > 0;
   return (
@@ -64,10 +83,15 @@ export function EventRow({ e, offset }: { e: DeskEvent; offset?: string }) {
             <span className="mr-2 inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: agentColor(e.agent) }}>
               {agentName(e.agent)}
             </span>
-            <span className={e.kind === "say" || e.kind === "verdict" ? "text-fg" : "text-muted"}>{e.text}</span>
+            <span className={e.kind === "say" || e.kind === "verdict" ? "text-fg" : "text-muted"}>{long && !full ? text.slice(0, text.lastIndexOf(" ", LONG) > 200 ? text.lastIndexOf(" ", LONG) : LONG) + "…" : text}</span>
             {(e.data as { dry_run?: boolean })?.dry_run && <span className="ml-2"><Tag>Rehearsal</Tag></span>}
             {(e.data as { fault?: boolean })?.fault && <span className="ml-2"><Tag>Fault injected</Tag></span>}
           </p>
+          {long && (
+            <button type="button" onClick={() => setFull((f) => !f)} className="mr-3 mt-1 text-xs text-faint underline underline-offset-4 hover:text-fg" aria-expanded={full}>
+              {full ? "Show less" : "Show all"}
+            </button>
+          )}
           {hasData && (
             <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1 text-xs text-faint underline underline-offset-4 hover:text-fg" aria-expanded={open}>
               {open ? "Hide details" : "Details"}
@@ -81,7 +105,7 @@ export function EventRow({ e, offset }: { e: DeskEvent; offset?: string }) {
   );
 }
 
-export function RunCard({ g, all = false }: { g: RunGroup; all?: boolean }) {
+export function RunCard({ g, all = false, steps = 14 }: { g: RunGroup; all?: boolean; steps?: number }) {
   const shown = all ? g.events : g.events.filter((e) => FLOOR_KINDS.has(e.kind));
   const last = g.events[g.events.length - 1];
   const running = !["done", "failed"].includes(last.kind);
@@ -111,7 +135,7 @@ export function RunCard({ g, all = false }: { g: RunGroup; all?: boolean }) {
         </p>
       </header>
       {shown.length ? (
-        <ol>{shown.slice(-14).map((e) => <EventRow key={e.id} e={e} />)}</ol>
+        <ol>{shown.slice(-steps).map((e) => <EventRow key={e.id} e={e} />)}</ol>
       ) : (
         <p className="px-5 py-3 text-sm text-faint">Working: {tools} tool calls so far.</p>
       )}
@@ -126,7 +150,7 @@ export function RunCard({ g, all = false }: { g: RunGroup; all?: boolean }) {
   );
 }
 
-export function Feed({ events, limit = 6 }: { events: DeskEvent[]; limit?: number }) {
+export function Feed({ events, limit = 6, steps = 14 }: { events: DeskEvent[]; limit?: number; steps?: number }) {
   const groups = groupRuns(events).slice(0, limit);
   if (!groups.length) {
     return <p className="panel px-5 py-4 text-sm text-muted">Nothing has happened yet. Tell Warden what you want, or wait for the scheduled check.</p>;
@@ -134,7 +158,7 @@ export function Feed({ events, limit = 6 }: { events: DeskEvent[]; limit?: numbe
   return (
     <div className="flex flex-col gap-4">
       {groups.map((g) => (
-        <RunCard key={g.run} g={g} />
+        <RunCard key={g.run} g={g} steps={steps} />
       ))}
     </div>
   );

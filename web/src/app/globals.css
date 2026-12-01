@@ -539,3 +539,17 @@ body {
     animation: none;
   }
 }
+
+/* Floor: the side columns stay beside the feed as it scrolls (their own quiet scroll if taller) */
+@media (min-width: 1024px) {
+  .side-col {
+    position: sticky;
+    top: 5.5rem;
+    align-self: start;
+    max-height: calc(100vh - 7rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    padding-right: 2px;
+  }
+}
