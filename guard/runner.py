@@ -244,7 +244,7 @@ def main() -> None:
                 json.dumps(start_goal(auto.goal(repo), review_plan=False, queue_max=3, auto=True), default=str)[:2000]
             )
         elif goal := watch_goal(r):
-            print(json.dumps(start_goal(goal, review_plan=False), default=str)[:2000])
+            print(json.dumps(start_goal(goal, review_plan=False, queue_max=3), default=str)[:2000])
     elif cmd == "sweep":
         from . import cases
 
