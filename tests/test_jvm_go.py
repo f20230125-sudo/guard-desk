@@ -172,3 +172,29 @@ def test_go_reachability(tmp_path):
     assert by["tools/gen/gen.go"]["reachable"] is False
     assert by["internal/web/html_test.go"]["reachable"] is False
     assert "cmd/shop/main.go" in out["entry_points"]
+
+
+def test_versions_kept_in_a_bom_module_are_found():
+    bom = """<project><artifactId>deps-bom</artifactId><properties><protobuf.version>3.25.5</protobuf.version></properties>
+      <dependencyManagement><dependencies><dependency><groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId><version>${protobuf.version}</version></dependency></dependencies>
+      </dependencyManagement></project>"""
+    module = """<project><artifactId>rpc</artifactId><dependencies><dependency><groupId>com.google.protobuf</groupId>
+      <artifactId>protobuf-java</artifactId></dependency></dependencies></project>"""
+    root = "<project><groupId>org.x</groupId><artifactId>root</artifactId><version>1.0</version></project>"
+    deps = manifests.merge({"pom.xml": root, "bom/pom.xml": bom, "rpc/pom.xml": module})
+    rpc = {d.name: d.version for d in deps if d.manifest == "rpc/pom.xml"}
+    assert rpc["com.google.protobuf:protobuf-java"] == "3.25.5"
+
+
+def test_a_library_is_not_called_unreachable(tmp_path):
+    files = {f"src/main/java/org/lib/C{i}.java": f"package org.lib;\npublic class C{i} {{}}\n" for i in range(200)}
+    files["src/main/java/org/lib/Json.java"] = (
+        "package org.lib;\nimport com.fasterxml.jackson.databind.ObjectMapper;\npublic class Json { ObjectMapper m; }\n"
+    )
+    ws = _files(tmp_path, files)
+    users = [h.path for h in ws.imports_of("Maven", "com.fasterxml.jackson.core:jackson-databind")]
+    out = reach.analyse(lambda p: (tmp_path / p).read_text(), ws.files(), users, [])
+    assert out["looks_like_a_library"] is True
+    assert out["files_that_import_it"][0]["reachable"] is None
+    assert "library" in out["files_that_import_it"][0]["why"]

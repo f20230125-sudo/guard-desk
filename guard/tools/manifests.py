@@ -410,14 +410,27 @@ def parse_file(path: str, text: str, direct_npm: set[str] | None = None) -> list
 
 def _root_pom_context(files: dict[str, str]) -> tuple[str, dict[str, str], dict[str, str]] | None:
     """Multi-module Maven builds keep versions in the top pom's <properties> and
-    <dependencyManagement>; its modules inherit them."""
+    <dependencyManagement>, or in a BOM module next to it; the modules inherit or import them.
+    Properties and managed versions are gathered from every pom, the top one first (it wins)."""
     poms = sorted((p for p in files if PurePosixPath(p).name == "pom.xml"), key=lambda p: (p.count("/"), p))
     if len(poms) < 2:
         return None
-    try:
-        props, managed = pom_context(files[poms[0]])
-    except (ValueError, ET.ParseError):
-        return None
+    props: dict[str, str] = {}
+    managed: dict[str, str] = {}
+    for pom in poms:
+        try:
+            pr, mg = pom_context(files[pom])
+        except (ValueError, ET.ParseError):
+            continue
+        if pom != poms[0]:  # a module's own version is not the project's
+            pr = {k: v for k, v in pr.items() if k not in ("project.version", "version", "project.groupId")}
+        for k, v in pr.items():
+            props.setdefault(k, v)
+        for k, v in mg.items():
+            managed.setdefault(k, v)
+    # managed versions written with a property that another pom defines
+    fill = _filler(props)
+    managed = {k: fill(v) or v for k, v in managed.items()}
     return poms[0], props, managed
 
 

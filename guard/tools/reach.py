@@ -296,12 +296,27 @@ def analyse(read: Callable[[str], str], paths: list[str], users: list[str], func
     entries = entry_points(files)
     graph = import_graph(files, gomods)
     chains = paths_from_entries(graph, entries)
+    # A library (or framework) has few entry points of its own: its public classes are what other
+    # programs call. If the entry points reach little of the code, "not reachable" from them means
+    # nothing; say so instead of answering no.
+    coverage = len(chains) / len(files) if files else 0.0
+    library = len(files) > 150 and coverage < 0.15
     report_users = []
     for u in dict.fromkeys(users):
         if skipped(u):
             report_users.append({"file": u, "reachable": False, "why": "test, example or tooling code"})
         elif u in chains:
             report_users.append({"file": u, "reachable": True, "chain": chains[u][-6:]})
+        elif library:
+            report_users.append(
+                {
+                    "file": u,
+                    "reachable": None,
+                    "why": "library code: no entry point of its own reaches it, but applications that use the "
+                    "library call its public classes; decide from whether those pass outside input to the "
+                    "vulnerable code",
+                }
+            )
         else:
             report_users.append(
                 {"file": u, "reachable": False, "why": "no entry point imports it, directly or through other files"}
@@ -309,6 +324,8 @@ def analyse(read: Callable[[str], str], paths: list[str], users: list[str], func
     calls = call_sites(files, functions)
     return {
         "source_files_mapped": len(files),
+        "looks_like_a_library": library,
+        "share_of_code_reached_from_entry_points": round(coverage, 2),
         "entry_points": entries[:15],
         "entry_points_total": len(entries),
         "files_that_import_it": report_users[:20],
