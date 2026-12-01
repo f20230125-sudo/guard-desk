@@ -159,6 +159,12 @@ def guess_package(adv: Advisory, ws: Workspace) -> tuple[str, str, str | None]:
         if key in names:
             d = names[key]
             return eco, d.name, d.version
+        if eco == "Go":  # an advisory may name a package inside a module: golang.org/x/net/html is in golang.org/x/net
+            parts = name.lower().split("/")
+            for n in range(len(parts) - 1, 1, -1):
+                d = names.get((eco, "/".join(parts[:n])))
+                if d:
+                    return eco, d.name, d.version
     if not adv.affected:
         # No package list (an NVD record): pick the declared dependency the description names.
         text = f"{adv.summary} {adv.details}".lower()

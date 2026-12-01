@@ -198,3 +198,25 @@ def test_a_library_is_not_called_unreachable(tmp_path):
     assert out["looks_like_a_library"] is True
     assert out["files_that_import_it"][0]["reachable"] is None
     assert "library" in out["files_that_import_it"][0]["why"]
+
+
+def test_a_go_package_inside_a_module_resolves_to_the_module(tmp_path):
+    from guard.agents import vera
+    from guard.tools.advisories import Advisory
+
+    ws = _files(tmp_path, {"go.mod": GO["go.mod"]})
+    adv = Advisory(
+        "GO-2024-3333",
+        [],
+        "html parse",
+        "",
+        "high",
+        7.5,
+        None,
+        [],
+        None,
+        None,
+        [],
+        affected=[{"package": {"ecosystem": "Go", "name": "golang.org/x/net/html"}}],
+    )
+    assert vera.guess_package(adv, ws) == ("Go", "golang.org/x/net", "0.7.0")
