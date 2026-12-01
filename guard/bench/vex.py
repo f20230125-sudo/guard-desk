@@ -56,7 +56,7 @@ def run_one(task: dict) -> dict:
     adv = vera.resolve_advisory(task["cve_id"])
     eco, pkg, ver = vera.guess_package(adv, ws)
     ctx = vera.build_context(ws, eco, pkg, ver, task["cve_id"], ws.label)
-    out, verdict = vera.analyse(ctx, task["cve_id"], max_steps=22)
+    out, verdict = vera.analyse(ctx, task["cve_id"], max_steps=22, exclude_lessons={task["task_id"]})
     row = {
         "task_id": task["task_id"],
         "language": task["metadata"]["language"],
@@ -73,6 +73,7 @@ def run_one(task: dict) -> dict:
         "models": sorted(set(out.models)),
         "seconds": round(time.time() - t0, 1),
         "error": out.error,
+        "lessons_used": (verdict or {}).get("lessons_used", []),
         "verdict": verdict,
     }
     return row

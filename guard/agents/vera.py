@@ -8,6 +8,7 @@ the fix diff to learn what the vulnerable code is, then searches the repository 
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -15,7 +16,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import events
+from .. import events, lessons
 from ..rag import corpus
 from ..rag.cite import Evidence, check_all
 from ..rag.kb import kb
@@ -438,6 +439,9 @@ MANIFEST_HINT = (
     "uv.lock",
     "go.mod",
     "go.sum",
+    "pom.xml",
+    "build.gradle",
+    "libs.versions.toml",
     "Pipfile",
     "setup.py",
     "setup.cfg",
@@ -598,8 +602,31 @@ def make_critic(ctx: CaseContext):
     return critic
 
 
+def recall(ctx: CaseContext, advisory_id: str, exclude: set[str] | None = None) -> list[lessons.Lesson]:
+    """Past checked cases like this one (off with GUARD_LESSONS=0)."""
+    if os.environ.get("GUARD_LESSONS", "1") == "0" or ctx.advisory is None:
+        return []
+    ids = {advisory_id, ctx.advisory.id, *ctx.advisory.aliases}
+    chosen = lessons.relevant(
+        lessons.load(),
+        ecosystem=ctx.ecosystem,
+        package=ctx.package,
+        advisory=advisory_id,
+        cwes=list(ctx.advisory.cwes or []),
+        summary=f"{ctx.advisory.summary} {ctx.advisory.details[:600]}",
+        repo=ctx.repo_label,
+        exclude=exclude,
+    )
+    return [c for c in chosen if c.advisory not in ids]
+
+
 def analyse(
-    ctx: CaseContext, advisory_id: str, *, max_steps: int = 16, tier: str | None = None
+    ctx: CaseContext,
+    advisory_id: str,
+    *,
+    max_steps: int = 16,
+    tier: str | None = None,
+    exclude_lessons: set[str] | None = None,
 ) -> tuple[Outcome, dict | None]:
     events.emit("handoff", f"Vera takes {advisory_id} on {ctx.repo_label}.", agent="vera")
     task = TASK.format(
@@ -609,6 +636,15 @@ def analyse(
         ecosystem=ctx.ecosystem,
         version=ctx.version or "unknown",
     )
+    past = recall(ctx, advisory_id, exclude_lessons)
+    if past:
+        task += lessons.as_prompt(past)  # starts with a blank line
+        events.emit(
+            "say",
+            f"Vera recalls {len(past)} past checked case{'s' if len(past) > 1 else ''} like this one.",
+            agent="vera",
+            data={"lessons": [x.id for x in past]},
+        )
     out = run_agent(
         "vera",
         VERA,
@@ -629,6 +665,7 @@ def analyse(
         verdict["citation_validity"] = round(rate, 3)
         verdict["unsupported_claims"] = sum(1 for c in claims if not c["supported"])
         verdict["models"] = sorted(set(out.models))
+        verdict["lessons_used"] = [x.id for x in past]
         if verdict.get("_unresolved"):
             verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
             verdict.setdefault("open_questions", []).append(f"Needs a person's look: {verdict['_unresolved']}")
