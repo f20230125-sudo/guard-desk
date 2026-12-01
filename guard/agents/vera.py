@@ -401,10 +401,12 @@ The verdicts, precisely:
   framework the project uses can call it on every request (Flask runs Werkzeug's form parser for any
   request with a body; an HTTP client calls its URL parser on every URL). Check what the project's own
   calls lead to, not only direct imports of the vulnerable function.
-- code_not_present: the vulnerable package (or the vulnerable module of it) is NOT in the project at all.
-  If dependency_declarations shows the package declared or locked, this is NOT the answer.
-- code_not_reachable: the package is present, but no path from the project's code reaches the
-  vulnerable function or feature.
+- code_not_present: the vulnerable code is NOT in what the project installs: the package (or its vulnerable
+  module) is absent, or the version the project installs or requires is already outside the affected range
+  (a fixed version). If dependency_declarations shows a vulnerable version declared or locked, this is NOT the answer.
+- code_not_reachable: a vulnerable version is installed (directly, or as a dependency of a dependency), but no path
+  from the project's code reaches the vulnerable function or feature. Installed but never called is this, not
+  code_not_present.
 - requires_configuration: the vulnerable path is reachable only with a non-default option, flag or
   setting that this project does not turn on (look in its configuration and in how it calls the package).
 - requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.

@@ -1,0 +1,27 @@
+{
+ "_about": "Failure analysis of dev-split cases only (never test). For each case Vera got wrong: what settles it and what she missed, written as a rule that carries to other repositories. Built into lessons.jsonl by python -m guard.bench.lessons_build.",
+ "langflow-ai-langflow-c46a3ee-CVE-2024-23342": {
+  "settled_by": "ecdsa is in the lockfile as a dependency of a dependency (installed), but the project's own code never imports or calls it.",
+  "mistake": "Answered code_not_present because the project never imports ecdsa. A package that is installed (lockfile) but never called is code_not_reachable; code_not_present is only for a package that is not installed at all."
+ },
+ "infiniflow-ragflow-5c955a3-CVE-2026-28804": {
+  "settled_by": "The project requires pypdf >= 6.7.5, the fixed version, so the vulnerable code is not in what gets installed.",
+  "mistake": "Answered code_not_reachable after finding the version is already patched. When the installed or required version is outside the affected range, the vulnerable code is not present: code_not_present."
+ },
+ "apache-airflow-3dbad4f-CVE-2023-47248": {
+  "settled_by": "pyarrow's flaw needs Arrow IPC or Parquet data from an untrusted source; Airflow only reads such data from sources a user configures for a task, not by default.",
+  "mistake": "Answered code_not_reachable. When the vulnerable reader is reachable but only becomes dangerous if a deployment points it at untrusted data through its own settings, the answer is requires_configuration."
+ },
+ "langflow-ai-langflow-374508c-CVE-2024-1135": {
+  "settled_by": "Gunicorn request smuggling needs a front-end proxy that parses Transfer-Encoding differently in front of Gunicorn; the repository only ships example deployment files, not a defined production front end.",
+  "mistake": "Answered vulnerable because a sample docker-compose file puts Traefik in front. An example or optional deployment file is not the project's environment; smuggling that depends on such a deployment is requires_environment."
+ },
+ "mitmproxy-mitmproxy-b089c5f-CVE-2025-43859": {
+  "settled_by": "mitmproxy is itself an HTTP proxy: it parses clients' chunked requests with h11 and forwards them to servers, so it is the front end whose parsing differs.",
+  "mistake": "Answered requires_environment, looking for a separate front-end proxy. When the project itself is the proxy or load balancer that parses and forwards requests, the smuggling condition is met by what the project is: vulnerable."
+ },
+ "run-llama-llama_index-c7d061e-CVE-2025-6176": {
+  "settled_by": "The affected package is brotli itself (decompression without a size limit); llama_index fetches web content and decompresses brotli-encoded responses through it.",
+  "mistake": "Answered code_not_reachable because the advisory text mentions Scrapy and the project does not use Scrapy. Check the affected package the advisory lists (here brotli) and the project's own use of it, not the downstream project named in its description."
+ }
+}
