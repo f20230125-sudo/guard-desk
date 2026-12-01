@@ -31,10 +31,10 @@ const TOTAL = acc;
 // the voice lines: [agent, from, to, at (seconds into the ad)]
 const LINES = [
   ["warden", ...V.warden_hi, T.team[0] + 1.6],
-  ["trace", ...V.trace_panic, T.team[0] + 5.2],
-  ["trace", ...V.trace_cite, T.case[0] + 2.2],
+  ["vera", ...V.vera_panic, T.team[0] + 5.2],
+  ["vera", ...V.vera_cite, T.case[0] + 2.2],
   ["mend", ...V.mend_retry, (CFG.clips.fix ? T.fix[0] : T.run[0]) + 2.4],
-  ["herald", ...V.herald_yes, T.approve[0] + 1.2],
+  ["iris", ...V.iris_yes, T.approve[0] + 1.2],
 ];
 const speakingAt = (t) => LINES.find(([, a, b, at]) => t >= at && t <= at + (b - a));
 

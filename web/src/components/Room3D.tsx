@@ -33,7 +33,7 @@ declare global {
   }
 }
 
-const IDS: AgentId[] = ["warden", "scout", "trace", "mend", "herald"];
+const IDS: AgentId[] = ["warden", "scout", "vera", "mend", "iris"];
 const W = 9.4; // room width (x)
 const D = 7.4; // room depth (z)
 const H = 3.1; // wall height
@@ -45,9 +45,9 @@ type Spot = { id: AgentId; x: number; z: number; yaw: number };
 const SPOTS: Spot[] = [
   { id: "warden", x: 4.6, z: 1.15, yaw: FACE_Z },
   { id: "scout", x: 1.1, z: 3.0, yaw: FACE_X },
-  { id: "trace", x: 7.35, z: 2.55, yaw: FACE_Z },
+  { id: "vera", x: 7.35, z: 2.55, yaw: FACE_Z },
   { id: "mend", x: 1.1, z: 5.75, yaw: FACE_X },
-  { id: "herald", x: 4.75, z: 4.75, yaw: FACE_X },
+  { id: "iris", x: 4.75, z: 4.75, yaw: FACE_X },
 ];
 
 const SEAT = 0.5;
@@ -58,7 +58,7 @@ const TOP = 0.76; // desk top height
 const Y = new THREE.Vector3(0, 1, 0);
 
 // Vera and Iris: hair, eyelashes, Iris's pendant
-const FEMALE = new Set<AgentId>(["trace", "herald"]);
+const FEMALE = new Set<AgentId>(["vera", "iris"]);
 
 const STATE_WORD = { working: "working", waiting: "waiting for Uzair", idle: "between jobs" } as const;
 
@@ -389,7 +389,7 @@ class Office {
 
     // the plan board behind Warden: the card of whoever is working lights up
     this.add(this.rbox(2.5, 1.2, 0.05, 0.02), this.tone(16, 0.95), 4.6, 2.05, 0.03, this.scene, false);
-    const order: AgentId[] = ["scout", "trace", "mend", "herald"];
+    const order: AgentId[] = ["scout", "vera", "mend", "iris"];
     const cards: Record<string, THREE.MeshStandardMaterial> = {};
     order.forEach((id, i) => {
       const x = 3.7 + i * 0.6;
@@ -488,7 +488,7 @@ class Office {
     this.add(new THREE.BoxGeometry(0.02, 0.06, 0.14), this.tone(85, 0.3), 0.165, 0.98, -0.2, cab, false);
     this.add(new THREE.CylinderGeometry(0.04, 0.035, 0.08, 14), this.tone(1, 0.5), 0.06, 0.76, -0.2, cab);
     this.add(new THREE.CylinderGeometry(0.04, 0.035, 0.08, 14), this.tone(1, 0.5), 0.05, 0.76, 0.18, cab);
-    this.add(new THREE.CylinderGeometry(0.04, 0.035, 0.08, 14), this.agentMat("herald", 0.2), -0.05, 0.76, 0.3, cab);
+    this.add(new THREE.CylinderGeometry(0.04, 0.035, 0.08, 14), this.agentMat("iris", 0.2), -0.05, 0.76, 0.3, cab);
 
     // Mend's toolbox
     const tb = new THREE.Group();
@@ -616,7 +616,7 @@ class Office {
     upper.add(head);
     this.add(new THREE.SphereGeometry(0.25, 28, 20), this.faceMat, 0, 0, 0, head);
     // ears in the agent's colour, so heads read as characters, not balls (Iris's hair covers hers)
-    if (id !== "herald") for (const side of [1, -1]) this.add(new THREE.SphereGeometry(0.06, 12, 8), bodyMat, -0.02, 0, side * 0.245, head);
+    if (id !== "iris") for (const side of [1, -1]) this.add(new THREE.SphereGeometry(0.06, 12, 8), bodyMat, -0.02, 0, side * 0.245, head);
 
     const onHead = (elev: number, az: number, r = 0.245) => new THREE.Vector3(Math.cos(elev) * Math.cos(az) * r, Math.sin(elev) * r, Math.cos(elev) * Math.sin(az) * r);
     const eyes: THREE.Mesh[] = [];
@@ -769,7 +769,7 @@ class Office {
       this.add(new THREE.SphereGeometry(0.035, 12, 8), tip, 0, 0.45, 0, head, false);
       return tip;
     }
-    if (id === "trace") {
+    if (id === "vera") {
       // Vera: dark hair in a bun, and round glasses (she reads the code)
       const hair = new THREE.MeshStandardMaterial({ color: "#3a2a20", roughness: 0.75 });
       const cap = this.add(new THREE.SphereGeometry(0.262, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.42), hair, 0, 0, 0, head, false);
@@ -777,7 +777,7 @@ class Office {
       const back = this.add(new THREE.SphereGeometry(0.266, 24, 16, -Math.PI * 0.5, Math.PI, Math.PI * 0.3, Math.PI * 0.32), hair, 0, 0, 0, head, false);
       (back.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
       this.add(new THREE.SphereGeometry(0.105, 18, 14), hair, -0.2, 0.17, 0, head);
-      const band = this.add(new THREE.TorusGeometry(0.07, 0.016, 8, 20), this.agentMat("trace", 0.1, "black"), -0.15, 0.14, 0, head, false);
+      const band = this.add(new THREE.TorusGeometry(0.07, 0.016, 8, 20), this.agentMat("vera", 0.1, "black"), -0.15, 0.14, 0, head, false);
       band.rotation.set(0, 0, 0.9);
       band.rotateY(Math.PI / 2);
       for (const side of [1, -1]) {
@@ -819,7 +819,7 @@ class Office {
       this.add(this.rbox(0.26, 0.012, 0.2, 0.005), this.tone(40, 0.8), 0, 0.006, 0, g);
       this.add(new THREE.BoxGeometry(0.22, 0.004, 0.17), this.tone(1, 0.9), 0, 0.014, 0, g, false);
       for (let i = 0; i < 3; i++) this.add(new THREE.BoxGeometry(0.15, 0.002, 0.012), this.agentMat("warden"), 0.01, 0.017, -0.05 + i * 0.045, g, false);
-    } else if (id === "trace") {
+    } else if (id === "vera") {
       // a magnifying glass
       const g = new THREE.Group();
       g.position.copy(at).add(new THREE.Vector3(0, 0.012, 0));
@@ -827,16 +827,16 @@ class Office {
       root.add(g);
       const lens = this.add(new THREE.TorusGeometry(0.055, 0.01, 8, 24), this.tone(70, 0.4, 0.4), 0, 0, 0, g);
       lens.rotation.x = Math.PI / 2;
-      const handle = this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 8), this.agentMat("trace", 0.2, "black"), 0.11, 0, 0, g);
+      const handle = this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.11, 8), this.agentMat("vera", 0.2, "black"), 0.11, 0, 0, g);
       handle.rotation.z = Math.PI / 2;
-    } else if (id === "herald") {
+    } else if (id === "iris") {
       // a tray of letters
       const g = new THREE.Group();
       g.position.copy(at);
       root.add(g);
       this.add(this.rbox(0.24, 0.05, 0.2, 0.01), this.tone(45, 0.7), 0, 0.025, 0, g);
       this.add(new THREE.BoxGeometry(0.2, 0.02, 0.16), this.tone(1, 0.9), 0, 0.055, 0, g, false);
-      this.add(new THREE.BoxGeometry(0.06, 0.006, 0.06), this.agentMat("herald"), 0.02, 0.068, 0, g, false);
+      this.add(new THREE.BoxGeometry(0.06, 0.006, 0.06), this.agentMat("iris"), 0.02, 0.068, 0, g, false);
     } else if (id === "mend") {
       // a wrench
       const g = new THREE.Group();

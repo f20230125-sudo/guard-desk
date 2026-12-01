@@ -24,7 +24,7 @@ from langgraph.types import Command, Send, interrupt
 from sqlalchemy import insert, select, update
 
 from . import cases, db, events, llm, names
-from .agents import team, trace, warden
+from .agents import team, vera, warden
 from .ci import verify
 from .config import settings
 from .tools import advisories, github, http
@@ -178,7 +178,7 @@ def repair(p: dict, state: State) -> dict:
                 p["tasks"].append(
                     {
                         "id": f"t{n + i}",
-                        "agent": "trace",
+                        "agent": "vera",
                         "action": "analyse",
                         "target": cid,
                         "depends_on": [],
@@ -247,7 +247,7 @@ def retry_after_ci(p: dict, results: dict) -> None:
             {"id": fid, "agent": "mend", "action": "fix", "target": cid, "attempt": nxt, "depends_on": [], "why": why},
             {
                 "id": rid,
-                "agent": "herald",
+                "agent": "iris",
                 "action": "review",
                 "target": cid,
                 "attempt": nxt,
@@ -412,11 +412,11 @@ def run_task(t: dict, orders: dict, queued: list[str], limit: int | None = None)
     if action == "analyse":
         cases.set_fields(target, status="analysing")
         ws = _workspace_for(case)
-        ctx = trace.build_context(
+        ctx = vera.build_context(
             ws, case["ecosystem"], case["package"], case["version"], case["advisory"], case["repo"]
         )
         ctx.evidence  # noqa: B018 - kept on the context for the citation check
-        out, verdict = trace.analyse(ctx, case["advisory"])
+        out, verdict = vera.analyse(ctx, case["advisory"])
         if not verdict:
             cases.set_fields(target, status="open")
             return {"ok": False, "error": out.error}
@@ -549,13 +549,13 @@ def node_approve(state: State) -> dict:
         {"case": cid, "review": rev, "ci": (case.get("fix") or {}).get("ci")},
         case_id=cid,
     ):
-        events.emit("approval", f"Waiting for you: {rev.get('title', cid)}", agent="herald", case_id=cid)
+        events.emit("approval", f"Waiting for you: {rev.get('title', cid)}", agent="iris", case_id=cid)
         if state.get("auto"):
             what = "push this change to your GitHub" if kind == "pull_request" else "record this statement"
             events.emit(
                 "say",
                 f"Auto mode: we want to {what} ({case['repo'].split('/')[-1]}, {case['package']}). It waits for your yes on the Floor.",
-                agent="herald",
+                agent="iris",
                 case_id=cid,
             )
     decision = interrupt(
@@ -572,7 +572,7 @@ def node_approve(state: State) -> dict:
             }
         return {"results": {f"write:{cid}": write(case, rev, aid)}}
     fb = (decision or {}).get("feedback") or "no reason given"
-    events.emit("approval", f"You rejected it: {fb}", agent="herald", case_id=cid)
+    events.emit("approval", f"You rejected it: {fb}", agent="iris", case_id=cid)
     if (decision or {}).get("remember"):
         _save_orders(
             f"feedback on {cid}: {fb}",
@@ -590,7 +590,7 @@ def write(case: dict, review: dict, approval_id: str) -> dict:
     with db.tx() as conn:
         row = conn.execute(select(db.approvals).where(db.approvals.c.id == approval_id)).mappings().first()
     if not row or row["status"] not in ("approved", "edited"):
-        events.emit("error", "Write refused: no approval record.", agent="herald")
+        events.emit("error", "Write refused: no approval record.", agent="iris")
         return {"ok": False, "error": "no approval"}
     if review.get("action") == "vex_not_affected":
         from .vex import statement
@@ -600,7 +600,7 @@ def write(case: dict, review: dict, approval_id: str) -> dict:
         events.emit(
             "approval",
             f"Recorded the VEX statement for {case['advisory']} on {case['repo']}.",
-            agent="herald",
+            agent="iris",
             case_id=case["id"],
         )
         return {"ok": True, "vex": True}
@@ -611,7 +611,7 @@ def write(case: dict, review: dict, approval_id: str) -> dict:
         events.emit(
             "approval",
             "No verified file changes are available (CI did not run), so no pull request was opened. Approval recorded.",
-            agent="herald",
+            agent="iris",
             case_id=case["id"],
         )
         cases.set_fields(case["id"], status="approved_unverified")
@@ -629,7 +629,7 @@ def write(case: dict, review: dict, approval_id: str) -> dict:
             f"Upgrade {case['package']} to {target} ({case['advisory']})",
         )
     except http.ToolUnavailable as exc:
-        events.emit("error", f"Opening the pull request failed: {exc}", agent="herald", case_id=case["id"])
+        events.emit("error", f"Opening the pull request failed: {exc}", agent="iris", case_id=case["id"])
         return {"ok": False, "error": str(exc)}
     cases.set_fields(
         case["id"], status="pr_open" if pr.get("html_url") else "approved_dry_run", pr_url=pr.get("html_url")
@@ -637,7 +637,7 @@ def write(case: dict, review: dict, approval_id: str) -> dict:
     events.emit(
         "approval",
         f"Pull request {'opened: ' + pr['html_url'] if pr.get('html_url') else 'rehearsed (dry-run)'}.",
-        agent="herald",
+        agent="iris",
         case_id=case["id"],
         data=pr,
     )

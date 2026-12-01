@@ -57,9 +57,9 @@ const CHAPTERS = [
   { key: "pick", title: "Pick a repository", sub: "One click on the Live page", agent: null, voice: null },
   { key: "plan", title: "Warden plans", sub: "The goal becomes orders and a plan", agent: "warden", voice: "warden_hi" },
   { key: "scout", title: "Scout finds the alerts", sub: "Every dependency against the advisory databases", agent: "scout", voice: "scout_hi" },
-  { key: "trace", title: "Vera checks what matters", sub: "Reading the code, citing every line", agent: "trace", voice: "trace_panic" },
-  { key: "herald", title: "Nothing reaches GitHub without a yes", sub: "Iris writes it up and asks", agent: "herald", voice: "herald_yes" },
-  { key: "evidence", title: "The evidence", sub: "Every claim checked against what was read", agent: "trace", voice: "trace_cite" },
+  { key: "vera", title: "Vera checks what matters", sub: "Reading the code, citing every line", agent: "vera", voice: "vera_panic" },
+  { key: "iris", title: "Nothing reaches GitHub without a yes", sub: "Iris writes it up and asks", agent: "iris", voice: "iris_yes" },
+  { key: "evidence", title: "The evidence", sub: "Every claim checked against what was read", agent: "vera", voice: "vera_cite" },
 ];
 
 export function buildDemo({ frames, marks, events, take, voices, lines }) {
@@ -121,8 +121,8 @@ export function buildDemo({ frames, marks, events, take, voices, lines }) {
     pick: markAt(/^fix section/) ?? tFix - 1,
     plan: firstCap(/Warden (reads|writes)/, "warden"),
     scout: firstCap(/^Scout/, "scout"),
-    trace: firstCap(/^Vera/, "trace"),
-    herald: firstCap(/Iris asks/, "herald") ?? firstCap(/Iris/, "warden"),
+    vera: firstCap(/^Vera/, "vera"),
+    iris: firstCap(/Iris asks/, "iris") ?? firstCap(/Iris/, "warden"),
     evidence: tCase != null ? tCase + 1.5 : null, // where the kept part of the case page begins
   };
 

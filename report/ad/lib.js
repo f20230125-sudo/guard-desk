@@ -8,9 +8,9 @@ const g = cv.getContext("2d");
 const AGENTS = [
   { id: "warden", name: "Warden", role: "plans the work", color: "#b7a8f5" },
   { id: "scout", name: "Scout", role: "watches for alerts", color: "#7da3ff" },
-  { id: "trace", name: "Vera", role: "checks if they matter", color: "#f0b86e" },
+  { id: "vera", name: "Vera", role: "checks if they matter", color: "#f0b86e" },
   { id: "mend", name: "Mend", role: "finds safe upgrades", color: "#5fc9d2" },
-  { id: "herald", name: "Iris", role: "writes it up, asks first", color: "#d98ab8" },
+  { id: "iris", name: "Iris", role: "writes it up, asks first", color: "#d98ab8" },
 ];
 const LIVE = "#6ccb94";
 const FG = "#ededef", MUTED = "#a1a1aa", FAINT = "#6f6f78";
@@ -338,7 +338,7 @@ async function render() {
   // the soundtrack first (offline, sample-accurate)
   const octx = new OfflineAudioContext(2, Math.ceil((TOTAL + 0.3) * 48000), 48000);
   const buffers = {};
-  for (const who of ["warden", "scout", "trace", "mend", "herald"]) {
+  for (const who of ["warden", "scout", "vera", "mend", "iris"]) {
     buffers[who] = await octx.decodeAudioData(await (await fetch(`/web/public/voices/${who}.wav`)).arrayBuffer());
   }
   soundtrack(octx, octx.destination, buffers);

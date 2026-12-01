@@ -64,7 +64,7 @@ CWE_ZIP = "https://cwe.mitre.org/data/csv/1000.csv.zip"
 
 OWN_NOTE = """# How Guard Desk labels a case
 
-A case is one advisory meeting one repository. Trace gives it a status and, when the
+A case is one advisory meeting one repository. Vera gives it a status and, when the
 repository is not affected, one justification.
 
 - **affected**: the vulnerable package is installed at a vulnerable version, the

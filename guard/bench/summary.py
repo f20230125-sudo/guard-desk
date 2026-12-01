@@ -1,6 +1,6 @@
 """Turn a VEX-Bench run into results/vex_bench.json, which the site's Bench page reads.
 
-python -m guard.bench.summary --tag trace-v3 [--lang python]
+python -m guard.bench.summary --tag vera-v3 [--lang python]
 """
 
 from __future__ import annotations

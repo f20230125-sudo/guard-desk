@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from .. import db, events
-from ..agents import trace
+from ..agents import vera
 from ..config import LOCAL, ROOT
 from ..tools import github, http
 from ..tools.codesearch import Workspace
@@ -53,10 +53,10 @@ def run_one(task: dict) -> dict:
     ws = Workspace(
         github.workspace(full, task["commit_sha"], LOCAL / "vex" / "ws"), label=f"{full}@{task['commit_sha'][:7]}"
     )
-    adv = trace.resolve_advisory(task["cve_id"])
-    eco, pkg, ver = trace.guess_package(adv, ws)
-    ctx = trace.build_context(ws, eco, pkg, ver, task["cve_id"], ws.label)
-    out, verdict = trace.analyse(ctx, task["cve_id"], max_steps=22)
+    adv = vera.resolve_advisory(task["cve_id"])
+    eco, pkg, ver = vera.guess_package(adv, ws)
+    ctx = vera.build_context(ws, eco, pkg, ver, task["cve_id"], ws.label)
+    out, verdict = vera.analyse(ctx, task["cve_id"], max_steps=22)
     row = {
         "task_id": task["task_id"],
         "language": task["metadata"]["language"],
@@ -91,7 +91,7 @@ def run(lang: str | None, limit: int | None, tag: str, only: list[str] | None = 
     if limit:
         todo = todo[:limit]
     for t in todo:
-        events.start_run("bench", f"VEX-Bench {t['task_id']}", agent="trace", where="local")
+        events.start_run("bench", f"VEX-Bench {t['task_id']}", agent="vera", where="local")
         try:
             row = run_one(t)
             events.finish_run(
@@ -195,7 +195,7 @@ def main() -> None:
     ap.add_argument("cmd", choices=["run", "score", "baselines"])
     ap.add_argument("--lang", default="python")
     ap.add_argument("--limit", type=int)
-    ap.add_argument("--tag", default="trace-v1")
+    ap.add_argument("--tag", default="vera-v1")
     ap.add_argument("--only", nargs="*")
     a = ap.parse_args()
     lang = None if a.lang == "all" else a.lang

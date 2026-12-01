@@ -18,10 +18,10 @@ SCOUT = Persona(
     "advisory watcher",
     VOICE,
     "Read the repositories' manifests and lockfiles, look up every installed version in the advisory databases, "
-    "and open one case per advisory that touches an installed version. Rank the cases and decide which go to Trace now, following the standing orders.",
+    "and open one case per advisory that touches an installed version. Rank the cases and decide which go to Vera now, following the standing orders.",
 )
-TRACE = Persona(
-    "Trace",
+VERA = Persona(
+    "Vera",
     "exploitability analyst",
     VOICE + " Being installed is not the same as being exposed.",
     "Decide whether a repository is really affected by one advisory. Find what the vulnerable code is (the advisory text and the fix diff), "
@@ -35,12 +35,12 @@ MEND = Persona(
     "Choose the version to upgrade to: the smallest release outside every affected range that the standing orders allow, "
     "check its release notes and peer requirements for breaking changes, and get it verified by the repository's own build and tests before anyone sees a pull request.",
 )
-HERALD = Persona(
-    "Herald",
+IRIS = Persona(
+    "Iris",
     "reviewer and liaison",
     VOICE + " Writes for the maintainer who has two minutes.",
     "Review the fix against the evidence, write the pull request (what, why, how it was checked, with citations) or, when the repository is not affected, "
     "a VEX statement saying why. Ask the developer for approval; nothing reaches GitHub without it.",
 )
 
-ALL = {p.name.lower(): p for p in (WARDEN, SCOUT, TRACE, MEND, HERALD)}
+ALL = {p.name.lower(): p for p in (WARDEN, SCOUT, VERA, MEND, IRIS)}

@@ -46,8 +46,8 @@ export function FaceMarks({ mood, color, talking = false, ring = 2, seed }: { mo
   const brows = BROWS[key];
   const r = rhythm(seed ?? color);
   // Vera wears her hair in a bun, Iris has a fringe
-  const vera = /agent-trace\b/.test(color);
-  const iris = /agent-herald\b/.test(color);
+  const vera = /agent-vera\b/.test(color);
+  const iris = /agent-iris\b/.test(color);
   return (
     <g>
       {vera && <circle cx="24" cy="4.6" r="4.6" fill={HAIR.vera} />}

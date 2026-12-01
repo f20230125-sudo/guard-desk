@@ -5,7 +5,7 @@ must point at something actually read."""
 import pytest
 
 from guard import db
-from guard.agents import trace, warden
+from guard.agents import vera, warden
 from guard.config import reset_settings
 from guard.rag.cite import Evidence, check, check_all
 from guard.tools.codesearch import Workspace
@@ -95,9 +95,9 @@ def test_validator_accepts_a_good_plan(monkeypatch):
     monkeypatch.setattr(warden, "_analysed", lambda: set())
     p = _plan(
         [
-            {"id": "t1", "agent": "trace", "action": "analyse", "target": "c1", "depends_on": [], "why": ""},
+            {"id": "t1", "agent": "vera", "action": "analyse", "target": "c1", "depends_on": [], "why": ""},
             {"id": "t2", "agent": "mend", "action": "fix", "target": "c1", "depends_on": ["t1"], "why": ""},
-            {"id": "t3", "agent": "herald", "action": "review", "target": "c1", "depends_on": ["t2"], "why": ""},
+            {"id": "t3", "agent": "iris", "action": "review", "target": "c1", "depends_on": ["t2"], "why": ""},
         ]
     )
     assert warden.validate(p, {"c1"}, {"site"}) == []
@@ -109,11 +109,11 @@ def test_validator_catches_wrong_agent_unknown_case_fix_without_analysis_and_cyc
         [
             {"id": "t1", "agent": "mend", "action": "analyse", "target": "c1", "depends_on": ["t3"], "why": ""},
             {"id": "t2", "agent": "mend", "action": "fix", "target": "c9", "depends_on": [], "why": ""},
-            {"id": "t3", "agent": "herald", "action": "review", "target": "c1", "depends_on": ["t1"], "why": ""},
+            {"id": "t3", "agent": "iris", "action": "review", "target": "c1", "depends_on": ["t1"], "why": ""},
         ]
     )
     problems = " | ".join(warden.validate(p, {"c1"}, {"site"}))
-    assert "belongs to trace" in problems
+    assert "belongs to vera" in problems
     assert "c9 is not an open case" in problems
     assert "must depend on Vera's analysis" in problems
     assert "cycle" in problems
@@ -132,7 +132,7 @@ def _ctx(tmp_path, declared: bool):
     (tmp_path / "app.py").write_text("import requests\n")
     if declared:
         (tmp_path / "requirements.txt").write_text("requests==2.25.0\n")
-    return trace.CaseContext("PyPI", "requests", "2.25.0", None, Workspace(tmp_path), "me/app")
+    return vera.CaseContext("PyPI", "requests", "2.25.0", None, Workspace(tmp_path), "me/app")
 
 
 def _verdict(status, just, conds):
@@ -140,7 +140,7 @@ def _verdict(status, just, conds):
 
 
 def test_critic_rejects_affected_on_version_alone(tmp_path):
-    critic = trace.make_critic(_ctx(tmp_path, True))
+    critic = vera.make_critic(_ctx(tmp_path, True))
     v = _verdict(
         "affected", "vulnerable", [{"condition": "version in range", "met": "yes", "citations": ["requirements.txt:1"]}]
     )
@@ -159,10 +159,10 @@ ADV_WITH_WORKAROUND = (
 
 
 def test_workaround_section_is_found():
-    wa = trace.workaround(ADV_WITH_WORKAROUND)
+    wa = vera.workaround(ADV_WITH_WORKAROUND)
     assert wa.startswith("Ensure the version of `sharp`") and "Credits" not in wa
-    assert trace.workaround("## Impact\n\nNo workaround section here.") is None
-    assert trace.workaround(None) is None
+    assert vera.workaround("## Impact\n\nNo workaround section here.") is None
+    assert vera.workaround(None) is None
 
 
 def test_critic_makes_affected_address_the_advisory_workaround(tmp_path):
@@ -170,7 +170,7 @@ def test_critic_makes_affected_address_the_advisory_workaround(tmp_path):
 
     ctx = _ctx(tmp_path, True)
     ctx.advisory = SimpleNamespace(details=ADV_WITH_WORKAROUND)
-    critic = trace.make_critic(ctx)
+    critic = vera.make_critic(ctx)
     calls = {"condition": "serves images through the optimizer", "met": "yes", "citations": ["app.py:1"]}
     assert "names a workaround" in critic(_verdict("affected", "vulnerable", [calls]))
     checked = {"condition": "sharp is older than 0.35.5", "met": "yes", "citations": ["package-lock.json:7253"]}
@@ -178,7 +178,7 @@ def test_critic_makes_affected_address_the_advisory_workaround(tmp_path):
 
 
 def test_critic_wants_a_citation_for_every_met_condition(tmp_path):
-    critic = trace.make_critic(_ctx(tmp_path, True))
+    critic = vera.make_critic(_ctx(tmp_path, True))
     v = _verdict(
         "affected",
         "vulnerable",
@@ -191,13 +191,13 @@ def test_critic_wants_a_citation_for_every_met_condition(tmp_path):
 
 
 def test_critic_rejects_not_present_when_declared(tmp_path):
-    critic = trace.make_critic(_ctx(tmp_path, True))
+    critic = vera.make_critic(_ctx(tmp_path, True))
     v = _verdict("not_affected", "code_not_present", [{"condition": "x", "met": "no", "citations": []}])
     assert "code_not_reachable" in critic(v)
 
 
 def test_critic_accepts_not_present_when_absent(tmp_path):
-    critic = trace.make_critic(_ctx(tmp_path, False))
+    critic = vera.make_critic(_ctx(tmp_path, False))
     v = _verdict("not_affected", "code_not_present", [{"condition": "x", "met": "no", "citations": []}])
     assert critic(v) is None
 
@@ -283,7 +283,7 @@ def test_spent_budget_ends_the_run_instead_of_failing_every_task(monkeypatch):
     events.start_run("goal", "budget test", agent="warden", where="test")
     state = {
         "thread_id": "th-test",
-        "plan": {"tasks": [{"id": "t1", "agent": "trace", "action": "analyse", "target": "case-x", "depends_on": []}]},
+        "plan": {"tasks": [{"id": "t1", "agent": "vera", "action": "analyse", "target": "case-x", "depends_on": []}]},
         "results": {},
     }
     assert llm.budget_left()
@@ -330,7 +330,7 @@ def test_plan_check_triages_once_and_analyses_the_queue():
     p = {
         "tasks": [
             {"id": "t1", "agent": "scout", "action": "triage", "target": "me/site", "depends_on": []},
-            {"id": "t2", "agent": "trace", "action": "analyse", "target": "case-a", "depends_on": ["t1"]},
+            {"id": "t2", "agent": "vera", "action": "analyse", "target": "case-a", "depends_on": ["t1"]},
             {"id": "t3", "agent": "warden", "action": "report", "target": "all", "depends_on": ["t1", "t2"]},
         ]
     }
@@ -374,7 +374,7 @@ def test_plan_check_keeps_one_goal_within_the_queue_limit(monkeypatch):
 def test_ready_work_runs_before_approvals_are_asked_for():
     from guard import graph
 
-    analyse = {"id": "t1", "agent": "trace", "action": "analyse", "target": "case-b", "depends_on": []}
+    analyse = {"id": "t1", "agent": "vera", "action": "analyse", "target": "case-b", "depends_on": []}
     report = {"id": "t2", "agent": "warden", "action": "report", "target": "all", "depends_on": ["t1"]}
     state = {"plan": {"tasks": [analyse, report]}, "results": {}, "approvals": {"case-a": "appr-1"}}
     assert graph.route_monitor(state) == "dispatch"
@@ -455,7 +455,7 @@ def test_failed_ci_gets_one_more_attempt_with_its_own_key():
     p = {
         "tasks": [
             {"id": "t1", "agent": "mend", "action": "fix", "target": "case-a", "depends_on": []},
-            {"id": "t2", "agent": "herald", "action": "review", "target": "case-a", "depends_on": ["t1"]},
+            {"id": "t2", "agent": "iris", "action": "review", "target": "case-a", "depends_on": ["t1"]},
             {"id": "t3", "agent": "warden", "action": "report", "target": "all", "depends_on": ["t2"]},
         ]
     }
@@ -480,7 +480,7 @@ def test_out_of_steps_after_a_critique_keeps_the_answer_flagged(monkeypatch):
 
     from guard import llm
     from guard.agents import base
-    from guard.agents.personas import TRACE
+    from guard.agents.personas import VERA
 
     class Answer(BaseModel):
         status: str
@@ -493,7 +493,7 @@ def test_out_of_steps_after_a_critique_keeps_the_answer_flagged(monkeypatch):
 
     monkeypatch.setattr(llm, "invoke", fake_invoke)
     out = base.run_agent(
-        "trace", TRACE, "task", [], Answer, max_steps=3, critic=lambda a: "cite the code", max_critiques=9
+        "vera", VERA, "task", [], Answer, max_steps=3, critic=lambda a: "cite the code", max_critiques=9
     )
     assert out.ok and out.answer["status"] == "affected"
     assert out.answer["_unresolved"] == "cite the code"
@@ -525,7 +525,7 @@ def test_no_fix_without_a_verdict(monkeypatch):
 
 
 def test_critic_wants_repository_evidence_for_a_met_condition(tmp_path):
-    critic = trace.make_critic(_ctx(tmp_path, True))
+    critic = vera.make_critic(_ctx(tmp_path, True))
     v = _verdict(
         "affected",
         "vulnerable",
@@ -544,7 +544,7 @@ def test_critic_asks_the_weakness_question_before_affected(tmp_path):
 
     ctx = _ctx(tmp_path, True)
     ctx.advisory = SimpleNamespace(details="", cwes=["CWE-444"])
-    critic = trace.make_critic(ctx)
+    critic = vera.make_critic(ctx)
     served = {"condition": "gunicorn serves the requests", "met": "yes", "citations": ["app.py:1"]}
     assert "front-end proxy" in critic(_verdict("affected", "vulnerable", [served]))
     proxy = {
@@ -553,7 +553,7 @@ def test_critic_asks_the_weakness_question_before_affected(tmp_path):
         "citations": ["app.py:1"],
     }
     assert critic(_verdict("affected", "vulnerable", [served, proxy])) is None
-    assert trace.checklist(["CWE-502", "CWE-79"])[0].startswith("Deserialization")
+    assert vera.checklist(["CWE-502", "CWE-79"])[0].startswith("Deserialization")
 
 
 def test_heartbeat_kicks_only_when_overdue():
@@ -602,17 +602,7 @@ def test_daily_spent_reads_recorded_limits(monkeypatch):
     assert not llm.daily_spent(now=datetime(2026, 12, 2, 9, 0, tzinfo=UTC).timestamp())  # a new day
 
 
-def test_old_names_are_shown_with_the_new_ones():
+def test_agent_names():
     from guard import names
 
-    assert names.name("trace") == "Vera" and names.name("herald") == "Iris" and names.name("mend") == "Mend"
-    row = {
-        "text": "Trace takes GHSA-1 on a/b. Herald waits.",
-        "kind": "handoff",
-        "path": "src/Trace.py",
-        "agent": "trace",
-    }
-    out = names.current_in(row)
-    assert out["text"] == "Vera takes GHSA-1 on a/b. Iris waits."
-    assert out["path"] == "src/Trace.py" and out["agent"] == "trace"  # code, paths and ids are left alone
-    assert names.current("a stack trace") == "a stack trace"
+    assert names.name("vera") == "Vera" and names.name("iris") == "Iris" and names.name("mend") == "Mend"

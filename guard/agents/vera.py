@@ -1,4 +1,4 @@
-"""Trace: is this repository really affected by this advisory?
+"""Vera: is this repository really affected by this advisory?
 
 The same agent serves the live desk (a case on one of the watched repositories) and the
 VEX-Bench evaluation (a repository snapshot and a CVE id). It reads the advisory and
@@ -25,7 +25,7 @@ from ..tools.advisories import Advisory
 from ..tools.codesearch import Workspace
 from ..tools.versions import in_osv_range
 from .base import Outcome, make_tool, run_agent
-from .personas import TRACE
+from .personas import VERA
 
 Status = Literal["affected", "not_affected"]
 Justification = Literal[
@@ -178,8 +178,8 @@ def build_context(
         ctx.advisory_error = str(exc)
         events.emit(
             "tool",
-            f"Advisory {advisory_id} could not be loaded: {exc}. Trace will work from the code and the id alone.",
-            agent="trace",
+            f"Advisory {advisory_id} could not be loaded: {exc}. Vera will work from the code and the id alone.",
+            agent="vera",
         )
     chunks = []
     if ctx.advisory:
@@ -197,7 +197,7 @@ def build_context(
     events.emit(
         "tool",
         f"Built the evidence for {advisory_id}: {len(chunks)} chunks ({sum(c.kind == 'code' for c in chunks)} from the code, {sum(c.kind == 'fix_diff' for c in chunks)} from the fix).",
-        agent="trace",
+        agent="vera",
         data={"chunks": len(chunks), "dense": ctx.index.dense},
     )
     return ctx
@@ -449,7 +449,7 @@ def workaround(details: str | None) -> str | None:
 
 
 # What usually has to be true for a weakness class to be exploitable, beyond the version: the
-# question an analyst asks first. Shown to Trace in the case brief; the critic checks that an
+# question an analyst asks first. Shown to Vera in the case brief; the critic checks that an
 # "affected" verdict answered it. Keywords say what an answer looks like.
 CWE_CHECKS: dict[str, tuple[str, tuple[str, ...]]] = {
     "CWE-444": (
@@ -579,7 +579,7 @@ def make_critic(ctx: CaseContext):
 def analyse(
     ctx: CaseContext, advisory_id: str, *, max_steps: int = 16, tier: str | None = None
 ) -> tuple[Outcome, dict | None]:
-    events.emit("handoff", f"Vera takes {advisory_id} on {ctx.repo_label}.", agent="trace")
+    events.emit("handoff", f"Vera takes {advisory_id} on {ctx.repo_label}.", agent="vera")
     task = TASK.format(
         repo=ctx.repo_label,
         advisory=advisory_id,
@@ -588,8 +588,8 @@ def analyse(
         version=ctx.version or "unknown",
     )
     out = run_agent(
-        "trace",
-        TRACE,
+        "vera",
+        VERA,
         task,
         tools_for(ctx),
         Verdict,
@@ -611,9 +611,9 @@ def analyse(
             verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
             verdict.setdefault("open_questions", []).append(f"Needs a person's look: {verdict['_unresolved']}")
         line = f"Verdict on {advisory_id}: {verdict['status'].replace('_', ' ')} ({verdict['justification'].replace('_', ' ')}), confidence {verdict['confidence']:.2f}. Citations valid: {rate:.0%}."
-        events.emit("verdict", line, agent="trace", data={"verdict": verdict})
+        events.emit("verdict", line, agent="vera", data={"verdict": verdict})
     else:
-        events.emit("error", f"Vera could not finish {advisory_id}: {out.error}", agent="trace")
+        events.emit("error", f"Vera could not finish {advisory_id}: {out.error}", agent="vera")
     return out, verdict
 
 

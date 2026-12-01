@@ -63,9 +63,9 @@ const CLIPS = {
     await smoothScroll(page, 330, 2200);
     await glide(page, [500, 500], [1150, 420], 2200);
     await glide(page, [1150, 420], [700, 640], 2000);
-    const trace = page.getByRole("button", { name: /^Vera,/ });
-    if (await trace.count()) {
-      await trace.first().focus();
+    const vera = page.getByRole("button", { name: /^Vera,/ });
+    if (await vera.count()) {
+      await vera.first().focus();
       await page.keyboard.press("Enter");
     }
     await sleep(3200);

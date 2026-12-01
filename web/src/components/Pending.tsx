@@ -165,7 +165,7 @@ function WriteApproval({ a, owner }: { a: Approval; owner: boolean }) {
   );
 }
 
-const WHO: Record<string, string> = { clarify: "warden", plan: "warden", decision: "warden", pull_request: "herald", vex: "herald" };
+const WHO: Record<string, string> = { clarify: "warden", plan: "warden", decision: "warden", pull_request: "iris", vex: "iris" };
 
 export function Pending({ approvals, owner }: { approvals: Approval[]; owner: boolean }) {
   if (!approvals.length) return null;

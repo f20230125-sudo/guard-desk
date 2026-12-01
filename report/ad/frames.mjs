@@ -44,7 +44,7 @@ const CLIPS = {
     dur: 11,
     scroll: (t) => move(t, 0.8, 3.0, 0, 330),
     tilt: (t) => ({ x: move(t, 3.2, 9.5, 0, -2.2), y: move(t, 3.2, 6.2, 0, -3.5) + move(t, 6.2, 9.8, 0, 7) }),
-    at: { 7.5: "open-trace" },
+    at: { 7.5: "open-vera" },
   },
   brief: { url: async () => "/brief", dur: 8, scroll: (t, page) => move(t, 1.0, 5.0, 0, page.archY ?? 900) },
   case: { url: async () => `/cases/${await bestCase()}`, dur: 10, scroll: (t) => move(t, 1.2, 9.0, 0, 1100) },
@@ -96,7 +96,7 @@ for (const name of wanted) {
     for (const [at, action] of Object.entries(clip.at ?? {})) {
       if (t >= Number(at) && !done.has(at)) {
         done.add(at);
-        if (action === "open-trace") {
+        if (action === "open-vera") {
           const el = page.getByRole("button", { name: /^Vera,/ });
           if (await el.count()) {
             await el.first().focus();

@@ -39,14 +39,14 @@ def test_recap_speaks_plainly_and_only_from_the_log():
         ),
         ev("scout", "say", "Queued 3 critical cases for Vera."),
         ev(
-            "trace",
+            "vera",
             "verdict",
             "Verdict ...",
             {"verdict": {"status": "not_affected", "justification": "code_not_reachable"}},
             case_id="case-1",
         ),
-        ev("trace", "verdict", "Verdict ...", {"verdict": {"status": "affected", "justification": "vulnerable"}}),
-        ev("trace", "error", "model busy"),
+        ev("vera", "verdict", "Verdict ...", {"verdict": {"status": "affected", "justification": "vulnerable"}}),
+        ev("vera", "error", "model busy"),
     ]
     out = recap.summarise(rows, {"case-1": case})
     assert "Took on 1 job" in out["warden"]["lines"][0]
@@ -55,9 +55,9 @@ def test_recap_speaks_plainly_and_only_from_the_log():
         "Sorted 9 open alerts: 6 don't meet Uzair's rules (too minor, or test-only).",
         "Picked the 3 most urgent for Vera to investigate.",
     ]
-    assert out["trace"]["lines"][0] == "Investigated 2 alerts: 1 real problem, 1 harmless."
-    assert "portfolio-os (next): harmless, because the project never runs the vulnerable code." in out["trace"]["lines"]
-    assert any("snag" in line for line in out["trace"]["lines"])
+    assert out["vera"]["lines"][0] == "Investigated 2 alerts: 1 real problem, 1 harmless."
+    assert "portfolio-os (next): harmless, because the project never runs the vulnerable code." in out["vera"]["lines"]
+    assert any("snag" in line for line in out["vera"]["lines"])
     assert out["mend"]["quiet"] and out["mend"]["lines"] == [recap.IDLE["mend"]]
 
 
@@ -111,9 +111,9 @@ def test_fix_rules(monkeypatch):
 def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_picked():
     rows = [
         ev("scout", "say", "Triage by rule (no model answered): 0 queued by the severity threshold."),
-        ev("trace", "handoff", "Vera takes GHSA-abcd on me/drug-price-watch@1a2b3c4."),
+        ev("vera", "handoff", "Vera takes GHSA-abcd on me/drug-price-watch@1a2b3c4."),
         ev(
-            "trace",
+            "vera",
             "verdict",
             "Verdict on GHSA-abcd: not affected (requires configuration), confidence 0.80.",
             {"verdict": {"status": "not_affected", "justification": "requires_configuration"}},
@@ -123,17 +123,17 @@ def test_recap_names_the_repository_for_old_events_and_says_when_nothing_was_pic
     assert out["scout"]["lines"] == ["Found nothing urgent enough for Vera."]
     assert (
         "drug-price-watch (GHSA-abcd): harmless, because it needs a setting the project does not turn on."
-        in out["trace"]["lines"]
+        in out["vera"]["lines"]
     )
 
 
 def test_recap_does_not_guess_between_repositories():
     rows = [
-        ev("trace", "handoff", "Vera takes GHSA-x on me/a."),
-        ev("trace", "handoff", "Vera takes GHSA-x on me/b."),
-        ev("trace", "verdict", "Verdict on GHSA-x: affected (vulnerable).", {"verdict": {"status": "affected"}}),
+        ev("vera", "handoff", "Vera takes GHSA-x on me/a."),
+        ev("vera", "handoff", "Vera takes GHSA-x on me/b."),
+        ev("vera", "verdict", "Verdict on GHSA-x: affected (vulnerable).", {"verdict": {"status": "affected"}}),
     ]
-    lines = recap.summarise(rows, {})["trace"]["lines"]
+    lines = recap.summarise(rows, {})["vera"]["lines"]
     assert "one of the repositories (GHSA-x): a real problem, its code uses the vulnerable part." in lines
 
 
@@ -212,12 +212,12 @@ def test_model_health_says_busy_when_most_recent_calls_fail():
         conn.execute(
             insert(db.llm_calls),
             [
-                {"run_id": "r", "agent": "trace", "provider": "gemini", "model": "m", "error": "429 RESOURCE_EXHAUSTED"}
+                {"run_id": "r", "agent": "vera", "provider": "gemini", "model": "m", "error": "429 RESOURCE_EXHAUSTED"}
                 for _ in range(6)
             ],
         )
         conn.execute(
-            insert(db.llm_calls), [{"run_id": "r", "agent": "trace", "provider": "gemini", "model": "m", "error": None}]
+            insert(db.llm_calls), [{"run_id": "r", "agent": "vera", "provider": "gemini", "model": "m", "error": None}]
         )
     h = _model_health()
     assert h["failed"] == 6 and h["ok"] == 1 and h["busy"] is True

@@ -16,7 +16,7 @@ from ..rag.cite import Evidence
 from ..tools import changelog, http, registry, versions
 from ..tools.advisories import Advisory
 from .base import make_tool, run_agent
-from .personas import HERALD, MEND, SCOUT
+from .personas import IRIS, MEND, SCOUT
 
 # ---------- Scout: which cases matter now ----------
 
@@ -309,8 +309,8 @@ def herald_review(case: dict, verdict: dict | None, fix: dict | None, ci: dict |
         "Write the body for a maintainer with two minutes; keep every citation from the verdict."
     )
     out = run_agent(
-        "herald",
-        HERALD,
+        "iris",
+        IRIS,
         task,
         [make_tool(case_file)],
         Review,

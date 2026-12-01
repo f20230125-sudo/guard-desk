@@ -15,7 +15,7 @@ from sqlalchemy import select
 
 from . import db
 
-AGENTS = ["warden", "scout", "trace", "mend", "herald"]
+AGENTS = ["warden", "scout", "vera", "mend", "iris"]
 
 PLAIN_REASON = {
     "code_not_present": "the vulnerable code is not in the project",
@@ -29,9 +29,9 @@ NOT_AFFECTED = "“not affected” statement"
 IDLE = {
     "warden": "Quiet hour: no new goals, nothing to plan.",
     "scout": "Quiet hour: no check was due.",
-    "trace": "Quiet hour: no alerts to investigate.",
+    "vera": "Quiet hour: no alerts to investigate.",
     "mend": "Quiet hour: nothing needed fixing.",
-    "herald": "Quiet hour: nothing to write up.",
+    "iris": "Quiet hour: nothing to write up.",
 }
 
 
@@ -92,7 +92,7 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                     if picked[-1]
                     else "Found nothing urgent enough for Vera."
                 )
-        elif agent == "trace":
+        elif agent == "vera":
             verdicts = [e for e in ev if e["kind"] == "verdict" and (e.get("data") or {}).get("verdict")]
             if verdicts:
                 real = [e for e in verdicts if e["data"]["verdict"]["status"] == "affected"]
@@ -105,11 +105,7 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                 # advisory cannot be told apart from the text, and a wrong name is worse than none.
                 took: dict[str, set[str]] = defaultdict(set)
                 for e in ev:
-                    m = (
-                        re.match(r"(?:Trace|Vera) takes (\S+) on ([^@\s]+)", e["text"])
-                        if e["kind"] == "handoff"
-                        else None
-                    )
+                    m = re.match(r"Vera takes (\S+) on ([^@\s]+)", e["text"]) if e["kind"] == "handoff" else None
                     if m:
                         took[m.group(1)].add(m.group(2).split("/")[-1].rstrip("."))
                 for e in verdicts[-3:]:
@@ -136,7 +132,7 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
                 )
             if skipped:
                 lines.append(f"Skipped {_plural(skipped, 'upgrade')} Vera showed were not needed.")
-        elif agent == "herald":
+        elif agent == "iris":
             waiting = sum(1 for e in ev if e["kind"] == "approval" and e["text"].startswith("Waiting for you"))
             filed = sum(1 for t in says if t.startswith("Recorded the VEX"))
             prs = sum(1 for t in says if t.startswith("Pull request"))

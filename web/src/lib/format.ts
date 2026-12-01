@@ -49,16 +49,16 @@ export function scoreStatus(score: number): Status {
 }
 
 export function agentColor(agent: string): string {
-  return ["warden", "scout", "trace", "mend", "herald"].includes(agent) ? `var(--agent-${agent})` : "var(--fg-faint)";
+  return ["warden", "scout", "vera", "mend", "iris"].includes(agent) ? `var(--agent-${agent})` : "var(--fg-faint)";
 }
 
-export const AGENT_NAMES: Record<string, string> = { warden: "Warden", scout: "Scout", trace: "Vera", mend: "Mend", herald: "Iris" };
+export const AGENT_NAMES: Record<string, string> = { warden: "Warden", scout: "Scout", vera: "Vera", mend: "Mend", iris: "Iris" };
 
 export function agentName(agent: string): string {
   return agent ? (AGENT_NAMES[agent] ?? agent[0].toUpperCase() + agent.slice(1)) : "Desk";
 }
 
-export const AGENT_ORDER: AgentId[] = ["warden", "scout", "trace", "mend", "herald"];
+export const AGENT_ORDER: AgentId[] = ["warden", "scout", "vera", "mend", "iris"];
 
 const JUSTIFICATION: Record<string, string> = {
   vulnerable: "vulnerable",

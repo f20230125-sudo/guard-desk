@@ -35,9 +35,9 @@
   /* One identity colour per agent, used as the ring of its face and a dot beside its name. */
   --agent-warden: #b7a8f5;
   --agent-scout: #7da3ff;
-  --agent-trace: #f0b86e;
+  --agent-vera: #f0b86e;
   --agent-mend: #5fc9d2;
-  --agent-herald: #d98ab8;
+  --agent-iris: #d98ab8;
 
   /* Chart series, in a fixed order. These are the dark steps of the dataviz reference palette,
      checked against --surface with its validator (colour-blind separation and contrast). */
@@ -66,9 +66,9 @@
     --status-critical: #b42f2f;
     --agent-warden: #6a4fd1;
     --agent-scout: #2f5fd0;
-    --agent-trace: #a15c07;
+    --agent-vera: #a15c07;
     --agent-mend: #0b7a85;
-    --agent-herald: #a8407f;
+    --agent-iris: #a8407f;
     --series-1: #2a78d6;
     --series-2: #eb6834;
   }
@@ -92,9 +92,9 @@
   --status-critical: #b42f2f;
   --agent-warden: #6a4fd1;
   --agent-scout: #2f5fd0;
-  --agent-trace: #a15c07;
+  --agent-vera: #a15c07;
   --agent-mend: #0b7a85;
-  --agent-herald: #a8407f;
+  --agent-iris: #a8407f;
   --series-1: #2a78d6;
   --series-2: #eb6834;
 }
@@ -118,9 +118,9 @@
   --color-neutral: var(--status-neutral);
   --color-warden: var(--agent-warden);
   --color-scout: var(--agent-scout);
-  --color-trace: var(--agent-trace);
+  --color-vera: var(--agent-vera);
   --color-mend: var(--agent-mend);
-  --color-herald: var(--agent-herald);
+  --color-iris: var(--agent-iris);
 
   --font-display: var(--font-hubot), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-mona), ui-sans-serif, system-ui, "Segoe UI", sans-serif;

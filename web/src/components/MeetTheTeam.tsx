@@ -74,7 +74,7 @@ export function MeetTheTeam() {
           </Button>
         )}
         <div className="flex items-center gap-2" aria-hidden>
-          {(["warden", "scout", "trace", "mend", "herald"] as const).map((id) => (
+          {(["warden", "scout", "vera", "mend", "iris"] as const).map((id) => (
             <span key={id} className={`transition-opacity ${speaking && speaking !== id ? "opacity-40" : "opacity-100"}`}>
               <Face mood="normal" color={agentColor(id)} size={34} talking={speaking === id} />
             </span>

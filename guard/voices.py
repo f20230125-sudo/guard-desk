@@ -40,7 +40,7 @@ LINES = [
         "dangerous first. And if he goes ten days without pushing any code, I get grumpy. There's nothing for me to watch.",
     ),
     (
-        "trace",
+        "vera",
         "Kore",
         "I'm Vera, the detective. A scanner says: you have a vulnerable version, panic. I ask: does your code actually use "
         "the broken part? I read the advisory and the fix, then search the repository, and I cite the exact file and line "
@@ -54,7 +54,7 @@ LINES = [
         "I try another version.",
     ),
     (
-        "herald",
+        "iris",
         "Aoede",
         "I'm Iris. I write it all up: a pull request when there is a real fix, or a short not-affected statement when there "
         "is nothing to fix, with the evidence attached. Then I ask Uzair. He approves, edits, or says no, and only then does "

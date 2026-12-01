@@ -29,7 +29,7 @@ from ..tools import github, http
 app = FastAPI(title="Guard Desk API", version=__version__)
 _STARTED = time.time()
 COOKIE = "guard_owner"
-AGENTS = ["warden", "scout", "trace", "mend", "herald"]
+AGENTS = ["warden", "scout", "vera", "mend", "iris"]
 
 
 @app.on_event("startup")
@@ -48,8 +48,7 @@ def _iso(value: Any) -> str:
 
 def _rows(q) -> list[dict]:
     with db.tx() as conn:
-        # older log lines are shown with the current names
-        return [names.current_in(json.loads(json.dumps(dict(r), default=_iso))) for r in conn.execute(q).mappings()]
+        return [json.loads(json.dumps(dict(r), default=_iso)) for r in conn.execute(q).mappings()]
 
 
 # ---------- owner session ----------
@@ -147,7 +146,7 @@ def _agent_status() -> dict[str, dict]:
         status = (
             "working"
             if name in active and running and not waiting
-            else ("waiting" if name in ("warden", "herald") and pending else "idle")
+            else ("waiting" if name in ("warden", "iris") and pending else "idle")
         )
         out[name] = {
             "name": names.name(name),
@@ -418,8 +417,8 @@ def get_agent(name: str) -> dict:
     return {
         "name": names.name(name.lower()),
         "role": p.role,
-        "voice": names.current(p.voice),
-        "duty": names.current(p.duty),
+        "voice": p.voice,
+        "duty": p.duty,
         "models": calls,
         "recent": recent,
     }

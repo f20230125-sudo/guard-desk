@@ -1,5 +1,5 @@
-export type AgentId = "warden" | "scout" | "trace" | "mend" | "herald";
-export const AGENTS: AgentId[] = ["warden", "scout", "trace", "mend", "herald"];
+export type AgentId = "warden" | "scout" | "vera" | "mend" | "iris";
+export const AGENTS: AgentId[] = ["warden", "scout", "vera", "mend", "iris"];
 
 export type Severity = "critical" | "high" | "moderate" | "low" | "unknown";
 export const SEVERITIES: Severity[] = ["critical", "high", "moderate", "low"];

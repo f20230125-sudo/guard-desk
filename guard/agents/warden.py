@@ -51,14 +51,14 @@ class Intake(BaseModel):
     assumptions: list[str] = Field(default_factory=list, description="Defaults you chose without asking.")
 
 
-Agent = Literal["scout", "trace", "mend", "herald", "warden"]
+Agent = Literal["scout", "vera", "mend", "iris", "warden"]
 Action = Literal["sweep", "triage", "analyse", "fix", "review", "report"]
 ACTION_AGENT = {
     "sweep": "scout",
     "triage": "scout",
-    "analyse": "trace",
+    "analyse": "vera",
     "fix": "mend",
-    "review": "herald",
+    "review": "iris",
     "report": "warden",
 }
 
@@ -235,7 +235,7 @@ def rule_plan(orders: dict, queued: list[str], phase: str) -> dict:
         tasks += [
             {
                 "id": a,
-                "agent": "trace",
+                "agent": "vera",
                 "action": "analyse",
                 "target": cid,
                 "depends_on": [],
@@ -251,7 +251,7 @@ def rule_plan(orders: dict, queued: list[str], phase: str) -> dict:
             },
             {
                 "id": r,
-                "agent": "herald",
+                "agent": "iris",
                 "action": "review",
                 "target": cid,
                 "depends_on": [f],
@@ -313,7 +313,7 @@ def plan(orders: dict, situation: str, phase: str, queued: list[str], previous: 
         "Once Scout has queued cases, triage is done for this goal: give each queued case an analyse task; "
         "the cases Scout deferred wait for a later run. "
         "Write the plan as tasks with dependencies. Actions: sweep (scout, target all or a repository), triage (scout), "
-        "analyse (trace, a case), fix (mend, a case, after its analyse), review (herald, a case, after fix, or after analyse when "
+        "analyse (vera, a case), fix (mend, a case, after its analyse), review (iris, a case, after fix, or after analyse when "
         "the case may be not affected), report (warden, last). Independent cases can run in parallel. Keep finished work; "
         "drop tasks the new situation makes pointless, and say why in the rationale."
     )

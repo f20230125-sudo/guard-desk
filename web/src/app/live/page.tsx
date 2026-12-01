@@ -20,9 +20,9 @@ import type { AgentId, Recap, Repo } from "@/lib/types";
 const ROLE: Record<AgentId, string> = {
   warden: "Plans the work",
   scout: "Watches for alerts",
-  trace: "Checks if they matter",
+  vera: "Checks if they matter",
   mend: "Finds safe upgrades",
-  herald: "Writes it up, asks Uzair",
+  iris: "Writes it up, asks Uzair",
 };
 
 /** A number that counts up to its value when it first appears (still for reduced motion). */

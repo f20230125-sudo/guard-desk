@@ -68,7 +68,7 @@
    "text": "And if he goes 10 days without pushing any code, I get grumpy. There's nothing for me to watch."
   }
  ],
- "trace": [
+ "vera": [
   {
    "start": 0,
    "end": 1.34,
@@ -127,7 +127,7 @@
    "text": "If the test fails, I try another version."
   }
  ],
- "herald": [
+ "iris": [
   {
    "start": 0,
    "end": 9.36,

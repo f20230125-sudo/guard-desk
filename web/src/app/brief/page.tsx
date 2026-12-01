@@ -55,7 +55,7 @@ const POINTS: Point[] = [
       "The models call tools through native function calling; every call is logged with its arguments and timing.",
     ],
     see: [{ href: "/", label: "Floor: open any run to see every tool call" }],
-    code: ["guard/tools/", "guard/agents/trace.py"],
+    code: ["guard/tools/", "guard/agents/vera.py"],
   },
   {
     n: "5",
@@ -131,9 +131,9 @@ function Diagram() {
 
         {[
           ["Scout", "sweep, triage", "scout", 20],
-          ["Vera", "exposure verdict", "trace", 235],
+          ["Vera", "exposure verdict", "vera", 235],
           ["Mend", "upgrade + CI", "mend", 450],
-          ["Iris", "PR or VEX", "herald", 665],
+          ["Iris", "PR or VEX", "iris", 665],
         ].map(([name, sub, id, x]) => (
           <g key={name as string}>
             <rect x={x as number} y="140" width="175" height="56" rx="14" className={box} stroke={`var(--agent-${id})`} />

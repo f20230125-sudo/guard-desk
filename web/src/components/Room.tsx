@@ -48,8 +48,8 @@ const STATIONS: { id: AgentId; x: number; y: number }[] = [
   { id: "scout", x: 1.0, y: 3.6 },
   { id: "warden", x: 4.6, y: 1.6 },
   { id: "mend", x: 2.2, y: 6.6 },
-  { id: "trace", x: 8.0, y: 2.6 },
-  { id: "herald", x: 7.6, y: 6.2 },
+  { id: "vera", x: 8.0, y: 2.6 },
+  { id: "iris", x: 7.6, y: 6.2 },
 ];
 const deskTop = (id: AgentId): [number, number] => {
   const s = STATIONS.find((t) => t.id === id)!;
@@ -83,25 +83,25 @@ function Prop({ id, x, y }: { id: AgentId; x: number; y: number }) {
       </g>
     );
   }
-  if (id === "trace") {
+  if (id === "vera") {
     // a magnifying glass
     const [cx, cy] = P(x + 1.95, y + 0.6, z);
     return (
       <g transform={`translate(${cx} ${cy - 3})`}>
         <g className="room-sway-slow">
           <ellipse cx="0" cy="0" rx="7" ry="4.5" fill="none" stroke={shade(70)} strokeWidth="2" />
-          <path d="M5 3 L12 7" stroke={agentColor("trace")} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M5 3 L12 7" stroke={agentColor("vera")} strokeWidth="2.6" strokeLinecap="round" />
         </g>
       </g>
     );
   }
-  if (id === "herald") {
+  if (id === "iris") {
     // a tray of letters
     return (
       <g>
         <Box x={x + 1.75} y={y + 0.3} z={z} w={0.5} d={0.6} h={0.12} top={shade(60)} left={shade(40)} right={shade(48)} />
         <Box x={x + 1.8} y={y + 0.35} z={z + 0.12} w={0.4} d={0.5} h={0.06} top={shade(85)} left={shade(70)} right={shade(75)} />
-        <circle cx={P(x + 2.0, y + 0.6, z + 0.2)[0]} cy={P(x + 2.0, y + 0.6, z + 0.2)[1]} r="2.4" fill={agentColor("herald")} />
+        <circle cx={P(x + 2.0, y + 0.6, z + 0.2)[0]} cy={P(x + 2.0, y + 0.6, z + 0.2)[1]} r="2.4" fill={agentColor("iris")} />
       </g>
     );
   }
@@ -379,7 +379,7 @@ export function Room({
         {/* the plan board behind Warden: the card of whoever is working lights up */}
         <g transform={ON_BACK_WALL}>
           <rect x="4.4" y="2.3" width="3.1" height="1.7" fill={shade(20)} />
-          {(["scout", "trace", "mend", "herald"] as AgentId[]).map((a, i) => (
+          {(["scout", "vera", "mend", "iris"] as AgentId[]).map((a, i) => (
             <g key={a}>
               <rect x={4.6 + i * 0.72} y="2.55" width="0.56" height="1.2" fill={agents[a]?.state === "working" ? shade(52) : shade(32)} className={agents[a]?.state === "working" && !reduced ? "room-card-on" : ""} />
               <rect x={4.6 + i * 0.72} y="3.63" width="0.56" height="0.12" fill={agentColor(a)} />

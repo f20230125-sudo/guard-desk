@@ -85,10 +85,10 @@ Set `OWNER_PASSCODE` to sign in on the site. `GUARD_DRY_RUN=1` (the default) mea
 
 ```bash
 pytest -q                                                   # 41 tests, no network or keys needed
-GUARD_MAX_TARBALL_MB=500 python -m guard.bench.vex run --lang python --tag trace-v3
-python -m guard.bench.vex score --tag trace-v3
+GUARD_MAX_TARBALL_MB=500 python -m guard.bench.vex run --lang python --tag vera-v3
+python -m guard.bench.vex score --tag vera-v3
 python -m guard.bench.vex baselines
-python -m guard.bench.summary --tag trace-v3                # writes results/vex_bench.json for the site
+python -m guard.bench.summary --tag vera-v3                # writes results/vex_bench.json for the site
 python -m guard.bench.scenarios run && python -m guard.bench.scenarios report
 GUARD_FAULTS=osv_down,ci_fail python -m guard.runner goal "..."   # fault injection by hand
 ```

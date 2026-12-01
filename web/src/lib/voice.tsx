@@ -8,7 +8,7 @@ import type { AgentId } from "./types";
  * text-to-speech and are plain files, so playing them costs nothing. Browsers do not play
  * sound before a click, so nothing starts on its own.
  */
-export const INTRO_ORDER: AgentId[] = ["warden", "scout", "trace", "mend", "herald"];
+export const INTRO_ORDER: AgentId[] = ["warden", "scout", "vera", "mend", "iris"];
 
 type Caption = { voice: string; text: string; file: string };
 type Voice = {

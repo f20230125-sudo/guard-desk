@@ -18,9 +18,9 @@ type StepState = "pending" | "active" | "done" | "waiting" | "skipped";
 const STEPS: { agent: AgentId; text: string }[] = [
   { agent: "warden", text: "Warden reads the request and plans" },
   { agent: "scout", text: "Scout finds the repository's alerts" },
-  { agent: "trace", text: "Vera checks which ones really matter" },
+  { agent: "vera", text: "Vera checks which ones really matter" },
   { agent: "mend", text: "Mend finds safe upgrades" },
-  { agent: "herald", text: "Iris writes it up for Uzair" },
+  { agent: "iris", text: "Iris writes it up for Uzair" },
 ];
 
 export default function FixPage() {
@@ -132,7 +132,7 @@ function Fix() {
       const last = lastBy[a];
       const recent = !!last && !!now && now - new Date(last.at).getTime() < 60_000;
       let state: RoomAgent["state"] = !finished && recent ? "working" : "idle";
-      if (a === "herald" && waitingForOwner) state = "waiting";
+      if (a === "iris" && waitingForOwner) state = "waiting";
       if (a === "warden" && !events.length && (starting || repoParam) && !startError) state = "working";
       const bubble = bubbles[a] ?? (a === "warden" && !events.length && !startError ? "Reading the request" : null);
       out[a] = { state, mood: finished ? "happy" : state === "working" ? "happy" : "normal", bubble: finished && a === "warden" ? "All done" : bubble };
@@ -143,7 +143,7 @@ function Fix() {
   const steps = STEPS.map((s, i): StepState => {
     const later = STEPS.slice(i + 1).some((n) => lastBy[n.agent]);
     const mine = !!lastBy[s.agent];
-    if (s.agent === "herald" && waitingForOwner) return "waiting";
+    if (s.agent === "iris" && waitingForOwner) return "waiting";
     if (finished) return mine ? "done" : "skipped";
     if (later) return mine ? "done" : "skipped";
     return mine || (i === 0 && (starting || events.length > 0)) ? "active" : "pending";

@@ -59,10 +59,10 @@ TIERS: dict[str, list[tuple[str, str]]] = {
 }
 AGENT_TIER = {
     "warden": "smart",
-    "trace": "fast",
+    "vera": "fast",
     "scout": "fast",
     "mend": "fast",
-    "herald": "fast",
+    "iris": "fast",
     "judge": "fast",
     "user": "fast",
 }
