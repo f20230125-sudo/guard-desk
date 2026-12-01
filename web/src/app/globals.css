@@ -641,9 +641,12 @@ button.room3d-badge:focus-visible {
     height: 6px;
   }
   .room3d-bubble {
-    max-width: 130px;
+    max-width: 104px;
   }
   .room3d-bubble span {
-    font-size: 9.5px;
+    font-size: 8.5px;
+    line-height: 1.25;
+    padding: 2px 6px;
+    border-radius: 7px;
   }
 }
