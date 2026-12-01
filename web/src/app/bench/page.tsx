@@ -85,12 +85,13 @@ export default function BenchPage() {
               <h2 id="history" className="eyebrow">How it improved</h2>
               <ol className="mt-3 flex flex-col divide-y divide-line">
                 {history.map((h) => (
-                  <li key={h.tag} className="grid gap-1 py-3 text-sm sm:grid-cols-[150px_1fr_auto] sm:gap-4">
-                    <span className="font-mono text-xs text-faint">
-                      {h.tag} · {h.date}
+                  <li key={h.tag} className="grid gap-1 py-3 text-sm sm:grid-cols-[110px_1fr_auto] sm:gap-4">
+                    <span className="flex flex-col font-mono text-xs text-faint">
+                      <span className="text-fg">{h.tag}</span>
+                      <span className="whitespace-nowrap">{h.date}</span>
                     </span>
                     <span className="leading-relaxed text-muted">{h.change}</span>
-                    <span className="tabular font-medium">
+                    <span className="tabular whitespace-nowrap font-medium">
                       {pct(h.accuracy)} right · F1 {pct(h.f1)}
                     </span>
                   </li>

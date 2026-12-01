@@ -86,7 +86,10 @@ export function buildDemo({ frames, marks, events, take, voices, lines }) {
   const tFloor = markAt(/^floor/);
 
   // keep windows: the opening (picking the repository) in full, each moment, and the ending
-  const keep = [[Math.max(0, markAt(/^live page/) ?? 0), tRun + 6]];
+  // a short look at the Live page (the room), then real time from the Fix section on
+  const tLive = Math.max(0, markAt(/^live page/) ?? 0);
+  const tSection = markAt(/^fix section/) ?? tFix - 1;
+  const keep = [[tLive, tLive + 7], [Math.max(tLive, tSection - 2), tRun + 6]];
   for (const s of moments) keep.push([s - KEEP_BEFORE, s + KEEP_AFTER]);
   keep.push([tEnd - 1, tEnd + 7]);
   if (tCase != null) keep.push([tCase + 1.5, tCase + 11]);

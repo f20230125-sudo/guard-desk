@@ -53,11 +53,11 @@ const scen = JSON.parse(readFileSync(path.join(ROOT, "results", "scenarios.json"
 const floor = await (await fetch(`${API}/api/floor`)).json();
 const pick = (who, a, b = a) => ({ from: seg[who][a].start, to: seg[who][b].end, text: seg[who].slice(a, b + 1).map((x) => x.text).join(" ") });
 const chosen = {
-  warden_hi: ["warden", pick("warden", 0, 1)],
-  vera_panic: ["vera", pick("vera", 1, 2)],
-  vera_cite: ["vera", pick("vera", 4)],
-  mend_retry: ["mend", pick("mend", 4)],
-  iris_yes: ["iris", pick("iris", 1)],
+  warden_hi: ["warden", pick("warden", 0)],
+  vera_panic: ["vera", pick("vera", 1, 3)],
+  vera_cite: ["vera", pick("vera", 4, 5)],
+  mend_retry: ["mend", pick("mend", 5, 6)],
+  iris_yes: ["iris", pick("iris", 5, 7)],
   scout_hi: ["scout", pick("scout", 0)],
 };
 const config = {
