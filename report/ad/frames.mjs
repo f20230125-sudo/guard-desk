@@ -22,6 +22,9 @@ const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) +
 const lerp = (a, b, k) => a + (b - a) * k;
 // a value that moves from a to b between seconds t0 and t1
 const move = (t, t0, t1, a, b) => lerp(a, b, smooth((t - t0) / (t1 - t0)));
+// the live take's scroll ease (cubic in-out), for the re-shot demo stretches
+const cubic = (k) => (k <= 0 ? 0 : k >= 1 ? 1 : k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const moveCubic = (t, t0, t1, a, b) => lerp(a, b, cubic((t - t0) / (t1 - t0)));
 
 async function bestCase() {
   const cases = await getJson(`${API}/api/cases`);
@@ -50,6 +53,13 @@ const CLIPS = {
   case: { url: async () => `/cases/${await bestCase()}`, dur: 10, scroll: (t) => move(t, 1.2, 9.0, 0, 1100) },
   run: { url: async () => `/runs/${await bigRun()}`, dur: 9, scroll: (t) => move(t, 1.0, 8.4, 0, 1500) },
   bench: { url: async () => "/bench", dur: 9, scroll: (t, page) => move(t, 1.4, 6.4, 0, page.scenY ?? 800) },
+  // The long demo's calm stretches, re-shot frame by frame: the live screencast delivered them
+  // unevenly (about 25 frames a second, irregular). Times are seconds after the take's mark for
+  // that page; the scroll timings were measured by matching the take's frames. DEMO_CASE names the case.
+  "demo-live": { url: async () => "/live", dur: 4.6 },
+  "demo-room": { url: async () => `/fix/${process.env.FIX_THREAD}`, dur: 8.8, scroll: () => 260 },
+  "demo-case": { url: async () => `/cases/${process.env.DEMO_CASE}`, dur: 11.4, scroll: (t) => moveCubic(t, 3.2, 11.2, 0, 900) },
+  "demo-floor": { url: async () => "/", dur: 12.2, scroll: (t) => moveCubic(t, 3.45, 8.4, 0, 450) },
   fix: {
     url: async () => `/fix/${process.env.FIX_THREAD}`,
     dur: 11,
@@ -57,7 +67,7 @@ const CLIPS = {
   },
 };
 
-const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(CLIPS).filter((n) => n !== "fix" || process.env.FIX_THREAD);
+const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(CLIPS).filter((n) => !n.startsWith("demo-") && (n !== "fix" || process.env.FIX_THREAD));
 const metaPath = path.join(OUT, "clips.json");
 mkdirSync(OUT, { recursive: true });
 const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};

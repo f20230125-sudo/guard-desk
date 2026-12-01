@@ -96,6 +96,16 @@ if (MODE.startsWith("demo")) {
     ...(at(/^case /) ? [[at(/^case /).t, `guard-desk.vercel.app/cases/${at(/^case /).label.split(" ")[1]}`]] : []),
     ...(at(/^floor/) ? [[at(/^floor/).t, "guard-desk.vercel.app"]] : []),
   ];
+  // calm stretches re-shot frame by frame (frames.mjs demo-*): each starts at its mark in the take
+  demo.redo = [
+    // demo-live is not used: the opening must show the desk as it was before the run
+    ["demo-room", /^room$/],
+    ["demo-case", /^case /],
+    ["demo-floor", /^floor/],
+  ]
+    .map(([clip, re]) => (clips[clip] && at(re) ? { clip, dir: clips[clip].dir, frames: clips[clip].frames, t0: at(re).t } : null))
+    .filter(Boolean);
+  console.log("re-shot stretches:", demo.redo.map((r) => `${r.clip}@${r.t0.toFixed(1)}`).join(", ") || "none");
   config.demo = demo;
   PAGE = "demo.html";
   OUTNAME = "guard-desk-demo.mp4";
@@ -194,7 +204,9 @@ if (MODE === "preview" || MODE === "demo-preview") {
       ...input,
       "-i", path.join(build, "audio.wav"),
       "-map", "0:v:0", "-map", "1:a:0",
-      "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-pix_fmt", "yuv420p", "-r", "60",
+      // standard (limited) video range: full-range "yuvj" files make some players decode in software
+      "-vf", "scale=out_range=tv,format=yuv420p", "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+      "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high", "-level", "4.2", "-r", "60",
       "-c:a", "aac", "-b:a", "192k",
       "-shortest", "-movflags", "+faststart",
       out,

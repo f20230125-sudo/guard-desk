@@ -147,11 +147,15 @@ async function prepare(t) {
   for (const k of Object.keys(current)) delete current[k];
   const it = itemAt(t);
   if (it.type !== "clip") return;
-  const i = frameIndex(srcAt(it, t));
-  const file = FR[i][1];
+  const s = srcAt(it, t);
+  // a re-shot stretch (an exact 60 frames a second) where there is one, else the take's own frame
+  const r = (DM.redo || []).find((x) => s >= x.t0 && s < x.t0 + x.frames / 60);
+  const file = r
+    ? `frames/${r.dir}/${String(Math.min(r.frames - 1, Math.max(0, Math.round((s - r.t0) * 60)))).padStart(5, "0")}.jpg`
+    : DIR + FR[frameIndex(s)][1];
   if (!cache[file]) {
     const img = new Image();
-    img.src = DIR + file;
+    img.src = file;
     await img.decode();
     cache[file] = img;
   }

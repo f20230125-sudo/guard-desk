@@ -166,7 +166,7 @@ async function prepare(t) {
     if (!T[n] || !CFG.clips[clip]) continue;
     const [st, du] = T[n];
     if (t < st - 0.1 || t > st + du + 0.1) continue;
-    current[clip] = await frameAt(clip, Math.floor((t - st) * FPS));
+    current[clip] = await frameAt(clip, Math.round((t - st) * FPS)); // round: floor turned 59.9999 into 59
   }
   // keep the cache small: frames are used once
   const keys = Object.keys(cache);
