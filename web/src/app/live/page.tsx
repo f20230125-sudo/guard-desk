@@ -181,12 +181,12 @@ export default function LivePage() {
             <span className={`h-2 w-2 rounded-full ${busy ? "live-dot bg-live" : "bg-faint"}`} aria-hidden />
             {busy ? `${busy} of 5 at work` : "Everyone is between jobs"}
           </span>
-          <span className="text-xs text-muted">Click an agent to see what it did. Move the pointer to look around.</span>
+          <span className="text-xs text-muted">Click an agent to see what they did<span className="hidden sm:inline">; move the pointer to look around</span>.</span>
         </div>
         <div className="relative bg-sunken px-2 py-4 sm:px-6">
           <Office agents={room} flights={flights} screen={screen} selected={selected} onSelect={(a) => setSelected((s) => (s === a ? null : a))} />
           {selected && (
-            <div className="sound-pop absolute bottom-4 left-4 right-4 mx-auto max-w-[560px] rounded-2xl border border-line-strong bg-surface p-4 shadow-xl sm:left-auto sm:right-6 sm:mx-0" role="dialog" aria-label={`What ${agentName(selected)} did`}>
+            <div className="sound-pop absolute bottom-4 left-4 right-4 mx-auto max-w-[560px] rounded-2xl border border-line-strong bg-surface p-4 shadow-xl sm:bottom-auto sm:left-6 sm:right-auto sm:top-6 sm:mx-0 sm:w-[min(460px,45%)]" role="dialog" aria-label={`What ${agentName(selected)} did`}>
               <div className="flex items-start gap-3">
                 <Face mood={room[selected].mood} color={agentColor(selected)} size={44} talking={voice.speaking === selected} />
                 <div className="min-w-0 flex-1">

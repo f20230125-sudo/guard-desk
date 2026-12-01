@@ -606,3 +606,13 @@ def test_agent_names():
     from guard import names
 
     assert names.name("vera") == "Vera" and names.name("iris") == "Iris" and names.name("mend") == "Mend"
+
+
+def test_check_now_ignores_a_second_press():
+    from datetime import timedelta
+
+    from guard import heartbeat
+
+    assert heartbeat.claim("check_now", timedelta(minutes=2))
+    assert not heartbeat.claim("check_now", timedelta(minutes=2))
+    assert heartbeat.claim("check_now", timedelta(seconds=0))

@@ -43,7 +43,7 @@ export function plain(e: DeskEvent): string | null {
     case "handoff": {
       const m = t.match(/^Warden hands (\w+) of (.+) to (\w+)\.$/);
       if (m) return (ACTION[m[1]] ?? (() => `Handing ${m[1]} to ${m[3]}`))(m[2], m[3]);
-      const tr = t.match(/^(?:Vera|Trace) takes (\S+) on (\S+)\.$/);
+      const tr = t.match(/^Vera takes (\S+) on (\S+)\.$/);
       if (tr) return `Investigating ${tr[1]} in ${short(tr[2])}`;
       if (t.includes("GitHub Actions worker")) return "Handing the heavy work to the GitHub worker";
       return null;
@@ -62,7 +62,9 @@ export function plain(e: DeskEvent): string | null {
       if (t.startsWith("Recorded")) return "Filed the statement";
       return "Approval updated";
     case "model":
-      return t.includes("unavailable") || t.includes("refused") ? "That model is busy; trying another" : "Thinking";
+      return t.includes("Trying the next model") || t.includes("unavailable") || t.includes("refused") ? "That model is busy; trying another" : "Thinking";
+    case "submit":
+      return "Finished a task";
     case "error":
       return "Hit a snag; working around it";
     case "done":

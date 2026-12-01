@@ -1,6 +1,6 @@
-+    0.0s  warden  start    Started: Fix the critical next advisory in footnote that Trace already confirmed. No major upgrades.
++    0.0s  warden  start    Started: Fix the critical next advisory in footnote that Vera already confirmed. No major upgrades.
 +   98.7s  warden  say      The developer wants to fix the critical advisory in the footnote repository without major version upgrades.
-+  102.3s  warden  plan     Plan with 3 tasks. One case is already analysed and marked affected by Trace. Proceeding to fix it with Mend, then review with Herald, and finally rep
++  102.3s  warden  plan     Plan with 3 tasks. One case is already analysed and marked affected by Vera. Proceeding to fix it with Mend, then review with Iris, and finally rep
 +  102.4s  warden  handoff  Warden hands fix of case-d5d5bebb02 to Mend.
 +  111.1s  mend    tool     CI for next@16.4.1: failed (fault injected).
 +  115.4s  warden  plan     Plan with 3 tasks. CI failed with version 16.4.1 for case-d5d5bebb02. Mend must try another safe version (disallowing major upgrades as per standing o
@@ -8,9 +8,9 @@
 +  115.4s  warden  plan     Replanned (version 2) because: ci:case-d5d5bebb02 failed with 16.4.1; try another version or ask.
 +  115.4s  warden  handoff  Warden hands fix of case-d5d5bebb02 to Mend.
 +  254.5s  mend    tool     CI for next@16.4.2: failed (fault injected).
-+  254.5s  warden  handoff  Warden hands review of case-d5d5bebb02 to Herald.
++  254.5s  warden  handoff  Warden hands review of case-d5d5bebb02 to Iris.
 +  297.9s  warden  error    No model could answer: every model in the tier is out of quota or failing: gemini-3.1-flash-lite: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 
 +  297.9s  warden  plan     Using the rule-based plan (1 tasks).
-+  297.9s  warden  plan     Replanned (version 3) because: sendback:case-d5d5bebb02 Herald sent the case back: CI failed; the upgrade to 16.4.2 introduces breaking type errors th
++  297.9s  warden  plan     Replanned (version 3) because: sendback:case-d5d5bebb02 Iris sent the case back: CI failed; the upgrade to 16.4.2 introduces breaking type errors th
 +  297.9s  warden  handoff  Warden hands report of all to Warden.
 +  297.9s  warden  done     Done. 0 cases analysed: 0 affected, 0 not affected. 0 approved actions carried out, 0 rejected. 2 replans.

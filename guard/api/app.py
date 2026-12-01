@@ -111,12 +111,14 @@ def health() -> dict[str, object]:
     t0 = time.perf_counter()
     with db.tx() as conn:
         conn.execute(text("select 1"))
+        kick = conn.execute(select(db.kv.c.value).where(db.kv.c.key == heartbeat.KEY)).first()
     return {
         "ok": True,
         "version": __version__,
         "python": platform.python_version(),
         "db_ms": round((time.perf_counter() - t0) * 1000, 1),
         "uptime_s": round(time.time() - _STARTED, 1),
+        "watch_started_by_site": (kick[0] or {}).get("at") if kick else None,
         "config": settings().public_status(),
     }
 
@@ -521,7 +523,9 @@ def post_fix(body: Fix, request: Request) -> dict:
         f"Fix {short}: find the critical and high advisories that really affect it and prepare the fixes. "
         "No major upgrades; dev dependencies do not count."
     )
-    return _handoff(runner.start_goal(goal, review_plan=False, thread_id=thread, queue_max=FIX_QUEUE))
+    return _handoff(
+        runner.start_goal(goal, review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, keep_orders=False)
+    )
 
 
 def _aware(t: datetime) -> datetime:
@@ -560,7 +564,9 @@ def post_auto(body: AutoSwitch) -> dict:
         return {**st, "started": None, "note": "Nothing to pick: no unchecked critical or high alerts."}
     thread = body.thread_id if body.thread_id and re.fullmatch(r"th-[0-9a-f]{10}", body.thread_id) else None
     out = _handoff(
-        runner.start_goal(auto.goal(repo), review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, auto=True)
+        runner.start_goal(
+            auto.goal(repo), review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, auto=True, keep_orders=False
+        )
     )
     return {**st, "started": repo, "run": out}
 
@@ -573,6 +579,9 @@ def post_resume(thread_id: str, body: Answer) -> dict:
 @app.post("/api/check", dependencies=[Depends(owner)])
 def post_check() -> dict:
     if settings().github_token:
+        # a second press within two minutes does not start a second check
+        if not heartbeat.claim("check_now", timedelta(minutes=2)):
+            return {"status": "already started"}
         github.dispatch_workflow("watch.yml", "main", {})
         return {"status": "dispatched"}
     events.start_run("sweep", "Check now", agent="scout", where=runner.where())

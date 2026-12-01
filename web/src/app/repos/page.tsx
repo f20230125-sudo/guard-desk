@@ -49,7 +49,7 @@ export default function ReposPage() {
                 <span className="tabular shrink-0 text-xs text-faint">{plural(r.cases, "case")}</span>
               </div>
               <p className="mt-2 text-sm text-muted">
-                {r.summary?.deps ?? 0} dependencies in {plural(r.summary?.manifests?.length ?? 0, "manifest")}.
+                {plural(r.summary?.deps ?? 0, "dependency", "dependencies")} in {plural(r.summary?.manifests?.length ?? 0, "manifest")}.
               </p>
               <div className="mt-3">
                 <SeverityCounts counts={r.open_by_severity} empty={r.cases ? "Nothing open" : "No advisories"} />

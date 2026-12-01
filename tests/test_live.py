@@ -221,3 +221,36 @@ def test_model_health_says_busy_when_most_recent_calls_fail():
         )
     h = _model_health()
     assert h["failed"] == 6 and h["ok"] == 1 and h["busy"] is True
+
+
+def test_recap_groups_repeated_findings_and_clips_quotes():
+    from guard import recap
+
+    assert recap._clip(
+        "The scheduled check found 4 new advisory matches. Triage them under the standing orders and", 90
+    ).endswith("orders…")
+    assert recap._clip("short goal", 90) == "short goal"
+
+
+def test_recap_merges_two_findings_with_the_same_outcome():
+    from sqlalchemy import insert
+
+    from guard import db, events, recap
+
+    with db.tx() as conn:
+        for cid, adv in (("c1", "GHSA-a"), ("c2", "GHSA-b")):
+            conn.execute(
+                insert(db.cases).values(
+                    id=cid, repo="me/site", ecosystem="npm", package="next", version="1", advisory=adv, severity="high"
+                )
+            )
+    events.start_run("goal", "t", agent="warden")
+    for cid, adv in (("c1", "GHSA-a"), ("c2", "GHSA-b")):
+        v = {"status": "not_affected", "justification": "code_not_reachable"}
+        events.emit("verdict", f"Verdict on {adv}: not affected", agent="vera", case_id=cid, data={"verdict": v})
+    events.finish_run("done", "ok")
+    lines = (
+        recap.recap(60)["agents"]["vera"]["lines"] if "agents" in recap.recap(60) else recap.recap(60)["vera"]["lines"]
+    )
+    assert sum("site (next)" in line for line in lines) == 1
+    assert any("2 alerts" in line for line in lines)

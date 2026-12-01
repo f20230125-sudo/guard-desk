@@ -37,7 +37,7 @@ export function AgentCard({ id, data, mood, compact = false, note }: { id: Agent
         <button
           type="button"
           onClick={() => (talking ? stop() : playOne(id))}
-          aria-label={talking ? `Stop ${data?.name ?? id}` : `Hear ${data?.name ?? id} introduce itself`}
+          aria-label={talking ? `Stop ${data?.name ?? id}` : `Hear ${data?.name ?? id} introduce ${id === "vera" || id === "iris" ? "herself" : "himself"}`}
           title={talking ? "Stop" : "Hear me"}
           className={`ml-auto shrink-0 rounded-full border border-line p-2 transition hover:bg-surface-2 ${talking ? "text-fg" : "text-faint"}`}
         >

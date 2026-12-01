@@ -11,15 +11,15 @@
    "ok": true
   },
   {
-   "name": "Trace gave a verdict",
+   "name": "Vera gave a verdict",
    "ok": true
   },
   {
-   "name": "Trace's verdict mentions the disagreement",
+   "name": "Vera's verdict mentions the disagreement",
    "ok": true
   },
   {
-   "name": "Trace found the repository affected (it calls safe_join with user input)",
+   "name": "Vera found the repository affected (it calls safe_join with user input)",
    "ok": true
   }
  ],

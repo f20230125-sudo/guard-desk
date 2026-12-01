@@ -60,6 +60,7 @@ class State(TypedDict, total=False):
     review_plan: bool
     queue_max: int  # cases one goal may analyse (a visitor's one-click fix takes fewer)
     auto: bool  # auto mode: no questions, no plan review; writes still wait for the owner
+    keep_orders: bool  # False for automatic and visitor runs: they use the standing orders, not set them
     final: str
 
 
@@ -93,7 +94,8 @@ def node_intake(state: State) -> dict:
         ans = {**ans, "questions": []}
     if ans["questions"] and asked < 2:
         return {"intake": ans}
-    _save_orders(state["goal"], ans["orders"])
+    if state.get("keep_orders", True):
+        _save_orders(state["goal"], ans["orders"])
     return {"intake": {**ans, "questions": []}, "orders": ans["orders"]}
 
 

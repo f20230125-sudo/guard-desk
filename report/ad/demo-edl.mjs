@@ -27,7 +27,7 @@ function plainCaption(e) {
   if (e.kind === "handoff") {
     const m = t.match(/^Warden hands (\w+) of (.+) to (\w+)\.$/);
     if (m) return { sweep: "Scout checks the repository", triage: "Scout sorts the alerts", analyse: "Vera takes an alert", fix: "Mend looks for a safe upgrade", review: "Iris writes it up", report: "Warden sums up" }[m[1]] ?? null;
-    const tr = t.match(/^(?:Vera|Trace) takes (\S+) on/);
+    const tr = t.match(/^Vera takes (\S+) on/);
     if (tr) return `Vera investigates ${tr[1]}`;
     if (t.includes("GitHub Actions worker")) return "The heavy work moves to the GitHub worker";
     return null;

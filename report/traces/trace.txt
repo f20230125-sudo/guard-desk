@@ -7,24 +7,24 @@
 +  174.6s  warden  plan     Replanned (version 2) because: sweep-found: Scout's sweep left 11 open cases (11 new); they need triage.
 +  174.6s  warden  handoff  Warden hands triage of footnote to Scout.
 +  174.6s  scout   say      11 open cases: 7 set aside by the standing orders (severity, dev-only), 4 ranked; showing the top 4.
-+  177.3s  scout   say      Queued two critical Next.js RCE advisories for Trace; deferred high-severity DoS advisories.
++  177.3s  scout   say      Queued two critical Next.js RCE advisories for Vera; deferred high-severity DoS advisories.
 +  181.6s  warden  plan     Plan with 7 tasks. Scout queued 2 cases for analysis (case-d5d5bebb02 and case-771edb0653). We will analyse both cases in parallel, fix them if affect
 +  181.6s  warden  plan     Replanned (version 3) because: Scout queued 2 cases for analysis.
-+  181.6s  warden  handoff  Warden hands analyse of case-d5d5bebb02 to Trace.
-+  181.6s  warden  handoff  Warden hands analyse of case-771edb0653 to Trace.
++  181.6s  warden  handoff  Warden hands analyse of case-d5d5bebb02 to Vera.
++  181.6s  warden  handoff  Warden hands analyse of case-771edb0653 to Vera.
 +  185.0s  trace   tool     Built the evidence for GHSA-2464-fhr4-w9xw: 19 chunks (9 from the code, 4 from the fix).
-+  185.0s  trace   handoff  Trace takes GHSA-2464-fhr4-w9xw on f20230125-sudo/footnote.
++  185.0s  trace   handoff  Vera takes GHSA-2464-fhr4-w9xw on f20230125-sudo/footnote.
 +  189.7s  trace   tool     Built the evidence for GHSA-673q-mjm6-r5xr: 43 chunks (9 from the code, 28 from the fix).
-+  189.7s  trace   handoff  Trace takes GHSA-673q-mjm6-r5xr on f20230125-sudo/footnote.
-+  195.7s  trace   reflect  Check on Trace's answer: Say which trigger condition is not met in this repository, with evidence (met: no, plus where you looked).
++  189.7s  trace   handoff  Vera takes GHSA-673q-mjm6-r5xr on f20230125-sudo/footnote.
++  195.7s  trace   reflect  Check on Vera's answer: Say which trigger condition is not met in this repository, with evidence (met: no, plus where you looked).
 +  199.2s  trace   verdict  Verdict on GHSA-2464-fhr4-w9xw: not affected (code not reachable), confidence 1.00. Citations valid: 100%.
 +  267.6s  trace   verdict  Verdict on GHSA-673q-mjm6-r5xr: not affected (requires configuration), confidence 1.00. Citations valid: 67%.
 +  267.6s  warden  handoff  Warden hands fix of case-d5d5bebb02 to Mend.
-+  267.6s  mend    say      next: Trace found the repository not affected, so there is nothing to upgrade.
++  267.6s  mend    say      next: Vera found the repository not affected, so there is nothing to upgrade.
 +  267.6s  warden  handoff  Warden hands fix of case-771edb0653 to Mend.
-+  267.6s  mend    say      next: Trace found the repository not affected, so there is nothing to upgrade.
-+  267.7s  warden  handoff  Warden hands review of case-d5d5bebb02 to Herald.
-+  267.7s  warden  handoff  Warden hands review of case-771edb0653 to Herald.
++  267.6s  mend    say      next: Vera found the repository not affected, so there is nothing to upgrade.
++  267.7s  warden  handoff  Warden hands review of case-d5d5bebb02 to Iris.
++  267.7s  warden  handoff  Warden hands review of case-771edb0653 to Iris.
 +  269.2s  herald  approval Waiting for you: VEX: Not Affected by GHSA-2464-fhr4-w9xw in Next.js
 +  269.4s  herald  approval Recorded the VEX statement for GHSA-2464-fhr4-w9xw on f20230125-sudo/footnote.
 +  269.4s  herald  approval Waiting for you: VEX: Not affected by GHSA-673q-mjm6-r5xr in next

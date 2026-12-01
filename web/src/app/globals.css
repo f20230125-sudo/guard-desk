@@ -38,6 +38,8 @@
   --agent-vera: #f0b86e;
   --agent-mend: #5fc9d2;
   --agent-iris: #d98ab8;
+  --hair-vera: #7a5640;
+  --hair-iris: #9a5a43;
 
   /* Chart series, in a fixed order. These are the dark steps of the dataviz reference palette,
      checked against --surface with its validator (colour-blind separation and contrast). */
@@ -69,6 +71,8 @@
     --agent-vera: #a15c07;
     --agent-mend: #0b7a85;
     --agent-iris: #a8407f;
+    --hair-vera: #3a2a20;
+    --hair-iris: #5c3426;
     --series-1: #2a78d6;
     --series-2: #eb6834;
   }
@@ -95,6 +99,8 @@
   --agent-vera: #a15c07;
   --agent-mend: #0b7a85;
   --agent-iris: #a8407f;
+  --hair-vera: #3a2a20;
+  --hair-iris: #5c3426;
   --series-1: #2a78d6;
   --series-2: #eb6834;
 }
@@ -622,7 +628,7 @@ button.room3d-badge:focus-visible {
 }
 @media (max-width: 640px) {
   .room3d {
-    aspect-ratio: 4 / 3.3;
+    aspect-ratio: 16 / 11.5;
   }
   .room3d-badge {
     font-size: 9.5px;
@@ -635,9 +641,16 @@ button.room3d-badge:focus-visible {
     height: 6px;
   }
   .room3d-bubble {
-    max-width: 130px;
+    max-width: 104px;
   }
   .room3d-bubble span {
-    font-size: 9.5px;
+    font-size: 8.5px;
+    line-height: 1.25;
+    padding: 2px 6px;
+    border-radius: 7px;
   }
+}
+/* a name is never hidden behind another agent's bubble */
+.room3d-anchor-badge {
+  z-index: 2;
 }
