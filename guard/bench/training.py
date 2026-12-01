@@ -1,0 +1,151 @@
+"""The training loop's results: before and after, on the held-out test split.
+
+    python -m guard.bench.training --before vera-v3-gojava --after vera-v4-test \
+        [--ablation vera-v4-test-nolessons] [--dev-after vera-v4-dev]
+
+Writes results/vex_training.json, which the Bench page shows. Every number is computed on the
+frozen split (results/vex/split.json): the test cases were never used for tuning. A run that is
+missing (not done yet) is reported as pending, not guessed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from collections import Counter
+from datetime import UTC, datetime
+
+from ..lessons import BENCH_LESSONS
+from . import vex
+
+SPLIT = vex.OUT / "split.json"
+NOTES = vex.OUT / "lesson_notes.json"
+
+
+def _rows(tag: str | None) -> dict[str, dict]:
+    if not tag or not (vex.OUT / f"{tag}.jsonl").exists():
+        return {}
+    latest: dict[str, dict] = {}
+    for line in (vex.OUT / f"{tag}.jsonl").read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            r = json.loads(line)
+            latest[r["task_id"]] = r  # a rerun replaces an earlier attempt
+    return latest
+
+
+def _right(r: dict | None) -> bool:
+    return bool(r) and r.get("pred_status") == r["gold_status"]
+
+
+def _score(rows: dict[str, dict], ids: list[str]) -> dict | None:
+    got = [rows[i] for i in ids if i in rows]
+    if not got:
+        return None
+    s = vex.score_rows(got)
+    by_lang = {}
+    for lang in sorted({r["language"] for r in got}):
+        sub = vex.score_rows([r for r in got if r["language"] == lang])
+        by_lang[lang] = {
+            "n": sub["status"]["n"],
+            "accuracy": sub["status"]["accuracy"],
+            "f1": sub["status"]["f1"],
+            "justification_accuracy": sub["justification"]["accuracy"],
+        }
+    return {
+        "n": len(got),
+        "complete": len(got) == len(ids),
+        "status": s["status"],
+        "justification_accuracy": s["justification"]["accuracy"],
+        "justification_macro_f1": s["justification"]["macro_f1"],
+        "failed_runs": s["failed_runs"],
+        "citation_validity_mean": s["citation_validity_mean"],
+        "by_language": by_lang,
+    }
+
+
+def _paired(before: dict[str, dict], after: dict[str, dict], ids: list[str]) -> dict | None:
+    both = [i for i in ids if i in before and i in after]
+    if not both:
+        return None
+    fixed = [i for i in both if not _right(before[i]) and _right(after[i])]
+    broke = [i for i in both if _right(before[i]) and not _right(after[i])]
+    return {"cases": len(both), "fixed": len(fixed), "broke": len(broke), "fixed_ids": fixed, "broke_ids": broke}
+
+
+def build(before: str, after: str | None, ablation: str | None, dev_after: str | None) -> dict:
+    split = json.loads(SPLIT.read_text(encoding="utf-8"))
+    test, dev = split["test"], split["dev"]
+    assert hashlib.sha256(",".join(test).encode()).hexdigest() == split["sha256_of_test_ids"], "split changed"
+    tasks = {t["task_id"]: t for t in vex.tasks(None)}
+    gold = [vex.gold_status(tasks[i]) for i in test]
+    version_matching = vex.prf([(g, "affected") for g in gold])
+    b, a, ab, da = _rows(before), _rows(after), _rows(ablation), _rows(dev_after)
+    dev_gojava = [i for i in dev if tasks[i]["metadata"]["language"] in ("go", "java")]
+    lessons = (
+        [json.loads(x) for x in BENCH_LESSONS.read_text(encoding="utf-8").splitlines() if x.strip()]
+        if BENCH_LESSONS.exists()
+        else []
+    )
+    notes = json.loads(NOTES.read_text(encoding="utf-8")) if NOTES.exists() else {}
+    return {
+        "updated": datetime.now(UTC).isoformat(timespec="seconds"),
+        "split": {
+            "test": len(test),
+            "dev": len(dev),
+            "test_by_language": dict(Counter(tasks[i]["metadata"]["language"] for i in test)),
+            "rule": split["rule"],
+            "frozen": split["frozen_at"],
+            "sha256_of_test_ids": split["sha256_of_test_ids"],
+        },
+        "test": {
+            "version_matching": {**version_matching, "n": len(test)},
+            "before": {
+                "tag": before,
+                "label": "v3, before training (with the GitHub token fix)",
+                **(_score(b, test) or {"pending": True}),
+            },
+            "after": {"tag": after, "label": "v4, after training", **(_score(a, test) or {"pending": True})},
+            "after_without_lessons": {
+                "tag": ablation,
+                "label": "v4 with lessons switched off",
+                **(_score(ab, test) or {"pending": True}),
+            },
+            "paired_before_after": _paired(b, a, test),
+        },
+        "dev_go_java": {
+            "before": _score(b, dev_gojava) or {"pending": True},
+            "after": _score(da, dev_gojava) or {"pending": True},
+        },
+        "lessons": {
+            "count": len(lessons),
+            "from_mistakes": sum(1 for x in lessons if x.get("mistake")),
+            "failure_analyses_written": len([k for k in notes if not k.startswith("_")]),
+        },
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--before", default="vera-v3-gojava")
+    ap.add_argument("--after")
+    ap.add_argument("--ablation")
+    ap.add_argument("--dev-after")
+    a = ap.parse_args()
+    out = build(a.before, a.after, a.ablation, a.dev_after)
+    (vex.OUT.parent / "vex_training.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    t = out["test"]
+    for k in ("before", "after", "after_without_lessons"):
+        r = t[k]
+        if r.get("pending"):
+            print(f"{k}: pending")
+        else:
+            print(
+                f"{k}: {r['n']} cases, accuracy {r['status']['accuracy']:.3f}, F1 {r['status']['f1']:.3f}, "
+                f"justification {r['justification_accuracy']:.3f}"
+            )
+    print("paired:", t["paired_before_after"])
+
+
+if __name__ == "__main__":
+    main()

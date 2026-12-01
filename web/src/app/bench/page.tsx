@@ -16,7 +16,102 @@ type VexSummary = {
   cases: { task_id: string; gold_status: string; gold_category: string; pred_status: string | null; pred_category: string | null; models?: string[]; seconds?: number; steps?: number }[];
 };
 
+type TrainRun = {
+  tag: string | null;
+  label: string;
+  pending?: boolean;
+  n?: number;
+  complete?: boolean;
+  status?: Metrics;
+  justification_accuracy?: number;
+  failed_runs?: number;
+  by_language?: Record<string, { n: number; accuracy: number; f1: number; justification_accuracy: number }>;
+};
+type Training = {
+  updated: string;
+  split: { test: number; dev: number; test_by_language: Record<string, number>; rule: string; frozen: string };
+  test: {
+    version_matching: Metrics;
+    before: TrainRun;
+    after: TrainRun;
+    after_without_lessons: TrainRun;
+    paired_before_after: { cases: number; fixed: number; broke: number } | null;
+  };
+  lessons: { count: number; from_mistakes: number; failure_analyses_written: number };
+};
+
 const pct = (x: number | null | undefined) => (x == null ? "-" : `${(x * 100).toFixed(1)}%`);
+
+function TrainingSection({ t }: { t: Training }) {
+  const runs: TrainRun[] = [t.test.before, t.test.after, t.test.after_without_lessons];
+  const langs = Object.keys(t.split.test_by_language).sort();
+  const p = t.test.paired_before_after;
+  return (
+    <section tabIndex={0} aria-labelledby="training" className="panel overflow-x-auto p-5">
+      <h2 id="training" className="eyebrow">Training: Go and Java, cases Vera had never seen</h2>
+      <p className="mt-2 max-w-[80ch] text-sm leading-relaxed text-muted">
+        v3 was built on the 20 Python cases. The 55 Go and Java cases were split before any of them was run ({t.split.frozen}): {t.split.dev - 20} for
+        tuning, {t.split.test} held out and run once at the end. Training here means better tools (Maven and Gradle builds, Go and Java imports and
+        entry points) and lessons: {t.lessons.count} past cases with a checked answer, {t.lessons.from_mistakes} of them written up from mistakes. No
+        lesson comes from a held-out case. The free models themselves are not retrained.
+      </p>
+      <table className="mt-4 w-full min-w-[620px] text-sm">
+        <thead className="text-left text-xs text-faint">
+          <tr>
+            <th className="py-2 font-medium">On the {t.split.test} held-out cases</th>
+            <th className="font-medium">Right</th>
+            <th className="font-medium">F1</th>
+            <th className="font-medium">Reason right</th>
+            {langs.map((l) => (
+              <th key={l} className="font-medium">
+                {l === "go" ? "Go" : l === "java" ? "Java" : l} ({t.split.test_by_language[l]})
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="tabular divide-y divide-line">
+          <tr className="text-muted">
+            <td className="py-2">Version matching (flags everything)</td>
+            <td>{pct(t.test.version_matching.accuracy)}</td>
+            <td>{pct(t.test.version_matching.f1)}</td>
+            <td>-</td>
+            {langs.map((l) => (
+              <td key={l}>-</td>
+            ))}
+          </tr>
+          {runs.map((r) => (
+            <tr key={r.label} className={r === t.test.after ? "font-medium" : ""}>
+              <td className="py-2">
+                {r.label}
+                {!r.pending && r.complete === false ? <span className="block text-xs text-faint">{r.n} of {t.split.test} cases so far</span> : null}
+              </td>
+              {r.pending ? (
+                <td colSpan={3 + langs.length} className="text-xs text-faint">
+                  not run yet
+                </td>
+              ) : (
+                <>
+                  <td>{pct(r.status?.accuracy)}</td>
+                  <td>{pct(r.status?.f1)}</td>
+                  <td>{pct(r.justification_accuracy)}</td>
+                  {langs.map((l) => (
+                    <td key={l}>{pct(r.by_language?.[l]?.accuracy)}</td>
+                  ))}
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {p && (
+        <p className="mt-3 text-xs text-faint">
+          Case by case, v4 against v3 on the same {p.cases} cases: {p.fixed} that v3 got wrong are now right, {p.broke} that v3 got right are now
+          wrong. With this few cases, read the difference as a direction, not a precise size.
+        </p>
+      )}
+    </section>
+  );
+}
 
 export default function BenchPage() {
   const [data, setData] = useState<Record<string, unknown> | null>(null);
@@ -27,6 +122,7 @@ export default function BenchPage() {
   const vex = data?.vex_bench as VexSummary | undefined;
   const history = (data?.vex_history as { tag: string; date: string; change: string; accuracy: number; f1: number }[] | undefined) ?? [];
   const scenarios = data?.scenarios as { rows: { id: string; title: string; passed: boolean; checks: { name: string; ok: boolean }[] }[]; passed: number; total: number } | undefined;
+  const training = data?.vex_training as Training | undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -99,6 +195,7 @@ export default function BenchPage() {
               </ol>
             </section>
           )}
+          {training && <TrainingSection t={training} />}
           {scenarios && (
         <section id="scenarios" className="panel p-5">
           <h2 className="eyebrow">Scenarios ({scenarios.passed} of {scenarios.total} passed)</h2>

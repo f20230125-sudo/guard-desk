@@ -1,0 +1,47 @@
+"""The before/after report scores only the held-out test split and pairs the cases."""
+
+import json
+
+from guard.bench import training, vex
+
+
+def _row(tid, lang, gold, pred):
+    return {
+        "task_id": tid,
+        "language": lang,
+        "gold_status": gold,
+        "gold_category": "vulnerable" if gold == "affected" else "code_not_reachable",
+        "pred_status": pred,
+        "pred_category": "vulnerable" if pred == "affected" else "code_not_reachable",
+    }
+
+
+def test_before_after_on_the_test_split_only(tmp_path, monkeypatch):
+    split = json.loads((vex.OUT / "split.json").read_text(encoding="utf-8"))
+    tasks = {t["task_id"]: t for t in vex.tasks(None)}
+    t0, t1 = split["test"][0], split["test"][1]
+    d0 = next(i for i in split["dev"] if tasks[i]["metadata"]["language"] in ("go", "java"))
+    g = {i: vex.gold_status(tasks[i]) for i in (t0, t1, d0)}
+    flip = {"affected": "not_affected", "not_affected": "affected"}
+    monkeypatch.setattr(vex, "OUT", tmp_path)
+    (tmp_path / "split.json").write_text(json.dumps(split), encoding="utf-8")
+    lang = lambda i: tasks[i]["metadata"]["language"]  # noqa: E731
+    before = [
+        _row(t0, lang(t0), g[t0], flip[g[t0]]),
+        _row(t1, lang(t1), g[t1], g[t1]),
+        _row(d0, lang(d0), g[d0], g[d0]),
+    ]
+    after = [_row(t0, lang(t0), g[t0], g[t0]), _row(t1, lang(t1), g[t1], g[t1])]
+    (tmp_path / "b.jsonl").write_text("\n".join(json.dumps(r) for r in before), encoding="utf-8")
+    (tmp_path / "a.jsonl").write_text("\n".join(json.dumps(r) for r in after), encoding="utf-8")
+    monkeypatch.setattr(training, "SPLIT", tmp_path / "split.json")
+    out = training.build("b", "a", None, None)
+    assert out["test"]["before"]["n"] == 2 and out["test"]["before"]["complete"] is False  # the dev row is not scored
+    assert out["test"]["before"]["status"]["accuracy"] == 0.5 and out["test"]["after"]["status"]["accuracy"] == 1.0
+    assert out["test"]["paired_before_after"]["fixed"] == 1 and out["test"]["paired_before_after"]["broke"] == 0
+    assert out["test"]["after_without_lessons"] == {
+        "tag": None,
+        "label": "v4 with lessons switched off",
+        "pending": True,
+    }
+    assert out["dev_go_java"]["before"]["n"] == 1
