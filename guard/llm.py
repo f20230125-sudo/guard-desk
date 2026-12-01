@@ -80,10 +80,21 @@ def _available(provider: str) -> bool:
     }.get(provider, False)
 
 
+def _only() -> tuple[str, str] | None:
+    """GUARD_ONLY_MODEL=provider:model pins every call to one model (a benchmark compares versions of
+    the agent, so it must not compare models by accident); no fallback, it waits or stops instead."""
+    v = os.environ.get("GUARD_ONLY_MODEL", "").strip()
+    if ":" not in v:
+        return None
+    p, m = v.split(":", 1)
+    return p, m
+
+
 def candidates(tier: str) -> list[tuple[str, str]]:
     s = settings()
-    chain = list(TIERS.get(tier, TIERS["fast"]))
-    if s.openrouter_api_key:
+    only = _only()
+    chain = [only] if only else list(TIERS.get(tier, TIERS["fast"]))
+    if s.openrouter_api_key and not only:
         chain.append(("openrouter", s.openrouter_model))
     now = time.time()
     return [(p, m) for p, m in chain if _available(p) and _benched.get(f"{p}:{m}", 0) <= now]
@@ -91,7 +102,8 @@ def candidates(tier: str) -> list[tuple[str, str]]:
 
 def soonest_free(tier: str) -> float:
     """When the first benched model of the tier may be tried again (0 if none is benched)."""
-    chain = [(p, m) for p, m in TIERS.get(tier, TIERS["fast"]) if _available(p)]
+    only = _only()
+    chain = [(p, m) for p, m in ([only] if only else TIERS.get(tier, TIERS["fast"])) if _available(p)]
     times = [_benched.get(f"{p}:{m}", 0) for p, m in chain]
     return min(times) if times else 0
 
