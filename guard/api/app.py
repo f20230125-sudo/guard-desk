@@ -21,7 +21,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
-from .. import __version__, auto, cases, db, events, recap, runner
+from .. import __version__, auto, cases, db, events, heartbeat, recap, runner
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -262,6 +262,8 @@ def floor(request: Request) -> dict:
     for r in runs_today:
         counts.update({k: v for k, v in (r["counts"] or {}).items() if isinstance(v, int)})
     last_sweep = _rows(select(db.runs).where(db.runs.c.kind == "sweep").order_by(db.runs.c.started_at.desc()).limit(1))
+    # GitHub's schedule is best effort: if the scheduled check is overdue, start it from here
+    heartbeat.maybe_kick(last_sweep[0]["started_at"] if last_sweep else None, github.dispatch_workflow)
     return {
         "agents": _agent_status(),
         "posture": _posture(),
@@ -564,7 +566,7 @@ def post_resume(thread_id: str, body: Answer) -> dict:
 @app.post("/api/check", dependencies=[Depends(owner)])
 def post_check() -> dict:
     if settings().github_token:
-        github.dispatch_workflow("sweep.yml", "main", {})
+        github.dispatch_workflow("watch.yml", "main", {})
         return {"status": "dispatched"}
     events.start_run("sweep", "Check now", agent="scout", where=runner.where())
     r = cases.sweep()

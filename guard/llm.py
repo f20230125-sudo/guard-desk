@@ -139,6 +139,39 @@ def make(provider: str, model: str, *, temperature: float = 0.0, max_tokens: int
     raise ValueError(provider)
 
 
+def daily_spent(tier: str = "fast", now: float | None = None) -> bool:
+    """True when the tier's main Gemini models (the ones a run leans on) have all hit their daily
+    limit since the last reset (08:00 UTC). A new process (a GitHub job) cannot see the in-memory
+    bench, so this reads the recorded calls instead. Used to hold unattended runs until the reset
+    rather than start one that can only fail."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    main = [m for p, m in TIERS.get(tier, TIERS["fast"]) if p == "gemini" and "gemma" not in m][:3]
+    if not main or not _available("gemini"):
+        return False
+    t = datetime.fromtimestamp(now if now is not None else time.time(), UTC)
+    reset = t.replace(hour=8, minute=0, second=0, microsecond=0)
+    if t < reset:
+        reset -= timedelta(days=1)
+    with db.tx() as conn:
+        rows = conn.execute(
+            select(db.llm_calls.c.model, db.llm_calls.c.error, db.llm_calls.c.at).where(
+                db.llm_calls.c.at >= reset, db.llm_calls.c.model.in_(main), db.llm_calls.c.cached.is_(False)
+            )
+        ).all()
+    last_ok: dict[str, datetime] = {}
+    last_daily: dict[str, datetime] = {}
+    for model, error, at in rows:
+        at = at if at.tzinfo else at.replace(tzinfo=UTC)
+        daily = bool(error) and ("PerDay" in error or "per day" in error.lower())
+        book = last_daily if daily else last_ok if not error else None
+        if book is not None and (model not in book or at > book[model]):
+            book[model] = at
+    return all(m in last_daily and last_daily[m] >= last_ok.get(m, last_daily[m]) for m in main)
+
+
 def bench(provider: str, model: str, seconds: float) -> None:
     _benched[f"{provider}:{model}"] = time.time() + seconds
 

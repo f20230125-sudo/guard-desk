@@ -2,7 +2,7 @@ name: watch
 run-name: watch (scheduled check)
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "41 */3 * * *"  # off the hour; the API also starts it when overdue (guard/heartbeat.py)
   workflow_dispatch: {}
 concurrency: { group: watch, cancel-in-progress: false }
 permissions:

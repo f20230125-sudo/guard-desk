@@ -554,3 +554,49 @@ def test_critic_asks_the_weakness_question_before_affected(tmp_path):
     }
     assert critic(_verdict("affected", "vulnerable", [served, proxy])) is None
     assert trace.checklist(["CWE-502", "CWE-79"])[0].startswith("Deserialization")
+
+
+def test_heartbeat_kicks_only_when_overdue():
+    from datetime import UTC, datetime, timedelta
+
+    from guard import heartbeat
+
+    now = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    assert not heartbeat.due(now - timedelta(hours=1), None, now)  # the schedule is on time
+    assert heartbeat.due(now - timedelta(hours=4), None, now)  # overdue, never kicked
+    assert heartbeat.due(None, None, now)  # never swept at all
+    assert not heartbeat.due(now - timedelta(hours=4), now - timedelta(minutes=10), now)  # kicked recently
+    assert heartbeat.due(now - timedelta(hours=4), now - timedelta(minutes=45), now)  # kick again after the cooldown
+
+
+def test_heartbeat_never_breaks_the_page(monkeypatch):
+    from guard import heartbeat
+
+    monkeypatch.setattr(heartbeat, "_kick", lambda *a: 1 / 0)
+    assert heartbeat.maybe_kick("2026-12-01T00:00:00Z", lambda *a: None) is False
+    assert heartbeat._parse("2026-12-01T00:00:00+00:00") is not None
+    assert heartbeat._parse("not a date") is None
+
+
+def test_daily_spent_reads_recorded_limits(monkeypatch):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert
+
+    from guard import db, llm
+
+    monkeypatch.setattr(llm, "_available", lambda provider: True)
+    main = [m for p, m in llm.TIERS["fast"] if p == "gemini" and "gemma" not in m][:3]
+    noon = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    day = "429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel-FreeTier"
+    with db.tx() as conn:
+        for m in main[:2]:
+            conn.execute(insert(db.llm_calls).values(model=m, error=day, at=noon, cached=False))
+    assert not llm.daily_spent(now=noon.timestamp() + 60)  # one main model still has quota
+    with db.tx() as conn:
+        conn.execute(insert(db.llm_calls).values(model=main[2], error=day, at=noon, cached=False))
+    assert llm.daily_spent(now=noon.timestamp() + 60)  # all spent since the reset
+    with db.tx() as conn:  # a later success means that model still answers
+        conn.execute(insert(db.llm_calls).values(model=main[0], error=None, at=noon.replace(minute=30), cached=False))
+    assert not llm.daily_spent(now=noon.timestamp() + 3600)
+    assert not llm.daily_spent(now=datetime(2026, 12, 2, 9, 0, tzinfo=UTC).timestamp())  # a new day

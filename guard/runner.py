@@ -229,9 +229,16 @@ def main() -> None:
             f"Checked {r.checked} repositories ({r.unchanged} unchanged): {len(r.new_cases)} new cases, {r.open_cases} open.",
         )
         print(r)
-        from . import auto
+        from . import auto, llm
 
-        if auto.state()["on"] and (repo := auto.pick()):
+        if llm.daily_spent():
+            # the sweep above needs no model; the team's work does, and the free daily limits are
+            # spent, so it waits for the reset instead of starting a run that can only fail
+            events.start_run("sweep", "Holding the team's work", agent="warden", where=where())
+            events.finish_run(
+                "done", "The free models' daily limits are spent; the team starts again after the reset at 08:00 UTC."
+            )
+        elif auto.state()["on"] and (repo := auto.pick()):
             # Auto mode: the team picks the next repository itself.
             print(
                 json.dumps(start_goal(auto.goal(repo), review_plan=False, queue_max=3, auto=True), default=str)[:2000]
