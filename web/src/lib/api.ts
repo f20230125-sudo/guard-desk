@@ -56,6 +56,8 @@ export const api = {
   fix: (repo: string, thread_id: string) => post<Record<string, unknown>>("/api/fix", { repo, thread_id }),
   auto: () => call<{ on: boolean; since: string | null; next: string | null }>("/api/auto"),
   setAuto: (on: boolean, thread_id?: string) => post<Record<string, unknown>>("/api/auto", { on, thread_id }),
+  /** A simulated auto-mode run anyone can watch (dry-run, never switches auto mode on). */
+  tryAuto: (thread_id: string) => post<Record<string, unknown>>("/api/auto/try", { thread_id }),
 };
 
 export const REPO_URL = "https://github.com/f20230125-sudo/guard-desk";

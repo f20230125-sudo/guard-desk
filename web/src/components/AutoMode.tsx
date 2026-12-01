@@ -94,7 +94,21 @@ export function AutoMode() {
           <span className={`absolute top-1 size-6 rounded-full bg-white shadow transition-all ${on ? "left-7" : "left-1"}`} />
         </button>
       ) : (
-        <p className="shrink-0 text-xs text-faint">Only Uzair can switch it.</p>
+        <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+          <button
+            type="button"
+            onClick={() => router.push(`/fix/${newThreadId()}?simulate=auto`)}
+            className="inline-flex items-center gap-2 rounded-full bg-fg px-4 py-2 text-sm font-medium text-bg hover:opacity-90"
+          >
+            <Bot size={15} aria-hidden /> Watch a simulated run
+          </button>
+          <p className="text-xs text-faint">
+            The real switch is Uzair&apos;s.{" "}
+            <Link href="/setup" className="underline underline-offset-4 hover:text-fg">
+              Sign in
+            </Link>
+          </p>
+        </div>
       )}
     </section>
   );

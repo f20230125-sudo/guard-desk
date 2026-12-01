@@ -320,3 +320,29 @@ def test_vex_export_is_openvex():
     assert by["pkg:pypi/flask@2.0"]["status"] == "affected" and "2.3.3" in by["pkg:pypi/flask@2.0"]["action_statement"]
     assert by["pkg:npm/lodash@4.0.0"]["status"] == "under_investigation"
     assert all("Not yet reviewed by the owner." in s["status_notes"] for s in doc["statements"])
+
+
+def test_simulated_auto_mode_for_visitors(monkeypatch):
+    from guard import auto, events, runner
+
+    started = []
+
+    def fake_start(goal, **kw):
+        started.append((goal, kw))
+        events.start_run("goal", goal[:120], thread_id=kw.get("thread_id") or "th-0000000002", where="test")
+        return {"thread_id": kw.get("thread_id"), "status": "done"}
+
+    monkeypatch.setattr(runner, "start_goal", fake_start)
+    monkeypatch.setattr(auto, "pick", lambda: "me/site")
+    _watch()
+    c = _client()
+    r = c.post("/api/auto/try", json={"thread_id": "th-00000000bb"})
+    assert r.status_code == 200
+    goal, kw = started[0]
+    assert goal.startswith("Auto mode (simulated): fix site:") and kw["auto"] is True and kw["keep_orders"] is False
+    assert auto.state()["on"] is False  # watching it never switches auto mode on
+    assert c.post("/api/auto/try", json={}).status_code == 409  # one run at a time, shared with Fix
+    monkeypatch.setattr(auto, "pick", lambda: None)
+    with db.tx() as conn:
+        conn.execute(db.runs.update().values(status="done"))
+    assert c.post("/api/auto/try", json={}).status_code == 409  # nothing to pick

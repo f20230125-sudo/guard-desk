@@ -505,20 +505,19 @@ class Fix(BaseModel):
     thread_id: str | None = None
 
 
-@app.post("/api/fix")
-def post_fix(body: Fix, request: Request) -> dict:
-    """One click: the whole team works on one repository. Open to visitors (dry-run, and every
-    write still waits for the owner's approval), with a daily limit and one fix at a time."""
+SIMULATED = "Auto mode (simulated): fix "
+
+
+def _visitor_gate(request: Request, thread_id: str | None) -> str | None:
+    """One-click runs (a fix, or a simulated auto-mode run) share the limits: one at a time, and
+    visitors get FIX_VISITOR_DAILY a day (free model quota). Returns the thread id to use."""
     with db.tx() as conn:
-        known = [r[0] for r in conn.execute(select(db.repos.c.id).where(db.repos.c.watched.is_(True))).all()]
         fixes = conn.execute(
             select(db.runs.c.thread_id, db.runs.c.status, db.runs.c.started_at).where(
-                db.runs.c.kind == "goal", db.runs.c.title.like("Fix %")
+                db.runs.c.kind == "goal",
+                db.runs.c.title.like("Fix %") | db.runs.c.title.like(SIMULATED + "%"),
             )
         ).all()
-    match = next((r for r in known if body.repo.lower() in (r.lower(), r.split("/")[-1].lower())), None)
-    if not match:
-        raise HTTPException(404, "That repository is not one the desk watches.")
     now = db.now()
     busy = [f for f in fixes if f[1] == "running" and now - _aware(f[2]) < timedelta(minutes=20)]
     if busy:
@@ -528,13 +527,26 @@ def post_fix(body: Fix, request: Request) -> dict:
         if len(today) >= FIX_VISITOR_DAILY:
             raise HTTPException(
                 429,
-                f"Visitors can start {FIX_VISITOR_DAILY} fixes a day (free model quota). Watch a past fix on the Floor.",
+                f"Visitors can start {FIX_VISITOR_DAILY} runs a day (free model quota). Watch a past one on the Floor.",
             )
-    thread = body.thread_id if body.thread_id and re.fullmatch(r"th-[0-9a-f]{10}", body.thread_id) else None
+    thread = thread_id if thread_id and re.fullmatch(r"th-[0-9a-f]{10}", thread_id) else None
     if thread:
         with db.tx() as conn:
             if conn.execute(select(db.runs.c.id).where(db.runs.c.thread_id == thread)).first():
-                raise HTTPException(409, json.dumps({"message": "That fix has already started.", "thread_id": thread}))
+                raise HTTPException(409, json.dumps({"message": "That run has already started.", "thread_id": thread}))
+    return thread
+
+
+@app.post("/api/fix")
+def post_fix(body: Fix, request: Request) -> dict:
+    """One click: the whole team works on one repository. Open to visitors (dry-run, and every
+    write still waits for the owner's approval), with a daily limit and one fix at a time."""
+    with db.tx() as conn:
+        known = [r[0] for r in conn.execute(select(db.repos.c.id).where(db.repos.c.watched.is_(True))).all()]
+    match = next((r for r in known if body.repo.lower() in (r.lower(), r.split("/")[-1].lower())), None)
+    if not match:
+        raise HTTPException(404, "That repository is not one the desk watches.")
+    thread = _visitor_gate(request, body.thread_id)
     short = match.split("/")[-1]
     goal = (
         f"Fix {short}: find the critical and high advisories that really affect it and prepare the fixes. "
@@ -547,6 +559,25 @@ def post_fix(body: Fix, request: Request) -> dict:
 
 def _aware(t: datetime) -> datetime:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+class TryAuto(BaseModel):
+    thread_id: str | None = None
+
+
+@app.post("/api/auto/try")
+def try_auto(body: TryAuto, request: Request) -> dict:
+    """Auto mode, for anyone to watch: the team picks the repository itself and works on it with no
+    questions and no plan review, exactly as auto mode would. It does not switch auto mode on, runs
+    in dry-run, and every write still waits for the owner. Shares the one-click limits."""
+    repo = auto.pick()
+    if not repo:
+        raise HTTPException(409, "Nothing for auto mode to pick: no repository has unchecked critical or high alerts.")
+    thread = _visitor_gate(request, body.thread_id)
+    goal = auto.goal(repo).replace(auto.PREFIX, SIMULATED, 1)
+    return _handoff(
+        runner.start_goal(goal, review_plan=False, thread_id=thread, queue_max=FIX_QUEUE, auto=True, keep_orders=False)
+    )
 
 
 @app.get("/api/auto")

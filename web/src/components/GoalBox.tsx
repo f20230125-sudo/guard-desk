@@ -1,6 +1,7 @@
 "use client";
 
 import { RefreshCw, Send } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -80,6 +81,23 @@ export function GoalBox({ owner }: { owner: boolean }) {
           {busy === "check" ? "Checking" : "Check now"}
         </Button>
       </div>
+      {!owner && (
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          Giving the desk work is Uzair&apos;s.{" "}
+          <Link href="/setup" className="font-medium text-fg underline underline-offset-4">
+            Sign in
+          </Link>{" "}
+          if you are him; anyone can{" "}
+          <Link href="/live#fix" className="font-medium text-fg underline underline-offset-4">
+            fix a repository with one click
+          </Link>{" "}
+          or{" "}
+          <Link href="/live#auto" className="font-medium text-fg underline underline-offset-4">
+            watch a simulated auto-mode run
+          </Link>
+          .
+        </p>
+      )}
       {note && <p className="mt-3 text-sm text-muted">{note}</p>}
       {error && <p className="mt-2"><InlineError>{error}</InlineError></p>}
     </section>

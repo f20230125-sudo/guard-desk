@@ -33,7 +33,9 @@ export default function FixPage() {
 
 function Fix() {
   const { thread } = useParams<{ thread: string }>();
-  const repoParam = useSearchParams().get("repo");
+  const params = useSearchParams();
+  const repoParam = params.get("repo");
+  const simulate = params.get("simulate") === "auto";
   const router = useRouter();
   const now = useNow(3000);
   const [events, setEvents] = useState<DeskEvent[]>([]);
@@ -46,7 +48,7 @@ function Fix() {
 
   // Start the fix once (a reload must not start it again).
   useEffect(() => {
-    if (!repoParam) return;
+    if (!repoParam && !simulate) return;
     const key = `fix-started-${thread}`;
     try {
       if (sessionStorage.getItem(key)) return;
@@ -55,8 +57,7 @@ function Fix() {
       /* private mode: start anyway */
     }
     const t = setTimeout(() => setStarting(true), 0);
-    api
-      .fix(repoParam, thread)
+    (repoParam ? api.fix(repoParam, thread) : api.tryAuto(thread))
       .catch((e: unknown) => {
         if (e instanceof ApiError && e.status === 409) {
           try {
@@ -73,7 +74,7 @@ function Fix() {
       })
       .finally(() => setStarting(false));
     return () => clearTimeout(t);
-  }, [repoParam, thread, router]);
+  }, [repoParam, simulate, thread, router]);
 
   // Follow the thread's log.
   useEffect(() => {
@@ -115,8 +116,9 @@ function Fix() {
     if (finished || waitingForOwner) api.recap(1440, thread).then(setRecap).catch(() => {});
   }, [finished, waitingForOwner, thread]);
 
-  const title = events.find((e) => e.run_title)?.run_title ?? (repoParam ? `Fix ${repoParam}` : "A fix");
-  const repo = title.match(/^(?:Auto mode: )?[Ff]ix ([^:]+)/)?.[1] ?? repoParam ?? "the repository";
+  const title =
+    events.find((e) => e.run_title)?.run_title ?? (repoParam ? `Fix ${repoParam}` : simulate ? "Auto mode (simulated): fix the repository the team picks" : "A fix");
+  const repo = title.match(/^(?:Auto mode(?: \(simulated\))?: )?[Ff]ix ([^:]+)/)?.[1] ?? repoParam ?? "the repository";
   const isAuto = title.startsWith("Auto mode");
 
   const lastBy = useMemo(() => {
@@ -133,12 +135,12 @@ function Fix() {
       const recent = !!last && !!now && now - new Date(last.at).getTime() < 60_000;
       let state: RoomAgent["state"] = !finished && recent ? "working" : "idle";
       if (a === "iris" && waitingForOwner) state = "waiting";
-      if (a === "warden" && !events.length && (starting || repoParam) && !startError) state = "working";
+      if (a === "warden" && !events.length && (starting || repoParam || simulate) && !startError) state = "working";
       const bubble = bubbles[a] ?? (a === "warden" && !events.length && !startError ? "Reading the request" : null);
       out[a] = { state, mood: finished ? "happy" : state === "working" ? "happy" : "normal", bubble: finished && a === "warden" ? "All done" : bubble };
     }
     return out;
-  }, [events, lastBy, now, finished, waitingForOwner, starting, repoParam, startError]);
+  }, [events, lastBy, now, finished, waitingForOwner, starting, repoParam, simulate, startError]);
 
   const steps = STEPS.map((s, i): StepState => {
     const later = STEPS.slice(i + 1).some((n) => lastBy[n.agent]);
