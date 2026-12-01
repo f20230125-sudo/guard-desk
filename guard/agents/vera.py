@@ -151,19 +151,29 @@ def guess_package(adv: Advisory, ws: Workspace) -> tuple[str, str, str | None]:
             except OSError:
                 continue
     deps = manifests.merge(files)
-    names = {(d.ecosystem, d.name.lower()): d for d in deps}
+    # one package can appear at several versions (a module per supported version of a library):
+    # keep them all, and report a version inside the affected range when there is one
+    names: dict[tuple[str, str], list] = {}
+    for d in deps:
+        names.setdefault((d.ecosystem, d.name.lower()), []).append(d)
+
+    def pick(found: list, a: dict):
+        hit = next((d for d in found if d.version and in_osv_range(d.ecosystem, d.version, a)), None)
+        return hit or next((d for d in found if d.version), found[0])
+
     for a in adv.affected:
         pkg = a.get("package") or {}
         eco, name = pkg.get("ecosystem"), pkg.get("name", "")
         key = (eco, manifests.norm_py(name) if eco == "PyPI" else name.lower())
         if key in names:
-            d = names[key]
+            d = pick(names[key], a)
             return eco, d.name, d.version
         if eco == "Go":  # an advisory may name a package inside a module: golang.org/x/net/html is in golang.org/x/net
             parts = name.lower().split("/")
             for n in range(len(parts) - 1, 1, -1):
-                d = names.get((eco, "/".join(parts[:n])))
-                if d:
+                found = names.get((eco, "/".join(parts[:n])))
+                if found:
+                    d = pick(found, a)
                     return eco, d.name, d.version
     if not adv.affected:
         # No package list (an NVD record): pick the declared dependency the description names.

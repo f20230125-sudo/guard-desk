@@ -220,3 +220,36 @@ def test_a_go_package_inside_a_module_resolves_to_the_module(tmp_path):
         affected=[{"package": {"ecosystem": "Go", "name": "golang.org/x/net/html"}}],
     )
     assert vera.guess_package(adv, ws) == ("Go", "golang.org/x/net", "0.7.0")
+
+
+def test_of_several_installed_versions_the_vulnerable_one_is_reported(tmp_path):
+    from guard.agents import vera
+    from guard.tools.advisories import Advisory
+
+    def pom(v):
+        return (
+            "<project><artifactId>m</artifactId><dependencies><dependency><groupId>org.hibernate</groupId>"
+            f"<artifactId>hibernate-core</artifactId><version>{v}</version></dependency></dependencies></project>"
+        )
+
+    ws = _files(tmp_path, {"a/pom.xml": pom("5.6.2.Final"), "b/pom.xml": pom("5.2.18.Final")})
+    adv = Advisory(
+        "GHSA-x",
+        [],
+        "sql",
+        "",
+        "high",
+        7.4,
+        None,
+        [],
+        None,
+        None,
+        [],
+        affected=[
+            {
+                "package": {"ecosystem": "Maven", "name": "org.hibernate:hibernate-core"},
+                "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"last_affected": "5.4.23.Final"}]}],
+            }
+        ],
+    )
+    assert vera.guess_package(adv, ws) == ("Maven", "org.hibernate:hibernate-core", "5.2.18.Final")
