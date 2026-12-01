@@ -61,7 +61,8 @@ const wanted = process.argv.slice(2).length ? process.argv.slice(2) : Object.key
 const metaPath = path.join(OUT, "clips.json");
 mkdirSync(OUT, { recursive: true });
 const meta = existsSync(metaPath) ? JSON.parse(readFileSync(metaPath, "utf8")) : {};
-const browser = await chromium.launch();
+// the GPU, so the 3D room renders quickly (software rendering works too, only slower)
+const browser = await chromium.launch({ args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] });
 
 for (const name of wanted) {
   const clip = CLIPS[name];
@@ -114,6 +115,10 @@ for (const name of wanted) {
         window.scrollTo(0, y);
         const svg = document.querySelector(".room-svg");
         if (svg && tilt) svg.style.transform = `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`;
+        // the 3D room keeps its own clock: step it to the same time and draw this frame
+        window.__guardTime = 10000 + ms;
+        if (tilt) window.__guardRoomTilt = { x: tilt.x * -0.006, y: tilt.y * 0.012 };
+        window.__guardRoomRender?.();
       },
       { ms: t * 1000, y: clip.scroll ? clip.scroll(t, marks) : 0, tilt },
     );

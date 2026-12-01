@@ -14,8 +14,8 @@
  * visitor's real day or night. Falls back to the SVG room when WebGL is missing, and stands still
  * for visitors who ask for reduced motion.
  *
- * Frame-exact capture for the videos: set window.__guardTime (ms), then call
- * window.__guardRoomRender().
+ * Frame-exact capture for the videos: set window.__guardTime (ms) and, if wanted,
+ * window.__guardRoomTilt, then call window.__guardRoomRender().
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
@@ -28,6 +28,8 @@ declare global {
   interface Window {
     __guardTime?: number;
     __guardRoomRender?: () => void;
+    /** For video capture: the camera's tilt set directly (radians), instead of following the pointer. */
+    __guardRoomTilt?: { x: number; y: number };
   }
 }
 
@@ -1001,9 +1003,15 @@ class Office {
   private animate(t: number) {
     const reduced = this.reduced;
     const T = reduced ? 0 : t;
-    // the camera eases toward the pointer tilt
-    this.tilt.x += (this.tilt.tx - this.tilt.x) * 0.08;
-    this.tilt.y += (this.tilt.ty - this.tilt.y) * 0.08;
+    // the camera eases toward the pointer tilt (or takes the tilt a capture script sets)
+    const forced = window.__guardRoomTilt;
+    if (forced) {
+      this.tilt.x = forced.x;
+      this.tilt.y = forced.y;
+    } else {
+      this.tilt.x += (this.tilt.tx - this.tilt.x) * 0.08;
+      this.tilt.y += (this.tilt.ty - this.tilt.y) * 0.08;
+    }
     this.place(this.tilt.x, this.tilt.y);
 
     const live = this.palette.live;
