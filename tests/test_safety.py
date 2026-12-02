@@ -715,3 +715,48 @@ def test_a_pinned_run_ignores_cached_answers_from_other_models(monkeypatch, tmp_
     assert r.model == "gemini-3.5-flash-lite" and r.message.content == "fresh"
     monkeypatch.delenv("GUARD_ONLY_MODEL")
     assert llm.invoke("vera", [HumanMessage("hi")]).message.content == "old"
+
+
+def test_without_an_advisory_list_the_fix_functions_are_asked_about_once(tmp_path):
+    from types import SimpleNamespace
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(details="", cwes=[], vulnerable_functions=[])
+    ctx.symbols = {"src/lib/jwt.py": ["verify_audience", "parse", "_decode_segment"]}
+    assert vera.vulnerable_names(ctx) == (["verify_audience", "_decode_segment"], "fix")
+    critic = vera.make_critic(ctx)
+    uses = {"condition": "the app decodes tokens with the package", "met": "yes", "citations": ["app.py:1"]}
+    first = critic(_verdict("affected", "vulnerable", [uses]))
+    assert first and "verify_audience" in first
+    assert critic(_verdict("affected", "vulnerable", [uses])) is None  # a nudge, not a wall
+
+
+def test_a_critique_buys_more_steps(monkeypatch):
+    from langchain_core.messages import AIMessage
+    from pydantic import BaseModel
+
+    from guard import llm
+    from guard.agents import base
+    from guard.agents.personas import VERA
+
+    class Ans(BaseModel):
+        x: int
+
+    steps = {"n": 0}
+
+    def fake(agent, messages, tools=None, tier=None, use_cache=True):
+        steps["n"] += 1
+        # submit at step 2 (critic says no), then wander, then submit a good answer at step 16
+        if steps["n"] == 2:
+            call = {"name": "submit", "args": {"x": 0}, "id": "a"}
+        elif steps["n"] == 16:
+            call = {"name": "submit", "args": {"x": 1}, "id": "b"}
+        else:
+            call = {"name": "nothing", "args": {}, "id": f"t{steps['n']}"}
+        return llm.Reply(AIMessage("", tool_calls=[call]), "fake", "fake", False)
+
+    monkeypatch.setattr(llm, "invoke", fake)
+    out = base.run_agent(
+        "vera", VERA, "task", [], Ans, max_steps=14, critic=lambda a: None if a["x"] == 1 else "not yet"
+    )
+    assert out.ok and out.answer["x"] == 1 and out.steps == 16

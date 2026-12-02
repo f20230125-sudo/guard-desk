@@ -367,13 +367,19 @@ def tools_for(ctx: CaseContext) -> list:
             for h in ws.imports_of(ctx.ecosystem, name, max_hits=40):
                 users.append(h.path)
                 ev.add_lines(h.path, {h.line: h.text})
-        named = list((ctx.advisory.vulnerable_functions if ctx.advisory else None) or [])
+        named, named_from = vulnerable_names(ctx)
         out = reach.analyse(lambda p: "\n".join(ws._lines(p)), ws.files(), users, named)
         for c in out["calls_to_the_named_functions"]:
             path, _, line = c["cite"].rpartition(":")
             ev.add_lines(path, {int(line): c["line"]})
+        if named_from == "fix":
+            out["named_functions_come_from"] = (
+                "the advisory names no functions, so these are the ones its fix changed: " + ", ".join(named)
+            )
         if not named:
-            out["calls_to_the_named_functions"] = "The advisory names no functions; grep for the ones the fix changed."
+            out["calls_to_the_named_functions"] = (
+                "Neither the advisory nor its fix names functions; grep for the feature."
+            )
         return json.dumps(out, indent=1)
 
     def repository_overview() -> str:
@@ -408,7 +414,9 @@ then grep / read_file / search_evidence for the vulnerable functions and for con
 enables or disables the vulnerable feature. If find_imports finds no direct import, call who_uses:
 the package may be pulled in by a framework the project imports, which can run the vulnerable code
 for it. Then decide whether the project's normal use of that framework reaches the vulnerable
-function, and cite where the project uses the framework. reachability shows which of the files that
+function, and cite where the project uses the framework. When who_uses names such a library (client-go pulling in
+spdystream, a web framework pulling in a parser), call reachability with also_packages set to it, and decide from
+the project's own calls into that library. reachability shows which of the files that
 import it are reached from an entry point (a route, a page, a server, a command-line main) and where
 the code calls the functions the advisory names; read the files it points to before you decide.
 
@@ -562,6 +570,52 @@ def _is_external(citation: str) -> bool:
     return citation.startswith(("adv:", "fix:", "kb:", "log:", "http"))
 
 
+GENERIC_NAMES = {
+    "init",
+    "main",
+    "new",
+    "test",
+    "string",
+    "error",
+    "get",
+    "set",
+    "run",
+    "read",
+    "write",
+    "close",
+    "open",
+    "parse",
+    "load",
+    "next",
+    "len",
+    "equals",
+    "hashcode",
+    "tostring",
+    "__init__",
+    "setup",
+    "update",
+    "apply",
+}
+
+
+def vulnerable_names(ctx: CaseContext) -> tuple[list[str], str]:
+    """The functions to look for: the advisory's own list when it has one ("advisory"), else the
+    functions and classes its fix changed ("fix"), without generic names, at most 12."""
+    listed = [
+        f.replace(":", ".").split(".")[-1]
+        for f in (getattr(ctx.advisory, "vulnerable_functions", None) or [])
+        if f and len(f.replace(":", ".").split(".")[-1]) > 2
+    ]
+    if listed:
+        return sorted(set(listed)), "advisory"
+    seen: list[str] = []
+    for names in (getattr(ctx, "symbols", None) or {}).values():
+        for n in names:
+            if len(n) > 3 and n.lower() not in GENERIC_NAMES and n not in seen:
+                seen.append(n)
+    return seen[:12], "fix" if seen else "none"
+
+
 def make_critic(ctx: CaseContext):
     """Reflection: deterministic checks a verdict must pass before it is accepted."""
     declared = (
@@ -572,12 +626,10 @@ def make_critic(ctx: CaseContext):
 
     wa = workaround(ctx.advisory.details) if ctx.advisory else None
     wa_terms = {t.lower() for t in re.findall(r"`([^`]{2,40})`", wa or "")}
-    # the functions the advisory names, by their last name segment (MapClaims.VerifyAudience -> VerifyAudience)
-    named = {
-        f.replace(":", ".").split(".")[-1]
-        for f in (getattr(ctx.advisory, "vulnerable_functions", None) or [])
-        if f and len(f.replace(":", ".").split(".")[-1]) > 2
-    }
+    # the functions to reach: the advisory's own list, or (asked once) the ones its fix changed
+    named_list, named_from = vulnerable_names(ctx)
+    named = set(named_list)
+    asked_about_fix = [False]
 
     def critic(verdict: dict) -> str | None:
         conds = verdict.get("conditions") or []
@@ -622,10 +674,19 @@ def make_critic(ctx: CaseContext):
                     "find where the repository's own code reaches the vulnerable function or feature (directly, or through a "
                     "framework call that runs it) and cite path:line. If nothing reaches it, the answer is not_affected."
                 )
-            if named and not any(
+            reached = any(
                 c["met"] == "yes" and _code_cites(c) and any(n.lower() in c["condition"].lower() for n in named)
                 for c in conds
-            ):
+            )
+            if named and not reached and named_from == "fix" and not asked_about_fix[0]:
+                asked_about_fix[0] = True  # a nudge, asked once: the fix may only touch internal code
+                return (
+                    f"The fix changed these functions of the package: {', '.join(named_list[:8])}. Using the package is not "
+                    "the same as reaching the code the fix changed. Say which of them this repository reaches, directly or "
+                    "through a public function of the package that runs them, as a condition naming it with the path:line "
+                    "of the repository's call. If none is reached, the answer is code_not_reachable."
+                )
+            if named and not reached and named_from == "advisory":
                 return (
                     f"The advisory names the vulnerable functions: {', '.join(sorted(named)[:6])}. Using the package is not the "
                     "same as reaching them. Run reachability (it lists calls to them) or grep for them, and add a condition "

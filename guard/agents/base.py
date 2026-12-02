@@ -77,6 +77,9 @@ def submit_tool(schema: type[BaseModel], description: str) -> BaseTool:
     return StructuredTool.from_function(submit, name="submit", description=description, args_schema=schema)
 
 
+EXTRA_STEPS_AFTER_CRITIQUE = 4
+
+
 def run_agent(
     agent: str,
     persona: Persona,
@@ -106,8 +109,12 @@ def run_agent(
     nudged = 0
     critiques = 0
     rejected: tuple[dict, str] | None = None  # the last answer the critic sent back, and why
-    for step in range(1, max_steps + 1):
-        if step == max_steps:
+    # an answer the critic sends back gets room to be fixed: 4 more steps per critique, at most 8 in all
+    limit = max_steps
+    step = 0
+    while step < limit:
+        step += 1
+        if step == limit:
             messages.append(
                 HumanMessage(
                     "This is your last step. Call submit now with the best answer the evidence supports, and say what you could not check."
@@ -159,6 +166,7 @@ def run_agent(
                 if problem:
                     critiques += 1
                     rejected = (answer, problem)
+                    limit = min(limit + EXTRA_STEPS_AFTER_CRITIQUE, max_steps + 2 * EXTRA_STEPS_AFTER_CRITIQUE)
                     events.emit(
                         "reflect",
                         f"Check on {persona.name}'s answer: {problem}",
@@ -207,10 +215,10 @@ def run_agent(
         events.emit(
             "submit", f"{persona.name} submitted.", agent=agent, data={"answer": answer, "critiques": critiques}
         )
-        out = Outcome(True, answer, max_steps, calls, None, models, time.perf_counter() - t0)
+        out = Outcome(True, answer, step, calls, None, models, time.perf_counter() - t0)
         out.answer["_critiques"] = critiques
         return out
-    return Outcome(False, None, max_steps, calls, "ran out of steps", models, time.perf_counter() - t0)
+    return Outcome(False, None, step, calls, "ran out of steps", models, time.perf_counter() - t0)
 
 
 def _args_line(args: dict) -> str:
