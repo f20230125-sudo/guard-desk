@@ -867,3 +867,35 @@ def test_the_referee_changes_only_the_reason(tmp_path, monkeypatch):
     out = vera.refine_justification(_review_ctx(tmp_path), dict(v), [])
     assert out["status"] == "not_affected" and out["justification"] == "requires_configuration"
     assert out["referee"] == {"from": "code_not_reachable", "to": "requires_configuration", "why": "SNI is opt-in"}
+
+
+def test_the_jury_settles_by_agreement_or_by_evidence(tmp_path, monkeypatch):
+    first = {
+        "status": "affected",
+        "justification": "vulnerable",
+        "confidence": 0.5,
+        "citation_validity": 1.0,
+        "claims": [{"text": "a", "supported": True}],
+    }
+    strong_no = {
+        "status": "not_affected",
+        "justification": "code_not_reachable",
+        "citation_validity": 1.0,
+        "claims": [{"text": str(i), "supported": True} for i in range(4)],
+    }
+    ctx = _review_ctx(tmp_path)
+    # agreement raises the confidence
+    monkeypatch.setattr(vera, "independent_analysis", lambda *a, **k: {**first, "claims": list(first["claims"])})
+    out = vera.jury(ctx, "GHSA-x", dict(first))
+    assert out["status"] == "affected" and out["confidence"] == 0.7 and out["jury"]["outcome"] == "agreed"
+    # a disagreement with clearly stronger evidence wins
+    monkeypatch.setattr(vera, "independent_analysis", lambda *a, **k: dict(strong_no))
+    out = vera.jury(ctx, "GHSA-x", dict(first))
+    assert out["status"] == "not_affected" and out["jury"]["outcome"] == "second won on evidence"
+    # equal evidence: the review decides
+    monkeypatch.setattr(
+        vera, "independent_analysis", lambda *a, **k: {**strong_no, "claims": [{"text": "z", "supported": True}]}
+    )
+    monkeypatch.setattr(vera, "peer_review", lambda ctx, adv, v, tier=None: {**v, "reviewed": True})
+    out = vera.jury(ctx, "GHSA-x", dict(first))
+    assert out.get("reviewed") and out["jury"]["outcome"] == "tie, reviewed"

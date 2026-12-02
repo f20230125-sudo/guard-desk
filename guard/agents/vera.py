@@ -846,7 +846,7 @@ def analyse(
             verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
             verdict.setdefault("open_questions", []).append(f"Needs a person's look: {verdict['_unresolved']}")
         if os.environ.get("GUARD_SECOND_OPINION", "1") != "0" and needs_review(verdict):
-            verdict = peer_review(ctx, advisory_id, verdict, tier)
+            verdict = jury(ctx, advisory_id, verdict, tier)
         if os.environ.get("GUARD_REFEREE", "1") != "0" and verdict["status"] == "not_affected":
             verdict = refine_justification(ctx, verdict, past, tier)
         rate = float(verdict.get("citation_validity") or 0)
@@ -960,6 +960,103 @@ def peer_review(ctx: CaseContext, advisory_id: str, verdict: dict, tier: str | N
         )
     verdict["review"] = record
     return verdict
+
+
+# ---------- a jury of independent minds, for the cases Vera is unsure of ----------
+
+FIX_FIRST = """
+Work from the fix outward this time: call fix_changes first and list the functions the fix changed (or the ones
+the advisory names). Then search this repository for calls to them (reachability, grep), and only then read the
+advisory's conditions and the configuration. Decide from what calls what."""
+
+
+def independent_analysis(ctx: CaseContext, advisory_id: str, tier: str | None = None) -> dict | None:
+    """A second investigation that has not seen the first verdict and starts from a different angle."""
+    task = (
+        TASK.format(
+            repo=ctx.repo_label,
+            advisory=advisory_id,
+            package=ctx.package,
+            ecosystem=ctx.ecosystem,
+            version=ctx.version or "unknown",
+        )
+        + FIX_FIRST
+    )
+    events.emit(
+        "handoff", f"A second, independent investigation of {advisory_id}, starting from the fix.", agent="vera"
+    )
+    out = run_agent(
+        "vera",
+        VERA,
+        task,
+        tools_for(ctx),
+        Verdict,
+        evidence=ctx.evidence,
+        max_steps=16,
+        tier=tier,
+        submit_description="Submit the verdict with conditions, claims and citations.",
+        critic=make_critic(ctx),
+    )
+    if not out.ok or not out.answer:
+        return None
+    v = out.answer
+    claims, rate = check_all(v["claims"], ctx.evidence)
+    v["claims"], v["citation_validity"] = claims, round(rate, 3)
+    v["models"] = sorted(set(out.models))
+    return v
+
+
+def evidence_score(v: dict) -> float:
+    """How well a verdict is backed: claims that pass the citation check, citations that are valid, and
+    whether the critic was satisfied."""
+    supported = sum(1 for c in v.get("claims") or [] if c.get("supported"))
+    return supported + 2 * float(v.get("citation_validity") or 0) + (0 if v.get("_unresolved") else 2)
+
+
+def jury(ctx: CaseContext, advisory_id: str, first: dict, tier: str | None = None) -> dict:
+    """When Vera is unsure: an independent second investigation; if the two agree, settled; if not, the
+    better-evidenced answer wins; if neither is clearly better, the adversarial review breaks the tie."""
+    second = independent_analysis(ctx, advisory_id, tier)
+    if second is None:
+        return peer_review(ctx, advisory_id, first, tier)
+    first["models"] = sorted(set(first.get("models") or []) | set(second.get("models") or []))
+    sa, sb = evidence_score(first), evidence_score(second)
+    record = {"second": f"{second['status']} ({second['justification']})", "scores": [round(sa, 2), round(sb, 2)]}
+    if second["status"] == first["status"]:
+        record["outcome"] = "agreed"
+        first["confidence"] = max(float(first.get("confidence") or 0), 0.7)
+        if second["justification"] != first["justification"] and sb > sa:
+            first["justification"] = second["justification"]  # same answer, better-backed reason
+        first["jury"] = record
+        events.emit(
+            "reflect", f"The independent investigation agrees: {first['status'].replace('_', ' ')}.", agent="vera"
+        )
+        return first
+    if sb >= sa + 1.5:
+        record["outcome"] = "second won on evidence"
+        was = f"{first['status']} ({first['justification']})"
+        keep = {k: first[k] for k in ("models", "lessons_used") if k in first}
+        first = {**second, **keep}
+        first["confidence"] = 0.6
+        first.setdefault("open_questions", []).append(
+            f"Two independent investigations disagreed; the first said {was}."
+        )
+        first["jury"] = record
+        events.emit("reflect", "Two investigations disagreed; the better-evidenced one was kept.", agent="vera")
+        return first
+    if sa >= sb + 1.5:
+        record["outcome"] = "first won on evidence"
+        first["confidence"] = 0.6
+        first.setdefault("open_questions", []).append(
+            f"An independent investigation said {second['status']} ({second['justification']}) with weaker evidence."
+        )
+        first["jury"] = record
+        events.emit("reflect", "Two investigations disagreed; the first had the stronger evidence.", agent="vera")
+        return first
+    record["outcome"] = "tie, reviewed"
+    first["jury"] = record
+    events.emit("reflect", "Two investigations disagreed with equal evidence; a review decides.", agent="vera")
+    return peer_review(ctx, advisory_id, first, tier)
 
 
 NOT_AFFECTED = Literal["code_not_present", "code_not_reachable", "requires_configuration", "requires_environment"]
