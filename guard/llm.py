@@ -410,6 +410,9 @@ def invoke(
     key = cache_key(agent, messages, tool_specs, None)
     if use_cache:
         hit = cache_get(key)
+        only = _only()
+        if hit and only and hit[1] != only[1]:
+            hit = None  # a pinned run reuses only answers its own model gave
         if hit:
             record(agent, "cache", hit[1], 0, (0, 0), cached=True)
             return Reply(hit[0], "cache", hit[1], True)

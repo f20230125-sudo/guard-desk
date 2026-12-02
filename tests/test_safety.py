@@ -686,3 +686,20 @@ def test_many_requests_at_once_start_the_watch_only_once(monkeypatch):
         list(pool.map(lambda _: heartbeat.maybe_kick(None, lambda *a: sent.append(a)), range(12)))
     assert len(sent) == 1
     reset_settings()
+
+
+def test_a_pinned_run_ignores_cached_answers_from_other_models(monkeypatch, tmp_path):
+    from langchain_core.messages import AIMessage, HumanMessage
+
+    from guard import llm
+
+    monkeypatch.setattr(llm, "_available", lambda p: True)
+    monkeypatch.setattr(llm, "cache_get", lambda key: (AIMessage("old"), "gemini-3.1-flash-lite"))
+    monkeypatch.setattr(llm, "_call", lambda *a: AIMessage("fresh"))
+    monkeypatch.setattr(llm, "cache_put", lambda *a: None)
+    llm._benched.clear()
+    monkeypatch.setenv("GUARD_ONLY_MODEL", "gemini:gemini-3.5-flash-lite")
+    r = llm.invoke("vera", [HumanMessage("hi")])
+    assert r.model == "gemini-3.5-flash-lite" and r.message.content == "fresh"
+    monkeypatch.delenv("GUARD_ONLY_MODEL")
+    assert llm.invoke("vera", [HumanMessage("hi")]).message.content == "old"
