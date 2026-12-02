@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
-from sqlalchemy import func, select, text
+from sqlalchemy import func, insert, select, text, update
 
 from .. import __version__, auto, cases, db, events, heartbeat, memory, names, priority, recap, runner, talk
 from ..agents.personas import ALL as PERSONAS
@@ -59,16 +59,51 @@ def _sign(value: str) -> str:
     return hmac.new(settings().session_secret.encode(), value.encode(), hashlib.sha256).hexdigest()
 
 
+SESSION_KEY = "session_version"
+LOGIN_PER_IP = 10  # wrong passcodes an hour from one address
+LOGIN_ALL = 30  # and from everywhere together
+LOGIN_WINDOW = timedelta(hours=1)
+
+
+def _session_version() -> int:
+    with db.tx() as conn:
+        row = conn.execute(select(db.kv.c.value).where(db.kv.c.key == SESSION_KEY)).first()
+    return int((row[0] or {}).get("v", 0)) if row else 0
+
+
 def is_owner(request: Request) -> bool:
+    """The cookie is <issued>.v<session version>.<signature>; signing out raises the version, so every
+    earlier cookie stops working. Cookies from before versions (<issued>.<signature>) count as version 0."""
     raw = request.cookies.get(COOKIE, "")
     if "." not in raw:
         return False
-    ts, sig = raw.rsplit(".", 1)
+    signed, sig = raw.rsplit(".", 1)
+    ts, ver = signed.rsplit(".v", 1) if ".v" in signed else (signed, "0")
     try:
         fresh = time.time() - float(ts) < 30 * 24 * 3600
+        current = int(ver) == _session_version()
     except ValueError:
         return False
-    return fresh and hmac.compare_digest(sig, _sign(ts))
+    return fresh and current and hmac.compare_digest(sig, _sign(signed))
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return (fwd or request.headers.get("x-real-ip", "") or (request.client.host if request.client else "?"))[:64]
+
+
+def _too_many_wrong(ip: str) -> bool:
+    since = db.now() - LOGIN_WINDOW
+    with db.tx() as conn:
+        mine = conn.execute(
+            select(func.count())
+            .select_from(db.login_attempts)
+            .where(db.login_attempts.c.ip == ip, db.login_attempts.c.at >= since)
+        ).scalar_one()
+        everyone = conn.execute(
+            select(func.count()).select_from(db.login_attempts).where(db.login_attempts.c.at >= since)
+        ).scalar_one()
+    return mine >= LOGIN_PER_IP or everyone >= LOGIN_ALL
 
 
 def owner(request: Request) -> None:
@@ -81,20 +116,40 @@ class Login(BaseModel):
 
 
 @app.post("/api/login")
-def login(body: Login, response: Response) -> dict:
+def login(body: Login, request: Request, response: Response) -> dict:
+    ip = _client_ip(request)
+    if _too_many_wrong(ip):  # checked before the passcode, so a locked caller learns nothing
+        raise HTTPException(429, "Too many wrong passcodes. Sign-in is locked for an hour.")
     pc = settings().owner_passcode
     if not pc or not hmac.compare_digest(body.passcode, pc):
+        with db.tx() as conn:
+            conn.execute(insert(db.login_attempts).values(ip=ip, at=db.now()))
         time.sleep(1.0)
         raise HTTPException(401, "Wrong passcode.")
-    ts = str(int(time.time()))
+    signed = f"{int(time.time())}.v{_session_version()}"
     response.set_cookie(
-        COOKIE, f"{ts}.{_sign(ts)}", httponly=True, secure=True, samesite="lax", max_age=30 * 24 * 3600, path="/"
+        COOKIE,
+        f"{signed}.{_sign(signed)}",
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=30 * 24 * 3600,
+        path="/",
     )
     return {"owner": True}
 
 
 @app.post("/api/logout")
-def logout(response: Response) -> dict:
+def logout(request: Request, response: Response) -> dict:
+    """Signing out ends every owner session (all devices). Only the owner can do that: a visitor's
+    request just clears its own cookie."""
+    if is_owner(request):
+        nxt = {"v": _session_version() + 1}
+        with db.tx() as conn:
+            if conn.execute(select(db.kv.c.key).where(db.kv.c.key == SESSION_KEY)).first():
+                conn.execute(update(db.kv).where(db.kv.c.key == SESSION_KEY).values(value=nxt, updated_at=db.now()))
+            else:
+                conn.execute(insert(db.kv).values(key=SESSION_KEY, value=nxt))
     response.delete_cookie(COOKIE, path="/")
     return {"owner": False}
 

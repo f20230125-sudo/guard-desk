@@ -172,6 +172,15 @@ llm_calls = Table(
 )
 
 # what the team remembers from the owner: preferences and rules he told them, used in later work
+# wrong owner passcodes, to lock sign-in after too many (guard/api/app.py login)
+login_attempts = Table(
+    "login_attempts",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("ip", String(64), index=True),
+    Column("at", DateTime(timezone=True), default=now, index=True),
+)
+
 memories = Table(
     "memories",
     metadata,
