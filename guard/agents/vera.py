@@ -231,6 +231,9 @@ def build_context(
     return ctx
 
 
+PSEUDO_VERSION = re.compile(r"-(0\.)?\d{14}-[0-9a-f]{12}")
+
+
 def go_call_graph_for(ctx: CaseContext, advisory_id: str) -> dict:
     """govulncheck over the repository (cached), narrowed to this advisory; its call sites become evidence."""
     ws = ctx.workspace
@@ -243,6 +246,14 @@ def go_call_graph_for(ctx: CaseContext, advisory_id: str) -> dict:
         m = re.search(r"^module\s+(\S+)", gomod.read_text(encoding="utf-8", errors="replace"), re.M)
         module = m.group(1) if m else None
     out = govuln.verdict_for(govuln.scan(ws.root, ctx.repo_label), ids, module)
+    if out.get("level") == "called" and ctx.version and PSEUDO_VERSION.search(ctx.version):
+        # govulncheck orders versions as semver: a pseudo-version that already contains the fix commit still
+        # sorts below the first fixed release, so "called" proves nothing about the code actually built
+        out["pseudo_version"] = True
+        out["meaning"] += (
+            f" Caveat: the installed version {ctx.version} is a pseudo-version (a specific commit); govulncheck orders "
+            "it as a number, so compare its commit and date with the fix commit before trusting this."
+        )
     for chain in out.get("call_paths") or []:
         for frame in chain["called_from"]:
             path, _, line = frame["cite"].rpartition(":")
@@ -772,6 +783,7 @@ def make_critic(ctx: CaseContext):
         if (
             g.get("available")
             and g.get("level") == "called"
+            and not g.get("pseudo_version")
             and verdict["justification"] in ("code_not_reachable", "code_not_present")
             and not asked_go[0]
         ):
@@ -779,9 +791,11 @@ def make_critic(ctx: CaseContext):
             path = (g.get("call_paths") or [{}])[0]
             return (
                 f"govulncheck found a call path to {path.get('vulnerable_symbol', 'a vulnerable function')} from this "
-                f"repository's code: {json.dumps(path.get('called_from', []))[:400]}. Read those call sites. If that path "
-                "runs on the project's normal use, the answer is affected (vulnerable); if it needs a setting or a "
-                "runtime the project does not have, it is requires_configuration or requires_environment."
+                f"repository's code: {json.dumps(path.get('called_from', []))[:400]}. A static call graph shows a "
+                "possible path, not that it runs: read those call sites. If the path runs on the project's normal use "
+                "with input an attacker can shape, the answer is affected (vulnerable); if it needs a setting or a runtime "
+                "the project does not have, requires_configuration or requires_environment; if it is never taken in "
+                "practice (a tool, a test helper, dead code), keep code_not_reachable and say why with citations."
             )
         if verdict["justification"] == "code_not_reachable" and not looked_for_it() and not asked_absence[0]:
             asked_absence[0] = True
@@ -872,6 +886,8 @@ def analyse(
         if verdict.get("_unresolved"):
             verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
             verdict.setdefault("open_questions", []).append(f"Needs a person's look: {verdict['_unresolved']}")
+        if os.environ.get("GUARD_JUDGE", "1") != "0":
+            verdict = judged(ctx, advisory_id, verdict, tier)
         if os.environ.get("GUARD_SECOND_OPINION", "1") != "0" and needs_review(verdict):
             verdict = jury(ctx, advisory_id, verdict, tier)
         if os.environ.get("GUARD_REFEREE", "1") != "0" and verdict["status"] == "not_affected":
@@ -987,6 +1003,100 @@ def peer_review(ctx: CaseContext, advisory_id: str, verdict: dict, tier: str | N
         )
     verdict["review"] = record
     return verdict
+
+
+# ---------- a judge on another model family, and Vera's revision ----------
+
+REVISE_TASK = """
+An independent judge (a different model, who saw your verdict, the lines you cited and the searches you ran, but
+not the repository) raised these problems with your verdict: {status} ({justification}).
+{problems}
+Check each problem with your tools in this repository. Where the evidence shows the judge is right, change your
+verdict; where it shows the judge is wrong, keep it and say why in a claim with citations. Then submit."""
+
+
+def revise(ctx: CaseContext, advisory_id: str, verdict: dict, report: dict, tier: str | None = None) -> dict | None:
+    """Vera answers the judge's problems with her tools and resubmits (the critic still applies)."""
+    task = TASK.format(
+        repo=ctx.repo_label,
+        advisory=advisory_id,
+        package=ctx.package,
+        ecosystem=ctx.ecosystem,
+        version=ctx.version or "unknown",
+    ) + REVISE_TASK.format(
+        status=verdict["status"],
+        justification=verdict["justification"],
+        problems="\n".join(f"- {p}" for p in report.get("problems") or []),
+    )
+    events.emit(
+        "handoff",
+        f"Vera answers the judge's {len(report.get('problems') or [])} points on {advisory_id}.",
+        agent="vera",
+    )
+    out = run_agent(
+        "vera",
+        VERA,
+        task,
+        tools_for(ctx),
+        Verdict,
+        evidence=ctx.evidence,
+        max_steps=12,
+        tier=tier,
+        submit_description="Submit the verdict with conditions, claims and citations.",
+        critic=make_critic(ctx),
+    )
+    if not out.ok or not out.answer:
+        return None
+    v = out.answer
+    claims, rate = check_all(v["claims"], ctx.evidence)
+    v["claims"], v["citation_validity"] = claims, round(rate, 3)
+    v["unsupported_claims"] = sum(1 for c in claims if not c["supported"])
+    v["models"] = sorted(set(verdict.get("models") or []) | set(out.models))
+    for k in ("lessons_used",):
+        if k in verdict:
+            v[k] = verdict[k]
+    if v.get("_unresolved"):
+        v["confidence"] = min(float(v.get("confidence") or 0), 0.5)
+    return v
+
+
+def judged(ctx: CaseContext, advisory_id: str, verdict: dict, tier: str | None = None) -> dict:
+    """The judge checks the verdict; if it does not hold, Vera answers the problems and may revise."""
+    from . import judge as judge_mod
+
+    report = judge_mod.judge(ctx, advisory_id, verdict)
+    if report is None:
+        return verdict
+    record = {k: report[k] for k in ("score", "holds", "problems", "model")}
+    if report["holds"] or not report.get("problems"):
+        record["outcome"] = "holds"
+        verdict["judge"] = record
+        events.emit(
+            "reflect", f"The judge ({report['model']}) finds the verdict holds ({report['score']}/10).", agent="vera"
+        )
+        return verdict
+    events.emit(
+        "reflect",
+        f"The judge ({report['model']}, {report['score']}/10) raises: " + "; ".join(report["problems"][:3]),
+        agent="vera",
+    )
+    revised = revise(ctx, advisory_id, verdict, report, tier)
+    if revised is None:
+        record["outcome"] = "not revised (no answer)"
+        verdict["judge"] = record
+        return verdict
+    changed = (revised["status"], revised["justification"]) != (verdict["status"], verdict["justification"])
+    record["outcome"] = "revised" if changed else "kept after checking"
+    record["was"] = f"{verdict['status']} ({verdict['justification']})"
+    revised["judge"] = record
+    events.emit(
+        "reflect",
+        f"After checking the judge's points: {revised['status'].replace('_', ' ')} ({revised['justification'].replace('_', ' ')})"
+        + ("" if changed else ", unchanged")
+        + ".",
+        agent="vera",
+    )
+    return revised
 
 
 # ---------- a jury of independent minds, for the cases Vera is unsure of ----------

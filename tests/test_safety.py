@@ -912,3 +912,53 @@ def test_not_reachable_needs_a_search_behind_it(tmp_path):
     assert "not evidence" in critic(v)  # nothing was searched yet
     ctx.searched.append("grep:urlopen(")
     assert vera.make_critic(ctx)(v) is None  # a search for the named function was run
+
+
+def test_the_judge_sees_cited_lines_and_searches_and_never_decides_alone(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from langchain_core.messages import AIMessage
+
+    from guard import llm
+    from guard.agents import judge
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(
+        id="GHSA-x", summary="parser bug", vulnerable_functions=["urlopen"], details="", cwes=[]
+    )
+    ctx.evidence.add_lines("app.py", {1: "import requests"})
+    ctx.searched = ["grep:urlopen"]
+    verdict = {
+        "status": "not_affected",
+        "justification": "code_not_reachable",
+        "confidence": 0.8,
+        "how_used": "imports but never calls it",
+        "conditions": [{"condition": "calls urlopen", "met": "no", "citations": ["app.py:1"]}],
+        "claims": [{"text": "only imported", "citations": ["app.py:1", "app.py:99"]}],
+    }
+    text = judge.case_file(ctx, "GHSA-x", verdict)
+    assert "app.py:1: import requests" in text and "grep:urlopen" in text
+    assert "app.py:99: (line not in what the analyst read)" in text
+
+    reply = '{"version":2,"reachability":1,"conditions":2,"evidence":2,"reason_fit":2,"holds":false,"problems":["grep for urlopen( calls in src/"]}'
+
+    class Fake:
+        def invoke(self, messages):
+            return AIMessage(reply)
+
+    monkeypatch.setattr(llm, "make", lambda *a, **k: Fake())
+    monkeypatch.setattr(llm, "record", lambda *a, **k: None)
+    report = judge.judge(ctx, "GHSA-x", verdict)
+    assert report["holds"] is False and report["score"] == 9 and report["problems"]
+    # the judge's problems go back to Vera; her checked answer is what counts
+    monkeypatch.setattr(vera, "revise", lambda ctx, adv, v, rep, tier=None: {**v, "confidence": 0.9})
+    out = vera.judged(ctx, "GHSA-x", dict(verdict))
+    assert out["status"] == "not_affected" and out["judge"]["outcome"] == "kept after checking"
+    monkeypatch.setattr(
+        vera, "revise", lambda ctx, adv, v, rep, tier=None: {**v, "status": "affected", "justification": "vulnerable"}
+    )
+    out = vera.judged(ctx, "GHSA-x", dict(verdict))
+    assert out["status"] == "affected" and out["judge"]["outcome"] == "revised"
+    # the judge's model unavailable: the verdict goes on unchanged
+    monkeypatch.setattr(llm, "make", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("413 too large")))
+    assert vera.judged(ctx, "GHSA-x", dict(verdict))["status"] == "not_affected"

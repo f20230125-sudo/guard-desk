@@ -43,6 +43,8 @@ def _go_env() -> dict[str, str]:
     env.setdefault("GOMODCACHE", f"{gopath}/pkg/mod")
     env.setdefault("GOCACHE", f"{gopath}/cache")
     env["GOTOOLCHAIN"] = "local"  # never download another toolchain
+    # Server projects (Kubernetes, Cilium, Istio, Moby) build for Linux only: analyse them as deployed
+    env["GOOS"] = os.environ.get("GUARD_GOOS", "linux")
     env["GOFLAGS"] = "-mod=mod"
     go_bin = "C:/Program Files/Go/bin"
     if os.name == "nt" and Path(go_bin).exists():
