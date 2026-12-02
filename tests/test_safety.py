@@ -703,3 +703,31 @@ def test_a_pinned_run_ignores_cached_answers_from_other_models(monkeypatch, tmp_
     assert r.model == "gemini-3.5-flash-lite" and r.message.content == "fresh"
     monkeypatch.delenv("GUARD_ONLY_MODEL")
     assert llm.invoke("vera", [HumanMessage("hi")]).message.content == "old"
+
+
+def test_sign_in_locks_after_ten_wrong_passcodes_and_sign_out_revokes(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from guard.api import app as api
+
+    monkeypatch.setenv("OWNER_PASSCODE", "pc-test")
+    monkeypatch.setenv("SESSION_SECRET", "s-test")
+    monkeypatch.setattr(api.time, "sleep", lambda s: None)
+    reset_settings()
+    c = TestClient(api.app, base_url="https://testserver")
+    assert c.post("/api/login", json={"passcode": "pc-test"}).json() == {"owner": True}
+    old_cookie = c.cookies.get(api.COOKIE)
+    assert ".v0." in old_cookie
+    # a visitor's sign-out does not end the owner's session
+    visitor = TestClient(api.app, base_url="https://testserver")
+    visitor.post("/api/logout")
+    assert c.get("/api/me").json()["owner"] is True
+    # the owner's sign-out ends every session, this cookie included
+    c.post("/api/logout")
+    c.cookies.set(api.COOKIE, old_cookie)
+    assert c.get("/api/me").json()["owner"] is False
+    # ten wrong passcodes from one address lock sign-in, even for the right one
+    for _ in range(10):
+        assert c.post("/api/login", json={"passcode": "nope"}).status_code == 401
+    assert c.post("/api/login", json={"passcode": "pc-test"}).status_code == 429
+    reset_settings()
