@@ -425,6 +425,8 @@ The verdicts, precisely:
   code_not_present.
 - requires_configuration: the vulnerable path is reachable only with a non-default option, flag or
   setting that this project does not turn on (look in its configuration and in how it calls the package).
+  It is for an option the project or its users can switch on; a library feature the project never wires up
+  anywhere (no setting of the project enables it) is code_not_reachable.
 - requires_environment: the trigger needs a runtime, platform or deployment the project does not set up.
 
 If case_brief says the sources disagree, say so in a claim and work with the stricter reading.
@@ -446,6 +448,8 @@ denial-of-service bug in a server component the project itself runs on its norma
 local processes talk to it, unless the advisory requires an outside attacker.
 Go: an advisory names a package path inside a module (golang.org/x/net/html is in the module golang.org/x/net).
 The module in go.mod is what is installed; check imports of the package path itself before deciding.
+A Go pseudo-version (v0.3.1-0.20221206200815-1e63c2f08a10) names one commit by date and hash: compare it with the
+fix commit in fix_changes. A pseudo-version at or after the fix is patched, even if it sorts below the first fixed release.
 Java: compare versions by Maven's rules (4.3.11.Final is below 5.4.23.Final); trust installed_version_in_affected_range
 in case_brief. A multi-module build can pin a library at several versions; one vulnerable module is enough.
 If case_brief names a workaround (for example a minimum version of a sub-dependency), check whether the

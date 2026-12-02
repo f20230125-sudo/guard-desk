@@ -43,5 +43,25 @@
  "labstack-echo-fdacff0-CVE-2020-26160": {
   "settled_by": "The flaw is in jwt-go's audience check (VerifyAudience with a list-valued aud claim). Echo's JWT middleware parses tokens and checks the signature with jwt-go but never verifies the audience.",
   "mistake": "Answered vulnerable because Echo's middleware imports and uses jwt-go. Importing and using a package is not reaching its vulnerable function; check whether the specific function the advisory names (here the audience check) is ever called."
+ },
+ "cilium-cilium-1228cbc-CVE-2026-35469": {
+  "settled_by": "spdystream arrives through client-go's SPDY streaming (port-forward / exec). A client parses the frames the remote side sends, and at this commit Cilium's own code uses that streaming on its normal path, so the vulnerable parser runs.",
+  "mistake": "Answered code_not_reachable on the view that only a server accepting SPDY connections parses inbound frames, and that an indirect dependency is not used. A client parses inbound frames too, and an indirect dependency is reached when the project calls the library (client-go) that runs it. Check whether the project's own code calls that library path."
+ },
+ "kubernetes-kubernetes-6d4b94f-CVE-2022-41717": {
+  "settled_by": "go.mod pins golang.org/x/net at the pseudo-version 0.3.1-0.20221206200815-1e63c2f08a10, which names the commit that fixed the HTTP/2 header-cache bug, so the code Kubernetes builds is already patched.",
+  "mistake": "Answered vulnerable because the pseudo-version sorts below the first fixed release (0.4.0). A Go pseudo-version (vX.Y.Z-0.<timestamp>-<commit>) names one commit: compare its date and commit with the advisory's fix commit; at or after the fix, the vulnerable code is not present."
+ },
+ "quarkusio-quarkus-5c7a469-CVE-2024-1300": {
+  "settled_by": "The Vert.x leak needs TLS with SNI on a TCP server. Quarkus turns SNI on only when the application's configuration asks for it (HttpServerOptionsUtils sets it from a setting that is off by default).",
+  "mistake": "Answered vulnerable after finding the code that can enable SNI. When the project offers the vulnerable feature as an option that is off by default, the answer is requires_configuration, unless the project itself turns it on."
+ },
+ "apache-pulsar-5e6e6ce-CVE-2023-2976": {
+  "settled_by": "Guava is declared (managed by the root pom) and used throughout Pulsar, but nothing uses FileBackedOutputStream, the class the flaw is in.",
+  "mistake": "Answered code_not_present because the Maven build was not read and Guava looked absent. The package is installed and widely used; only the vulnerable class is unused, so it is code_not_reachable."
+ },
+ "apache-dubbo-1d1bb26-CVE-2023-6378": {
+  "settled_by": "The flaw is in logback's receiver components (serialized logging events from the network). Dubbo declares logback only in its BOM and tests and never sets up a receiver; no Dubbo setting enables one.",
+  "mistake": "Answered requires_configuration. requires_configuration is for an option the project offers that is off by default; a library feature the project never wires up anywhere (here a logback receiver) is code_not_reachable."
  }
 }
