@@ -788,3 +788,28 @@ def test_sign_in_locks_after_ten_wrong_passcodes_and_sign_out_revokes(monkeypatc
         assert c.post("/api/login", json={"passcode": "nope"}).status_code == 401
     assert c.post("/api/login", json={"passcode": "pc-test"}).status_code == 429
     reset_settings()
+
+
+def test_critic_puts_govulncheck_to_vera(tmp_path):
+    from types import SimpleNamespace
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(details="", cwes=[], vulnerable_functions=[])
+    ctx.govuln = {
+        "available": True,
+        "level": "imported",
+        "meaning": "A vulnerable package is imported, but no call path.",
+    }
+    critic = vera.make_critic(ctx)
+    calls = {"condition": "the middleware parses tokens", "met": "yes", "citations": ["app.py:1"]}
+    assert "govulncheck" in critic(_verdict("affected", "vulnerable", [calls]))
+    assert critic(_verdict("affected", "vulnerable", [calls])) is None  # asked once; a person sees the disagreement
+
+    ctx.govuln = {
+        "available": True,
+        "level": "called",
+        "call_paths": [{"vulnerable_symbol": "x/net/http2.Error", "called_from": [{"cite": "app.py:1"}]}],
+    }
+    critic = vera.make_critic(ctx)
+    no = {"condition": "the server never parses frames", "met": "no", "citations": ["app.py:1"]}
+    assert "call path" in critic(_verdict("not_affected", "code_not_reachable", [no]))

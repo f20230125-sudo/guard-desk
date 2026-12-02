@@ -21,7 +21,7 @@ from ..rag import corpus
 from ..rag.cite import Evidence, check_all
 from ..rag.kb import kb
 from ..rag.store import Index
-from ..tools import advisories, http, manifests, reach, registry
+from ..tools import advisories, govuln, http, manifests, reach, registry
 from ..tools.advisories import Advisory
 from ..tools.codesearch import Workspace
 from ..tools.versions import in_osv_range
@@ -80,6 +80,7 @@ class CaseContext:
     index: Index | None = None
     symbols: dict[str, list[str]] = field(default_factory=dict)
     advisory_error: str | None = None
+    govuln: dict | None = None  # govulncheck's answer for this advisory (Go only)
 
 
 def resolve_advisory(advisory_id: str) -> Advisory:
@@ -217,7 +218,39 @@ def build_context(
         agent="vera",
         data={"chunks": len(chunks), "dense": ctx.index.dense},
     )
+    if ecosystem == "Go" and os.environ.get("GUARD_GOVULN", "1") != "0":
+        ctx.govuln = go_call_graph_for(ctx, advisory_id)
+        g = ctx.govuln
+        events.emit(
+            "tool",
+            f"govulncheck: {g.get('meaning') or g.get('why')}",
+            agent="vera",
+            data={"govulncheck": {k: g.get(k) for k in ("available", "level", "go_ids")}},
+        )
     return ctx
+
+
+def go_call_graph_for(ctx: CaseContext, advisory_id: str) -> dict:
+    """govulncheck over the repository (cached), narrowed to this advisory; its call sites become evidence."""
+    ws = ctx.workspace
+    ids = {advisory_id}
+    if ctx.advisory:
+        ids |= {ctx.advisory.id, *ctx.advisory.aliases}
+    module = None
+    gomod = ws.root / "go.mod"
+    if gomod.exists():
+        m = re.search(r"^module\s+(\S+)", gomod.read_text(encoding="utf-8", errors="replace"), re.M)
+        module = m.group(1) if m else None
+    out = govuln.verdict_for(govuln.scan(ws.root, ctx.repo_label), ids, module)
+    for chain in out.get("call_paths") or []:
+        for frame in chain["called_from"]:
+            path, _, line = frame["cite"].rpartition(":")
+            try:
+                text = ws._lines(path)[int(line) - 1]
+            except (OSError, IndexError, ValueError, FileNotFoundError):
+                continue
+            ctx.evidence.add_lines(path, {int(line): text})
+    return out
 
 
 def tools_for(ctx: CaseContext) -> list:
@@ -382,13 +415,23 @@ def tools_for(ctx: CaseContext) -> list:
             )
         return json.dumps(out, indent=1)
 
+    def go_call_graph() -> str:
+        """Go only: govulncheck, the Go team's call-graph analysis of this module, for this advisory. It says whether
+        a vulnerable function is called (with the call path into this repository's code, citable as path:line), a
+        vulnerable package is only imported, or the module is only required. It cannot see calls made through
+        reflection, plugins or code generated at build time."""
+        g = ctx.govuln or {"available": False, "why": "not a Go repository"}
+        return json.dumps(g, indent=1)
+
     def repository_overview() -> str:
         """Layout of the repository: top folders, file types, configuration files."""
         return json.dumps(ws.overview(), indent=1)
 
+    go_only = (go_call_graph,) if ctx.ecosystem == "Go" and ctx.govuln and ctx.govuln.get("available") else ()
     return [
         make_tool(f)
         for f in (
+            *go_only,
             case_brief,
             fix_changes,
             search_evidence,
@@ -454,7 +497,8 @@ Importing or using a package is not the same as reaching its vulnerable code: fi
 feature the advisory names (a parser, a verifier, a server handler) and check that the project calls it. A crash or
 denial-of-service bug in a server component the project itself runs on its normal path is reached even when only
 local processes talk to it, unless the advisory requires an outside attacker.
-Go: an advisory names a package path inside a module (golang.org/x/net/html is in the module golang.org/x/net).
+Go: go_call_graph runs govulncheck, the Go team's own call-graph analysis; use it first for any Go case and cite
+the call path it gives. Go: an advisory names a package path inside a module (golang.org/x/net/html is in the module golang.org/x/net).
 The module in go.mod is what is installed; check imports of the package path itself before deciding.
 A Go pseudo-version (v0.3.1-0.20221206200815-1e63c2f08a10) names one commit by date and hash: compare it with the
 fix commit in fix_changes. A pseudo-version at or after the fix is patched, even if it sorts below the first fixed release.
@@ -630,6 +674,7 @@ def make_critic(ctx: CaseContext):
     named_list, named_from = vulnerable_names(ctx)
     named = set(named_list)
     asked_about_fix = [False]
+    asked_go = [False]  # govulncheck's call graph is put to Vera once
 
     def critic(verdict: dict) -> str | None:
         conds = verdict.get("conditions") or []
@@ -674,6 +719,15 @@ def make_critic(ctx: CaseContext):
                     "find where the repository's own code reaches the vulnerable function or feature (directly, or through a "
                     "framework call that runs it) and cite path:line. If nothing reaches it, the answer is not_affected."
                 )
+            g = ctx.govuln or {}
+            if g.get("available") and g.get("level") in ("imported", "required", "none") and not asked_go[0]:
+                asked_go[0] = True
+                return (
+                    f"govulncheck (the Go team's call-graph analysis of this module) says: {g['meaning']} Unless you can "
+                    "show a path it cannot see (reflection, plugins, generated code), with path:line, the vulnerable code "
+                    "is not reached here: answer not_affected with code_not_reachable (or code_not_present if the module "
+                    "is not required at an affected version)."
+                )
             reached = any(
                 c["met"] == "yes" and _code_cites(c) and any(n.lower() in c["condition"].lower() for n in named)
                 for c in conds
@@ -696,6 +750,21 @@ def make_critic(ctx: CaseContext):
             return None
         if verdict["justification"] == "vulnerable":
             return "A not_affected verdict needs a reason other than 'vulnerable'."
+        g = ctx.govuln or {}
+        if (
+            g.get("available")
+            and g.get("level") == "called"
+            and verdict["justification"] in ("code_not_reachable", "code_not_present")
+            and not asked_go[0]
+        ):
+            asked_go[0] = True
+            path = (g.get("call_paths") or [{}])[0]
+            return (
+                f"govulncheck found a call path to {path.get('vulnerable_symbol', 'a vulnerable function')} from this "
+                f"repository's code: {json.dumps(path.get('called_from', []))[:400]}. Read those call sites. If that path "
+                "runs on the project's normal use, the answer is affected (vulnerable); if it needs a setting or a "
+                "runtime the project does not have, it is requires_configuration or requires_environment."
+            )
         if verdict["justification"] == "code_not_present" and declared:
             return (
                 f"{ctx.package} is declared in this repository's manifests (see dependency_declarations), so the package is present. "

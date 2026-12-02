@@ -1,5 +1,7 @@
 """Java (Maven, Gradle) and Go support: manifests, Maven versions, imports and reachability."""
 
+import json
+
 from guard.tools import manifests, reach
 from guard.tools.codesearch import Workspace, java_packages
 from guard.tools.versions import MavenVersion, in_osv_range, parse
@@ -279,3 +281,62 @@ def test_an_imported_bom_sets_its_groups_versions():
 def test_java_packages_that_differ_from_the_group():
     assert java_packages("com.graphql-java:graphql-java") == ["graphql"]
     assert java_packages("at.yawk.lz4:lz4-java") == ["net.jpountz"]
+
+
+GOVULN_OUT = "\n".join(
+    json.dumps(o)
+    for o in [
+        {"config": {"scanner_name": "govulncheck"}},
+        {"osv": {"id": "GO-2020-0017", "aliases": ["CVE-2020-26160", "GHSA-w73w-5m7g-f7qc"]}},
+        {"osv": {"id": "GO-2026-6603", "aliases": ["CVE-2026-1"]}},
+        {"finding": {"osv": "GO-2020-0017", "trace": [{"module": "github.com/dgrijalva/jwt-go"}]}},
+        {
+            "finding": {
+                "osv": "GO-2020-0017",
+                "trace": [{"module": "github.com/dgrijalva/jwt-go", "package": "github.com/dgrijalva/jwt-go"}],
+            }
+        },
+        {
+            "finding": {
+                "osv": "GO-2026-6603",
+                "trace": [
+                    {
+                        "module": "golang.org/x/net",
+                        "package": "golang.org/x/net/http2",
+                        "function": "Error",
+                        "receiver": "GoAwayError",
+                    },
+                    {
+                        "module": "github.com/labstack/echo/v4",
+                        "package": "github.com/labstack/echo/v4",
+                        "function": "DefaultHTTPErrorHandler",
+                        "receiver": "*Echo",
+                        "position": {"filename": "echo.go", "line": 372},
+                    },
+                ],
+            }
+        },
+    ]
+)
+
+
+def test_govulncheck_levels():
+    import json as _json  # noqa: F401
+
+    from guard.tools import govuln
+
+    objs = govuln._parse(GOVULN_OUT)
+    result = {
+        "ok": True,
+        "osv": {o["osv"]["id"]: o["osv"]["aliases"] for o in objs if "osv" in o},
+        "findings": [o["finding"] for o in objs if "finding" in o],
+    }
+    imported = govuln.verdict_for(result, {"CVE-2020-26160"}, "github.com/labstack/echo/v4")
+    assert imported["level"] == "imported" and imported["go_ids"] == ["GO-2020-0017"]
+    called = govuln.verdict_for(result, {"CVE-2026-1"}, "github.com/labstack/echo/v4")
+    assert called["level"] == "called"
+    assert called["call_paths"][0]["called_from"] == [
+        {"function": "*Echo.DefaultHTTPErrorHandler", "cite": "echo.go:372"}
+    ]
+    assert govuln.verdict_for(result, {"CVE-1999-0001"}, None)["level"] == "none"
+    assert govuln.verdict_for({"ok": False, "error": "no go"}, {"x"})["available"] is False
