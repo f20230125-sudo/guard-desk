@@ -81,6 +81,7 @@ class CaseContext:
     symbols: dict[str, list[str]] = field(default_factory=dict)
     advisory_error: str | None = None
     govuln: dict | None = None  # govulncheck's answer for this advisory (Go only)
+    searched: list[str] = field(default_factory=list)  # the searches this investigation ran (for the critic)
 
 
 def resolve_advisory(advisory_id: str) -> Advisory:
@@ -320,6 +321,7 @@ def tools_for(ctx: CaseContext) -> list:
 
     def grep(pattern: str, regex: bool = False, glob: str = "") -> str:
         """Search the repository's files for text (or a regular expression). Returns path:line hits with a line of context."""
+        ctx.searched.append(f"grep:{pattern}")
         hits = ws.grep(pattern, regex=regex, glob=glob or None, max_hits=30)
         for h in hits:
             ev.add_lines(h.path, {h.line: h.text})
@@ -337,6 +339,7 @@ def tools_for(ctx: CaseContext) -> list:
 
     def find_imports() -> str:
         """Where the repository's own code imports the affected package."""
+        ctx.searched.append("find_imports")
         hits = ws.imports_of(ctx.ecosystem, ctx.package)
         for h in hits:
             ev.add_lines(h.path, {h.line: h.text})
@@ -395,6 +398,7 @@ def tools_for(ctx: CaseContext) -> list:
         import the affected package, following the project's own imports, with the chain of files; and where the
         code calls the functions the advisory names. Pass also_packages (comma-separated names, e.g. a framework
         who_uses found) to include files that import those. Use it before deciding code_not_reachable or affected."""
+        ctx.searched.append("reachability")
         users = []
         for name in [ctx.package, *[x.strip() for x in also_packages.split(",") if x.strip()]][:5]:
             for h in ws.imports_of(ctx.ecosystem, name, max_hits=40):
@@ -420,6 +424,7 @@ def tools_for(ctx: CaseContext) -> list:
         a vulnerable function is called (with the call path into this repository's code, citable as path:line), a
         vulnerable package is only imported, or the module is only required. It cannot see calls made through
         reflection, plugins or code generated at build time."""
+        ctx.searched.append("go_call_graph")
         g = ctx.govuln or {"available": False, "why": "not a Go repository"}
         return json.dumps(g, indent=1)
 
@@ -675,6 +680,19 @@ def make_critic(ctx: CaseContext):
     named = set(named_list)
     asked_about_fix = [False]
     asked_go = [False]  # govulncheck's call graph is put to Vera once
+    asked_absence = [False]
+
+    def looked_for_it() -> bool:
+        """Did this investigation run a search that could show the vulnerable code is reached?"""
+        short = (ctx.package or "").split("/")[-1].split(":")[-1].lower()
+        for s in ctx.searched:
+            if s in ("reachability", "go_call_graph", "find_imports"):
+                return True
+            if s.startswith("grep:"):
+                pat = s[5:].lower()
+                if (short and short in pat) or any(n.lower() in pat for n in named_list):
+                    return True
+        return False
 
     def critic(verdict: dict) -> str | None:
         conds = verdict.get("conditions") or []
@@ -765,6 +783,14 @@ def make_critic(ctx: CaseContext):
                 "runs on the project's normal use, the answer is affected (vulnerable); if it needs a setting or a "
                 "runtime the project does not have, it is requires_configuration or requires_environment."
             )
+        if verdict["justification"] == "code_not_reachable" and not looked_for_it() and not asked_absence[0]:
+            asked_absence[0] = True
+            names = ", ".join(named_list[:5]) or ctx.package
+            return (
+                "You say the vulnerable code is not reached, but this investigation never searched for it: not finding "
+                f"something you did not look for is not evidence that it is absent. Run reachability (or go_call_graph for "
+                f"Go), or grep for {names}, and cite what the search shows."
+            )
         if verdict["justification"] == "code_not_present" and declared:
             return (
                 f"{ctx.package} is declared in this repository's manifests (see dependency_declarations), so the package is present. "
@@ -812,6 +838,7 @@ def analyse(
         ecosystem=ctx.ecosystem,
         version=ctx.version or "unknown",
     )
+    ctx.searched = []
     past = recall(ctx, advisory_id, exclude_lessons)
     if past:
         task += lessons.as_prompt(past)  # starts with a blank line
@@ -985,6 +1012,7 @@ def independent_analysis(ctx: CaseContext, advisory_id: str, tier: str | None = 
     events.emit(
         "handoff", f"A second, independent investigation of {advisory_id}, starting from the fix.", agent="vera"
     )
+    ctx.searched = []
     out = run_agent(
         "vera",
         VERA,

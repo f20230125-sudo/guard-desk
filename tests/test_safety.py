@@ -899,3 +899,16 @@ def test_the_jury_settles_by_agreement_or_by_evidence(tmp_path, monkeypatch):
     monkeypatch.setattr(vera, "peer_review", lambda ctx, adv, v, tier=None: {**v, "reviewed": True})
     out = vera.jury(ctx, "GHSA-x", dict(first))
     assert out.get("reviewed") and out["jury"]["outcome"] == "tie, reviewed"
+
+
+def test_not_reachable_needs_a_search_behind_it(tmp_path):
+    from types import SimpleNamespace
+
+    ctx = _ctx(tmp_path, True)
+    ctx.advisory = SimpleNamespace(details="", cwes=[], vulnerable_functions=["urllib3.PoolManager.urlopen"])
+    critic = vera.make_critic(ctx)
+    no = {"condition": "the app never calls urlopen", "met": "no", "citations": ["app.py:1"]}
+    v = _verdict("not_affected", "code_not_reachable", [no])
+    assert "not evidence" in critic(v)  # nothing was searched yet
+    ctx.searched.append("grep:urlopen(")
+    assert vera.make_critic(ctx)(v) is None  # a search for the named function was run
