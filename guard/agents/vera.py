@@ -845,11 +845,184 @@ def analyse(
         if verdict.get("_unresolved"):
             verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
             verdict.setdefault("open_questions", []).append(f"Needs a person's look: {verdict['_unresolved']}")
+        if os.environ.get("GUARD_SECOND_OPINION", "1") != "0" and needs_review(verdict):
+            verdict = peer_review(ctx, advisory_id, verdict, tier)
+        if os.environ.get("GUARD_REFEREE", "1") != "0" and verdict["status"] == "not_affected":
+            verdict = refine_justification(ctx, verdict, past, tier)
+        rate = float(verdict.get("citation_validity") or 0)
         line = f"Verdict on {advisory_id}: {verdict['status'].replace('_', ' ')} ({verdict['justification'].replace('_', ' ')}), confidence {verdict['confidence']:.2f}. Citations valid: {rate:.0%}."
         events.emit("verdict", line, agent="vera", data={"verdict": verdict})
     else:
         events.emit("error", f"Vera could not finish {advisory_id}: {out.error}", agent="vera")
     return out, verdict
+
+
+# ---------- a colleague's review, and a referee for the reason ----------
+
+
+class Review(BaseModel):
+    agrees: bool = Field(description="True if, after checking, the colleague's affected / not_affected holds up.")
+    status: Status = Field(description="Your own answer after checking the repository.")
+    justification: Justification = Field(description="vulnerable when affected; otherwise the reason it is not.")
+    reason: str = Field(description="Two to four sentences: what you checked and why you agree or disagree.")
+    claims: list[Claim] = Field(min_length=1, description="The facts your answer rests on, each with citations.")
+
+
+REVIEW_TASK = """Repository: {repo}
+Advisory: {advisory}
+Package: {package} ({ecosystem}), installed version: {version}
+
+A colleague analysed this case and concluded: {status} ({justification}), confidence {confidence:.2f}.
+Their account: {how_used}
+Their claims:
+{claims}
+
+Review it the way a senior security engineer reviews a junior's call: try to prove it wrong. Check the claim the
+verdict depends on most, with your own tools, in this repository. Look for what would overturn it: a call path to the
+vulnerable code they missed (or one they assumed that is not there), a setting that turns the feature on or off, an
+installed version they misread, a framework that runs the vulnerable code for the project. If you cannot overturn it
+with evidence, set agrees to true and give the same status. Cite path:line for every claim, as tool results show it."""
+
+
+def needs_review(verdict: dict) -> bool:
+    return (
+        float(verdict.get("confidence") or 0) < 0.7
+        or bool(verdict.get("_unresolved"))
+        or int(verdict.get("_critiques") or 0) >= 2
+    )
+
+
+def peer_review(ctx: CaseContext, advisory_id: str, verdict: dict, tier: str | None = None) -> dict:
+    """A second, adversarial look when Vera is unsure. Its answer replaces hers only if its evidence
+    holds up better (more claims that pass the citation check, and at least 80% of its citations valid)."""
+    claims = "\n".join(f"- {c.get('text', '')}" for c in (verdict.get("claims") or [])[:8])
+    task = REVIEW_TASK.format(
+        repo=ctx.repo_label,
+        advisory=advisory_id,
+        package=ctx.package,
+        ecosystem=ctx.ecosystem,
+        version=ctx.version or "unknown",
+        status=verdict["status"],
+        justification=verdict["justification"],
+        confidence=float(verdict.get("confidence") or 0),
+        how_used=verdict.get("how_used") or "",
+        claims=claims,
+    )
+    events.emit("handoff", f"A second look at {advisory_id}: a review tries to overturn the verdict.", agent="vera")
+    out = run_agent(
+        "vera",
+        VERA,
+        task,
+        tools_for(ctx),
+        Review,
+        evidence=ctx.evidence,
+        max_steps=10,
+        tier=tier,
+        submit_description="Submit your review.",
+        extra_system="You are reviewing a colleague's verdict. Be sceptical, and decide from evidence only.",
+    )
+    verdict.setdefault("models", [])
+    verdict["models"] = sorted(set(verdict["models"]) | set(out.models))
+    if not out.ok or not out.answer:
+        return verdict
+    rv = out.answer
+    rclaims, rrate = check_all(rv["claims"], ctx.evidence)
+    rv_status = rv["status"]
+    rv_just = (
+        "vulnerable"
+        if rv_status == "affected"
+        else (rv["justification"] if rv["justification"] != "vulnerable" else "code_not_reachable")
+    )
+    record = {"agrees": rv["agrees"], "status": rv_status, "justification": rv_just, "reason": rv["reason"]}
+    if rv["agrees"] or rv_status == verdict["status"]:
+        record["outcome"] = "kept"
+        verdict["review"] = record
+        events.emit("reflect", f"The review agrees: {verdict['status'].replace('_', ' ')}.", agent="vera")
+        return verdict
+    supported_review = sum(1 for c in rclaims if c["supported"])
+    supported_first = sum(1 for c in verdict.get("claims") or [] if c.get("supported"))
+    if supported_review > supported_first and rrate >= 0.8:
+        record["outcome"] = "overturned"
+        first = f"{verdict['status']} ({verdict['justification']})"
+        verdict.update(status=rv_status, justification=rv_just, how_used=rv["reason"], claims=rclaims)
+        verdict["confidence"] = 0.6
+        verdict["citation_validity"] = round(rrate, 3)
+        verdict.setdefault("open_questions", []).append(
+            f"The first analysis said {first}; a review overturned it: {rv['reason']}"
+        )
+        events.emit("reflect", f"The review overturned the verdict: now {rv_status.replace('_', ' ')}.", agent="vera")
+    else:
+        record["outcome"] = "kept, disputed"
+        verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
+        verdict.setdefault("open_questions", []).append(f"A review disagreed ({rv_status}): {rv['reason']}")
+        events.emit(
+            "reflect", "The review disagreed but its evidence was weaker; the verdict stands, flagged.", agent="vera"
+        )
+    verdict["review"] = record
+    return verdict
+
+
+NOT_AFFECTED = Literal["code_not_present", "code_not_reachable", "requires_configuration", "requires_environment"]
+
+
+class ReasonPick(BaseModel):
+    justification: NOT_AFFECTED = Field(description="The one category that fits the evidence.")
+    why: str = Field(description="One or two sentences.")
+
+
+REFEREE_TASK = """Pick the reason this repository is not affected, from the evidence a colleague gathered. You do not
+need tools: decide from the definitions and the evidence below.
+
+{definitions}
+
+Advisory: {advisory} in {package} ({ecosystem}), installed version: {version}
+{go}Their verdict: not affected, {justification}.
+Their account: {how_used}
+Conditions they checked:
+{conditions}
+{lessons}"""
+
+
+def _definitions() -> str:
+    start = TASK.index("- code_not_present:")
+    end = TASK.index("- requires_environment:")
+    end = TASK.index("\n", end) + 1
+    return "The reasons, precisely:\n" + TASK[start:end]
+
+
+def refine_justification(ctx: CaseContext, verdict: dict, past: list, tier: str | None = None) -> dict:
+    """One cheap call that re-picks the reason for a not-affected verdict. The status never changes."""
+    conds = "\n".join(
+        f"- {c.get('condition', '')}: met {c.get('met', '')}" for c in (verdict.get("conditions") or [])[:8]
+    )
+    g = ctx.govuln or {}
+    task = REFEREE_TASK.format(
+        definitions=_definitions(),
+        advisory=ctx.advisory.id if ctx.advisory else "",
+        package=ctx.package,
+        ecosystem=ctx.ecosystem,
+        version=ctx.version or "unknown",
+        go=f"govulncheck: {g['meaning']}\n" if g.get("available") and g.get("meaning") else "",
+        justification=verdict["justification"],
+        how_used=verdict.get("how_used") or "",
+        conditions=conds,
+        lessons=lessons.as_prompt(past),
+    )
+    out = run_agent("vera", VERA, task, [], ReasonPick, max_steps=2, tier=tier, submit_description="Submit the reason.")
+    verdict["models"] = sorted(set(verdict.get("models") or []) | set(out.models))
+    if out.ok and out.answer and out.answer["justification"] != verdict["justification"]:
+        verdict["referee"] = {
+            "from": verdict["justification"],
+            "to": out.answer["justification"],
+            "why": out.answer["why"],
+        }
+        events.emit(
+            "reflect",
+            f"Reason refined: {verdict['justification'].replace('_', ' ')} -> {out.answer['justification'].replace('_', ' ')}. {out.answer['why']}",
+            agent="vera",
+        )
+        verdict["justification"] = out.answer["justification"]
+    return verdict
 
 
 def save(path: Path, verdict: dict) -> None:

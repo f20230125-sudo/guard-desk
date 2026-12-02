@@ -813,3 +813,57 @@ def test_critic_puts_govulncheck_to_vera(tmp_path):
     critic = vera.make_critic(ctx)
     no = {"condition": "the server never parses frames", "met": "no", "citations": ["app.py:1"]}
     assert "call path" in critic(_verdict("not_affected", "code_not_reachable", [no]))
+
+
+def _review_ctx(tmp_path):
+    ctx = _ctx(tmp_path, True)
+    return ctx
+
+
+def _fake_run(answer):
+    from guard.agents.base import Outcome
+
+    return lambda *a, **k: Outcome(True, answer, 3, [], None, ["fake"], 0.1)
+
+
+def test_peer_review_only_overturns_with_stronger_evidence(tmp_path, monkeypatch):
+    first = {
+        "status": "affected",
+        "justification": "vulnerable",
+        "confidence": 0.5,
+        "how_used": "uses it",
+        "claims": [{"text": "a", "supported": True}],
+    }
+    assert vera.needs_review(first) and not vera.needs_review({**first, "confidence": 0.9})
+    review = {
+        "agrees": False,
+        "status": "not_affected",
+        "justification": "code_not_reachable",
+        "reason": "nothing calls it",
+        "claims": [{"text": "x", "citations": ["app.py:1"]}, {"text": "y", "citations": ["app.py:1"]}],
+    }
+    monkeypatch.setattr(vera, "run_agent", _fake_run(review))
+    # stronger evidence (2 supported claims against 1, all citations valid): overturned
+    monkeypatch.setattr(vera, "check_all", lambda claims, ev: ([{**c, "supported": True} for c in claims], 1.0))
+    out = vera.peer_review(_review_ctx(tmp_path), "GHSA-x", dict(first))
+    assert out["status"] == "not_affected" and out["review"]["outcome"] == "overturned" and out["confidence"] == 0.6
+    # weaker evidence: the verdict stands, flagged for a person
+    monkeypatch.setattr(vera, "check_all", lambda claims, ev: ([{**c, "supported": False} for c in claims], 0.0))
+    out = vera.peer_review(_review_ctx(tmp_path), "GHSA-x", dict(first))
+    assert out["status"] == "affected" and out["review"]["outcome"] == "kept, disputed" and out["confidence"] <= 0.5
+    # agreement changes nothing
+    monkeypatch.setattr(
+        vera, "run_agent", _fake_run({**review, "agrees": True, "status": "affected", "justification": "vulnerable"})
+    )
+    out = vera.peer_review(_review_ctx(tmp_path), "GHSA-x", dict(first))
+    assert out["status"] == "affected" and out["review"]["outcome"] == "kept"
+
+
+def test_the_referee_changes_only_the_reason(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        vera, "run_agent", _fake_run({"justification": "requires_configuration", "why": "SNI is opt-in"})
+    )
+    v = {"status": "not_affected", "justification": "code_not_reachable", "conditions": [], "how_used": ""}
+    out = vera.refine_justification(_review_ctx(tmp_path), dict(v), [])
+    assert out["status"] == "not_affected" and out["justification"] == "requires_configuration"
+    assert out["referee"] == {"from": "code_not_reachable", "to": "requires_configuration", "why": "SNI is opt-in"}
