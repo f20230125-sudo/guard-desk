@@ -26,7 +26,9 @@ type TrainRun = {
   justification_accuracy?: number;
   failed_runs?: number;
   by_language?: Record<string, { n: number; accuracy: number; f1: number; justification_accuracy: number }>;
+  cost?: Cost | null;
 };
+type Cost = { cases_measured: number; model_calls: number; calls_per_case: number; tokens: number; by_model: Record<string, number>; usd: number };
 type Training = {
   updated: string;
   split: { test: number; dev: number; test_by_language: Record<string, number>; rule: string; frozen: string };
@@ -37,10 +39,26 @@ type Training = {
     after_without_lessons: TrainRun;
     paired_before_after: { cases: number; fixed: number; broke: number } | null;
   };
+  dev_go_java?: { before: TrainRun; after: TrainRun };
   lessons: { count: number; from_mistakes: number; failure_analyses_written: number };
 };
 
 const pct = (x: number | null | undefined) => (x == null ? "-" : `${(x * 100).toFixed(1)}%`);
+const short = (label: string) => label.split(",")[0];
+const millions = (n: number) => `${(n / 1e6).toFixed(1)} million`;
+
+function CostLine({ name, c }: { name: string; c: Cost }) {
+  const models = Object.entries(c.by_model)
+    .sort((a, b) => b[1] - a[1])
+    .map(([m, n]) => `${m} ${n}`)
+    .join(", ");
+  return (
+    <li>
+      {name}: {c.model_calls} model calls over {c.cases_measured} cases (about {c.calls_per_case} a case), {millions(c.tokens)} tokens ({models}). Cost:
+      ${c.usd.toFixed(2)}.
+    </li>
+  );
+}
 
 function TrainingSection({ t }: { t: Training }) {
   const runs: TrainRun[] = [t.test.before, t.test.after, t.test.after_without_lessons];
@@ -50,10 +68,11 @@ function TrainingSection({ t }: { t: Training }) {
     <section tabIndex={0} aria-labelledby="training" className="panel overflow-x-auto p-5">
       <h2 id="training" className="eyebrow">Training: Go and Java, cases Vera had never seen</h2>
       <p className="mt-2 max-w-[80ch] text-sm leading-relaxed text-muted">
-        v3 was built on the 20 Python cases. The 55 Go and Java cases were split before any of them was run ({t.split.frozen}): {t.split.dev - 20} for
+        v3 was built on the 20 Python cases. The 55 Go and Java cases were split before any of them was run (on {t.split.frozen.split(" ")[0]}): {t.split.dev - 20} for
         tuning, {t.split.test} held out and run once at the end. Training here means better tools (Maven and Gradle builds, Go and Java imports and
-        entry points) and lessons: {t.lessons.count} past cases with a checked answer, {t.lessons.from_mistakes} of them written up from mistakes. No
-        lesson comes from a held-out case. The free models themselves are not retrained.
+        entry points, the Go team&apos;s call graph), lessons ({t.lessons.count} past cases with a checked answer, {t.lessons.from_mistakes} of them
+        written up from mistakes; none from a held-out case), and review: a judge on another model family, a second independent investigation when
+        Vera is unsure, and a referee for the reason. The free models themselves are not retrained.
       </p>
       <table className="mt-4 w-full min-w-[620px] text-sm">
         <thead className="text-left text-xs text-faint">
@@ -105,9 +124,26 @@ function TrainingSection({ t }: { t: Training }) {
       </table>
       {p && (
         <p className="mt-3 text-xs text-faint">
-          Case by case, v4 against v3 on the same {p.cases} cases: {p.fixed} that v3 got wrong are now right, {p.broke} that v3 got right are now
+          Case by case, {short(t.test.after.label)} against {short(t.test.before.label)} on the same {p.cases} cases: {p.fixed} that v3 got wrong are now right, {p.broke} that v3 got right are now
           wrong. With this few cases, read the difference as a direction, not a precise size.
         </p>
+      )}
+      {t.dev_go_java && !t.dev_go_java.before.pending && !t.dev_go_java.after.pending && (
+        <p className="mt-2 text-xs text-faint">
+          On the {t.dev_go_java.after.n} tuning cases (used while building, so not a fair score): {short(t.test.before.label)}{" "}
+          {pct(t.dev_go_java.before.status?.accuracy)} right, {short(t.dev_go_java.after.label)} {pct(t.dev_go_java.after.status?.accuracy)}; reason
+          right {pct(t.dev_go_java.before.justification_accuracy)} and {pct(t.dev_go_java.after.justification_accuracy)}. The same code run twice
+          can differ by a case or two.
+        </p>
+      )}
+      {(t.test.after.cost || t.dev_go_java?.after.cost) && (
+        <div className="mt-3 text-xs text-faint">
+          <p>What it cost, from the log of every model call (all on free tiers):</p>
+          <ul className="mt-1 list-disc pl-5">
+            {t.test.after.cost && <CostLine name={`${short(t.test.after.label)} on the held-out cases`} c={t.test.after.cost} />}
+            {t.dev_go_java?.after.cost && <CostLine name={`${short(t.dev_go_java.after.label)} on the tuning cases`} c={t.dev_go_java.after.cost} />}
+          </ul>
+        </div>
       )}
     </section>
   );

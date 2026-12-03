@@ -1,0 +1,145 @@
+{
+ "updated": "2026-12-03T11:53:39+00:00",
+ "split": {
+  "test": 35,
+  "dev": 40,
+  "test_by_language": {
+   "java": 16,
+   "go": 19
+  },
+  "rule": "Go and Java cases, stratified by language and expert category; about 36% dev (tuning), the rest test (held out, run once at the end). Python was used while building v1-v3, so it counts as dev.",
+  "frozen": "2026-12-01 (before any Go or Java run)",
+  "sha256_of_test_ids": "60ca265d1236e0ddc0d6034d02cb7ef05518aff65cb4d2cd06aa2f5ce13ec723"
+ },
+ "test": {
+  "version_matching": {
+   "accuracy": 0.2857142857142857,
+   "precision": 0.2857142857142857,
+   "recall": 1.0,
+   "f1": 0.4444444444444445,
+   "n": 35
+  },
+  "before": {
+   "tag": "vera-v3-gojava",
+   "label": "v3, before training (with the GitHub token fix)",
+   "n": 35,
+   "complete": true,
+   "status": {
+    "accuracy": 0.7714285714285715,
+    "precision": 0.75,
+    "recall": 0.3,
+    "f1": 0.4285714285714285,
+    "n": 35
+   },
+   "justification_accuracy": 0.5714285714285714,
+   "justification_macro_f1": 0.38360902255639096,
+   "failed_runs": 0,
+   "citation_validity_mean": 0.8404857142857143,
+   "by_language": {
+    "go": {
+     "n": 19,
+     "accuracy": 0.8421052631578947,
+     "f1": 0.4,
+     "justification_accuracy": 0.6842105263157895
+    },
+    "java": {
+     "n": 16,
+     "accuracy": 0.6875,
+     "f1": 0.4444444444444444,
+     "justification_accuracy": 0.4375
+    }
+   },
+   "cost": null
+  },
+  "after": {
+   "tag": "vera-v5-test",
+   "label": "v5, after training",
+   "pending": true
+  },
+  "after_without_lessons": {
+   "tag": "vera-v5-test-nolessons",
+   "label": "v5, with lessons switched off",
+   "pending": true
+  },
+  "paired_before_after": null
+ },
+ "dev_go_java": {
+  "before": {
+   "n": 20,
+   "complete": true,
+   "status": {
+    "accuracy": 0.75,
+    "precision": 0.5714285714285714,
+    "recall": 0.6666666666666666,
+    "f1": 0.6153846153846153,
+    "n": 20
+   },
+   "justification_accuracy": 0.55,
+   "justification_macro_f1": 0.4117408906882591,
+   "failed_runs": 0,
+   "citation_validity_mean": 0.9275,
+   "by_language": {
+    "go": {
+     "n": 11,
+     "accuracy": 0.6363636363636364,
+     "f1": 0.3333333333333333,
+     "justification_accuracy": 0.45454545454545453
+    },
+    "java": {
+     "n": 9,
+     "accuracy": 0.8888888888888888,
+     "f1": 0.8571428571428571,
+     "justification_accuracy": 0.6666666666666666
+    }
+   },
+   "cost": null
+  },
+  "after": {
+   "tag": "vera-v5-dev",
+   "label": "v5, after training",
+   "n": 20,
+   "complete": true,
+   "status": {
+    "accuracy": 0.8,
+    "precision": 0.6666666666666666,
+    "recall": 0.6666666666666666,
+    "f1": 0.6666666666666666,
+    "n": 20
+   },
+   "justification_accuracy": 0.75,
+   "justification_macro_f1": 0.7045454545454546,
+   "failed_runs": 0,
+   "citation_validity_mean": 0.81085,
+   "by_language": {
+    "go": {
+     "n": 11,
+     "accuracy": 0.7272727272727273,
+     "f1": 0.5714285714285715,
+     "justification_accuracy": 0.6363636363636364
+    },
+    "java": {
+     "n": 9,
+     "accuracy": 0.8888888888888888,
+     "f1": 0.8,
+     "justification_accuracy": 0.8888888888888888
+    }
+   },
+   "cost": {
+    "cases_measured": 20,
+    "model_calls": 362,
+    "calls_per_case": 18.1,
+    "tokens": 2009944,
+    "by_model": {
+     "gemini-3.5-flash-lite": 331,
+     "openai/gpt-oss-120b": 31
+    },
+    "usd": 0.0
+   }
+  }
+ },
+ "lessons": {
+  "count": 40,
+  "from_mistakes": 15,
+  "failure_analyses_written": 16
+ }
+}

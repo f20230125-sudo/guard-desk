@@ -141,7 +141,11 @@ def build(before: str, after: str | None, ablation: str | None, dev_after: str |
         },
         "dev_go_java": {
             "before": _score(b, dev_gojava) or {"pending": True},
-            "after": {"tag": dev_after, **(_score(da, dev_gojava) or {"pending": True})},
+            "after": {
+                "tag": dev_after,
+                "label": _label(dev_after, "after training"),
+                **(_score(da, dev_gojava) or {"pending": True}),
+            },
         },
         "lessons": {
             "count": len(lessons),
