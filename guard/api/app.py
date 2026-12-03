@@ -22,7 +22,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, insert, select, text, update
 
-from .. import __version__, auto, cases, db, events, heartbeat, memory, names, priority, recap, runner, talk
+from .. import __version__, auto, cases, db, events, heartbeat, llm, memory, names, priority, recap, runner, talk
 from ..agents.personas import ALL as PERSONAS
 from ..config import ROOT, settings
 from ..tools import github, http
@@ -362,6 +362,7 @@ def _floor_body() -> dict:
         ),
         "last_sweep": last_sweep[0] if last_sweep else None,
         "kev": priority.kev_status(),
+        "budget": {k: v for k, v in llm.budget().items() if k in ("left", "reserve", "resets_at")},
         "models": _model_health(),
         "activity": {
             **(act := _activity()),
@@ -593,6 +594,12 @@ def _visitor_gate(request: Request, thread_id: str | None) -> str | None:
             )
         ).all()
     now = db.now()
+    if not is_owner(request) and not llm.visitor_budget_ok():
+        raise HTTPException(
+            429,
+            "Today's free model budget is nearly used; what is left is kept for the scheduled checks. "
+            "Try again after 12:00 Dubai time (08:00 UTC), or watch a past run on the Floor.",
+        )
     busy = [f for f in fixes if f[1] == "running" and now - _aware(f[2]) < timedelta(minutes=20)]
     if busy:
         raise HTTPException(409, json.dumps({"message": "A fix is already running.", "thread_id": busy[0][0]}))
