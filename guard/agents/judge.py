@@ -25,6 +25,9 @@ from .. import events, llm
 
 JUDGE_MODEL = os.environ.get("GUARD_JUDGE_MODEL", "groq:openai/gpt-oss-120b")
 MAX_CHARS = 14000  # about 3,500 tokens: inside Groq's free per-minute token limit
+# The judge model reasons before it answers; at 900 the reasoning used up the budget and 13 of 33 replies on the
+# dev run were cut off (6 of 20 cases went unjudged). 2,500 plus the case file stays under 8,000 tokens a minute.
+JUDGE_MAX_TOKENS = 2500
 
 
 class JudgeReport(BaseModel):
@@ -122,11 +125,24 @@ def _json(text: str) -> dict:
     return json.loads(m.group(0))
 
 
+def _tidy(raw: dict) -> dict:
+    """Small slips a careful reader would forgive: more than four problems (keep the first four), a score
+    outside 0-2 (clamp it), problems given as one string."""
+    if isinstance(raw.get("problems"), str):
+        raw["problems"] = [raw["problems"]] if raw["problems"].strip() else []
+    if isinstance(raw.get("problems"), list):
+        raw["problems"] = [str(x) for x in raw["problems"] if str(x).strip()][:4]
+    for k in ("version", "reachability", "conditions", "evidence", "reason_fit"):
+        if isinstance(raw.get(k), (int, float)):
+            raw[k] = max(0, min(2, int(raw[k])))
+    return raw
+
+
 def _ask(provider: str, model: str, messages: list):
     """One request; a per-minute rate limit is waited out (up to twice), a daily one is not."""
     for _wait in range(3):
         try:
-            return llm.make(provider, model, max_tokens=900).invoke(messages)
+            return llm.make(provider, model, max_tokens=JUDGE_MAX_TOKENS).invoke(messages)
         except Exception as exc:
             text = str(exc)
             per_minute = "429" in text and (
@@ -158,7 +174,7 @@ def judge(ctx, advisory_id: str, verdict: dict) -> dict | None:
             return None
         llm.record("judge", provider, model, round((time.perf_counter() - t0) * 1000), llm.usage_of(msg))
         try:
-            report = JudgeReport.model_validate(_json(llm.text_of(msg))).model_dump()
+            report = JudgeReport.model_validate(_tidy(_json(llm.text_of(msg)))).model_dump()
             report["model"] = model
             report["score"] = sum(
                 report[k] for k in ("version", "reachability", "conditions", "evidence", "reason_fit")

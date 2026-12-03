@@ -61,7 +61,33 @@ def _score(rows: dict[str, dict], ids: list[str]) -> dict | None:
         "failed_runs": s["failed_runs"],
         "citation_validity_mean": s["citation_validity_mean"],
         "by_language": by_lang,
+        "cost": _cost(got),
     }
+
+
+def _cost(rows: list[dict]) -> dict | None:
+    """Measured from the model-call log of each case's run; every model is on a free tier, so dollars are 0."""
+    have = [r["cost"] for r in rows if r.get("cost")]
+    if not have:
+        return None
+    calls = sum(c["model_calls"] for c in have)
+    by_model: Counter = Counter()
+    for c in have:
+        by_model.update(c.get("by_model") or {})
+    return {
+        "cases_measured": len(have),
+        "model_calls": calls,
+        "calls_per_case": round(calls / len(have), 1),
+        "tokens": sum(c["tokens_in"] + c["tokens_out"] for c in have),
+        "by_model": dict(by_model),
+        "usd": 0.0,
+    }
+
+
+def _label(tag: str | None, what: str) -> str:
+    """'vera-v5-test' -> 'v5, after training'."""
+    v = next((x for x in (tag or "").split("-") if x[:1] == "v" and x[1:].isdigit()), None)
+    return f"{v}, {what}" if v else what
 
 
 def _paired(before: dict[str, dict], after: dict[str, dict], ids: list[str]) -> dict | None:
@@ -105,17 +131,17 @@ def build(before: str, after: str | None, ablation: str | None, dev_after: str |
                 "label": "v3, before training (with the GitHub token fix)",
                 **(_score(b, test) or {"pending": True}),
             },
-            "after": {"tag": after, "label": "v4, after training", **(_score(a, test) or {"pending": True})},
+            "after": {"tag": after, "label": _label(after, "after training"), **(_score(a, test) or {"pending": True})},
             "after_without_lessons": {
                 "tag": ablation,
-                "label": "v4 with lessons switched off",
+                "label": _label(ablation, "with lessons switched off"),
                 **(_score(ab, test) or {"pending": True}),
             },
             "paired_before_after": _paired(b, a, test),
         },
         "dev_go_java": {
             "before": _score(b, dev_gojava) or {"pending": True},
-            "after": _score(da, dev_gojava) or {"pending": True},
+            "after": {"tag": dev_after, **(_score(da, dev_gojava) or {"pending": True})},
         },
         "lessons": {
             "count": len(lessons),

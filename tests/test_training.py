@@ -41,7 +41,8 @@ def test_before_after_on_the_test_split_only(tmp_path, monkeypatch):
     assert out["test"]["paired_before_after"]["fixed"] == 1 and out["test"]["paired_before_after"]["broke"] == 0
     assert out["test"]["after_without_lessons"] == {
         "tag": None,
-        "label": "v4 with lessons switched off",
+        "label": "with lessons switched off",
         "pending": True,
     }
+    assert training._label("vera-v5-test", "after training") == "v5, after training"
     assert out["dev_go_java"]["before"]["n"] == 1

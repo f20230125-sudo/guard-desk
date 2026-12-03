@@ -1058,3 +1058,22 @@ def test_health_says_when_the_desk_is_degraded():
     h = c.get("/api/health").json()
     assert h["last_check"] and not any("scheduled" in p for p in h["problems"])
     assert h["budget"]["reserve"] == 80
+
+
+def test_the_judge_forgives_small_slips_in_its_reply():
+    from guard.agents import judge
+
+    raw = {
+        "version": 3,
+        "reachability": -1,
+        "conditions": 2,
+        "evidence": 1,
+        "reason_fit": 2,
+        "holds": False,
+        "problems": ["a", "b", "c", "d", "e", " "],
+    }
+    r = judge.JudgeReport.model_validate(judge._tidy(raw))
+    assert r.version == 2 and r.reachability == 0 and r.problems == ["a", "b", "c", "d"]
+    one = judge._tidy({"problems": "check the pom"})
+    assert one["problems"] == ["check the pom"]
+    assert judge.JUDGE_MAX_TOKENS >= 2000

@@ -20,6 +20,8 @@ import traceback
 from collections import Counter
 from pathlib import Path
 
+from sqlalchemy import func, select
+
 from .. import db, events
 from ..agents import vera
 from ..config import LOCAL, ROOT
@@ -80,6 +82,33 @@ def run_one(task: dict) -> dict:
     return row
 
 
+def model_cost(run_id: str) -> dict:
+    """What one case cost: model calls (cache hits not counted), tokens, and dollars (all free tiers: 0)."""
+    c = db.llm_calls.c
+    with db.tx() as conn:
+        n, failed, tin, tout = conn.execute(
+            select(
+                func.count(),
+                func.count(c.error),
+                func.coalesce(func.sum(c.tokens_in), 0),
+                func.coalesce(func.sum(c.tokens_out), 0),
+            ).where(c.run_id == run_id, c.cached.is_(False))
+        ).one()
+        by_model = dict(
+            conn.execute(
+                select(c.model, func.count()).where(c.run_id == run_id, c.cached.is_(False)).group_by(c.model)
+            ).all()
+        )
+    return {
+        "model_calls": int(n),
+        "failed_calls": int(failed),
+        "tokens_in": int(tin),
+        "tokens_out": int(tout),
+        "by_model": by_model,
+        "usd": 0.0,
+    }
+
+
 def _out_of_models(error: str | None) -> bool:
     e = (error or "").lower()
     return "model attempts failed" in e or "no model was free" in e or "no model could answer" in e
@@ -101,6 +130,8 @@ def run(lang: str | None, limit: int | None, tag: str, only: list[str] | None = 
         events.start_run("bench", f"VEX-Bench {t['task_id']}", agent="vera", where="local")
         try:
             row = run_one(t)
+            cur = events.current()
+            row["cost"] = model_cost(cur.run_id) if cur else None
             events.finish_run(
                 "done",
                 f"{row['pred_status']} ({row['pred_category']}); expert: {row['gold_status']} ({row['gold_category']}).",
