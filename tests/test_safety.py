@@ -957,8 +957,18 @@ def test_the_judge_sees_cited_lines_and_searches_and_never_decides_alone(tmp_pat
     monkeypatch.setattr(
         vera, "revise", lambda ctx, adv, v, rep, tier=None: {**v, "status": "affected", "justification": "vulnerable"}
     )
+    # a status flip prompted by the judge alone is not taken: kept, flagged, and left for the jury
+    out = vera.judged(ctx, "GHSA-x", dict(verdict))
+    assert out["status"] == "not_affected" and out["judge"]["outcome"] == "kept, judge disagreed"
+    assert out["confidence"] <= 0.5 and vera.needs_review(out) and "affected (vulnerable)" in out["open_questions"][-1]
+    monkeypatch.setattr(vera, "JUDGE_MAY_FLIP", True)
     out = vera.judged(ctx, "GHSA-x", dict(verdict))
     assert out["status"] == "affected" and out["judge"]["outcome"] == "revised"
+    monkeypatch.setattr(vera, "JUDGE_MAY_FLIP", False)
+    # the reason may still be sharpened within the same status
+    monkeypatch.setattr(vera, "revise", lambda ctx, adv, v, rep, tier=None: {**v, "justification": "code_not_present"})
+    out = vera.judged(ctx, "GHSA-x", dict(verdict))
+    assert out["justification"] == "code_not_present" and out["judge"]["outcome"] == "revised"
     # the judge's model unavailable: the verdict goes on unchanged
     monkeypatch.setattr(llm, "make", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("413 too large")))
     assert vera.judged(ctx, "GHSA-x", dict(verdict))["status"] == "not_affected"

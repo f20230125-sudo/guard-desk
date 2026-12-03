@@ -1007,6 +1007,9 @@ def peer_review(ctx: CaseContext, advisory_id: str, verdict: dict, tier: str | N
 
 # ---------- a judge on another model family, and Vera's revision ----------
 
+# Off by default: the judge's revision may change the reason, not affected <-> not affected (see judged()).
+JUDGE_MAY_FLIP = os.environ.get("GUARD_JUDGE_FLIP") == "1"
+
 REVISE_TASK = """
 An independent judge (a different model, who saw your verdict, the lines you cited and the searches you ran, but
 not the repository) raised these problems with your verdict: {status} ({justification}).
@@ -1085,9 +1088,25 @@ def judged(ctx: CaseContext, advisory_id: str, verdict: dict, tier: str | None =
         record["outcome"] = "not revised (no answer)"
         verdict["judge"] = record
         return verdict
+    record["was"] = f"{verdict['status']} ({verdict['justification']})"
+    if revised["status"] != verdict["status"] and not JUDGE_MAY_FLIP:
+        # The judge never saw the repository, and its points are mostly about evidence it could not see; a
+        # missing proof is not proof of the opposite (SCARVA's main failure). So the judge can sharpen the
+        # reason, but only an independent investigation (the jury) can change affected <-> not affected. On the
+        # dev cases, letting the judge flip the status fixed 1 and broke 2.
+        record["outcome"] = "kept, judge disagreed"
+        record["revision"] = f"{revised['status']} ({revised['justification']})"
+        verdict["confidence"] = min(float(verdict.get("confidence") or 0), 0.5)
+        verdict.setdefault("open_questions", []).append(
+            f"A judge on another model doubted this ({'; '.join(report['problems'][:2])}); rechecking with the "
+            f"tools gave {record['revision']}, but without independent evidence the status was not changed."
+        )
+        verdict["models"] = sorted(set(verdict.get("models") or []) | set(revised.get("models") or []))
+        verdict["judge"] = record
+        events.emit("reflect", "The judge disagreed on the status; kept, flagged for a person.", agent="vera")
+        return verdict
     changed = (revised["status"], revised["justification"]) != (verdict["status"], verdict["justification"])
     record["outcome"] = "revised" if changed else "kept after checking"
-    record["was"] = f"{verdict['status']} ({verdict['justification']})"
     revised["judge"] = record
     events.emit(
         "reflect",
