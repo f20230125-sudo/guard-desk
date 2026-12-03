@@ -24,12 +24,25 @@ CACHE = LOCAL / "govuln"
 TIMEOUT = int(os.environ.get("GUARD_GOVULN_TIMEOUT", "900"))
 
 
+# On this PC Go's files live on D: (the system GOPATH the installer set points at C:, which stays unused)
+LOCAL_GOPATH = Path("D:/claude-workspace/.gopath")
+
+
+def _gopath() -> str:
+    if os.environ.get("GUARD_GOPATH"):
+        return os.environ["GUARD_GOPATH"]
+    if os.name == "nt" and LOCAL_GOPATH.exists():
+        return LOCAL_GOPATH.as_posix()
+    return os.environ.get("GOPATH") or str(Path.home() / "go")
+
+
 def _binary() -> str | None:
+    exe = "govulncheck.exe" if os.name == "nt" else "govulncheck"
     for cand in (
         os.environ.get("GOVULNCHECK"),
+        str(Path(_gopath()) / "bin" / exe),
         shutil.which("govulncheck"),
-        str(Path(os.environ.get("GOPATH", "D:/claude-workspace/.gopath")) / "bin" / "govulncheck.exe"),
-        str(Path.home() / "go" / "bin" / "govulncheck"),
+        str(Path.home() / "go" / "bin" / exe),
     ):
         if cand and Path(cand).exists():
             return cand
@@ -38,10 +51,10 @@ def _binary() -> str | None:
 
 def _go_env() -> dict[str, str]:
     env = dict(os.environ)
-    gopath = env.get("GOPATH") or ("D:/claude-workspace/.gopath" if os.name == "nt" else str(Path.home() / "go"))
-    env.setdefault("GOPATH", gopath)
-    env.setdefault("GOMODCACHE", f"{gopath}/pkg/mod")
-    env.setdefault("GOCACHE", f"{gopath}/cache")
+    gopath = _gopath()
+    env["GOPATH"] = gopath
+    env["GOMODCACHE"] = f"{gopath}/pkg/mod"
+    env["GOCACHE"] = f"{gopath}/cache"
     env["GOTOOLCHAIN"] = "local"  # never download another toolchain
     # Server projects (Kubernetes, Cilium, Istio, Moby) build for Linux only: analyse them as deployed
     env["GOOS"] = os.environ.get("GUARD_GOOS", "linux")
