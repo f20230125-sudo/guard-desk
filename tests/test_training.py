@@ -46,3 +46,17 @@ def test_before_after_on_the_test_split_only(tmp_path, monkeypatch):
     }
     assert training._label("vera-v5-test", "after training") == "v5, after training"
     assert out["dev_go_java"]["before"]["n"] == 1
+
+
+def test_a_pinned_benchmark_leaves_the_live_desk_its_reserve(monkeypatch):
+    from guard import llm
+    from guard.bench import vex
+
+    monkeypatch.setenv("GUARD_ONLY_MODEL", "gemini:m")
+    left = {"v": 500}
+    monkeypatch.setattr(llm, "budget", lambda *a, **k: {"models": {"m": {"left": left["v"], "spent": False}}})
+    assert vex._room_for_a_case()
+    left["v"] = llm.RESERVE + vex.CASE_ROOM - 1
+    assert not vex._room_for_a_case()
+    monkeypatch.delenv("GUARD_ONLY_MODEL")
+    assert vex._room_for_a_case()  # unpinned runs fall back across models and are not gated here

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from sqlalchemy import func, select
 
-from .. import db, events
+from .. import db, events, llm
 from ..agents import vera
 from ..config import LOCAL, ROOT
 from ..tools import github, http
@@ -109,6 +109,19 @@ def model_cost(run_id: str) -> dict:
     }
 
 
+CASE_ROOM = int(os.environ.get("GUARD_BENCH_CASE_ROOM", "40"))  # the most calls one case took on dev was 34
+
+
+def _room_for_a_case() -> bool:
+    """A pinned benchmark run stops before it eats the calls the live desk keeps for its scheduled watch
+    (the same free key serves both): another case may take up to CASE_ROOM calls."""
+    pinned = llm._only()
+    if not pinned:
+        return True
+    m = llm.budget().get("models", {}).get(pinned[1])
+    return m is None or (not m["spent"] and m["left"] >= llm.RESERVE + CASE_ROOM)
+
+
 def _out_of_models(error: str | None) -> bool:
     e = (error or "").lower()
     return "model attempts failed" in e or "no model was free" in e or "no model could answer" in e
@@ -127,6 +140,11 @@ def run(lang: str | None, limit: int | None, tag: str, only: list[str] | None = 
     if limit:
         todo = todo[:limit]
     for t in todo:
+        if not _room_for_a_case():
+            print(
+                "stopping: today's model budget is down to the live desk's reserve. Not run:", t["task_id"], flush=True
+            )
+            break
         events.start_run("bench", f"VEX-Bench {t['task_id']}", agent="vera", where="local")
         try:
             row = run_one(t)
