@@ -184,6 +184,56 @@ def daily_spent(tier: str = "fast", now: float | None = None) -> bool:
     return all(m in last_daily and last_daily[m] >= last_ok.get(m, last_daily[m]) for m in main)
 
 
+DAILY_LIMIT = int(os.environ.get("GUARD_DAILY_LIMIT", "500"))  # free tier: requests a day per Gemini model
+RESERVE = int(os.environ.get("GUARD_RESERVE", "80"))  # calls kept for the scheduled watch
+
+
+def budget(tier: str = "fast", now: float | None = None) -> dict:
+    """Today's free model budget (since the 08:00 UTC reset), from the recorded calls: per main Gemini
+    model, calls used and left; a model that answered "daily limit" after its last success counts as
+    spent (other users of the same key, like a local benchmark, are not in this database)."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select
+
+    main = [m for p, m in TIERS.get(tier, TIERS["fast"]) if p == "gemini" and "gemma" not in m][:3]
+    t = datetime.fromtimestamp(now if now is not None else time.time(), UTC)
+    reset = t.replace(hour=8, minute=0, second=0, microsecond=0)
+    if t < reset:
+        reset -= timedelta(days=1)
+    with db.tx() as conn:
+        rows = conn.execute(
+            select(db.llm_calls.c.model, db.llm_calls.c.error, db.llm_calls.c.at).where(
+                db.llm_calls.c.at >= reset, db.llm_calls.c.model.in_(main), db.llm_calls.c.cached.is_(False)
+            )
+        ).all()
+    models: dict[str, dict] = {m: {"used": 0, "spent": False, "_ok": None, "_daily": None} for m in main}
+    for model, error, at in rows:
+        at = at if at.tzinfo else at.replace(tzinfo=UTC)
+        m = models[model]
+        daily = bool(error) and ("PerDay" in error or "per day" in error.lower())
+        if daily:
+            m["_daily"] = max(m["_daily"] or at, at)
+        elif not error or "429" not in error:
+            m["used"] += 1
+            if not error:
+                m["_ok"] = max(m["_ok"] or at, at)
+    left_total = 0
+    for m in models.values():
+        m["spent"] = bool(m["_daily"]) and (m["_ok"] is None or m["_daily"] >= m["_ok"])
+        m["limit"] = DAILY_LIMIT
+        m["left"] = 0 if m["spent"] else max(0, DAILY_LIMIT - m["used"])
+        left_total += m["left"]
+        del m["_ok"], m["_daily"]
+    next_reset = reset + timedelta(days=1)
+    return {"models": models, "left": left_total, "reserve": RESERVE, "resets_at": next_reset.isoformat()}
+
+
+def visitor_budget_ok(cost: int = 60) -> bool:
+    """A run a visitor starts may spend only what is beyond the watch's reserve."""
+    return budget()["left"] >= RESERVE + cost
+
+
 def bench(provider: str, model: str, seconds: float) -> None:
     _benched[f"{provider}:{model}"] = time.time() + seconds
 

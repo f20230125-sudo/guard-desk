@@ -399,6 +399,10 @@ def over_limit(session: str) -> str | None:
         return f"Visitors can send the team {VISITOR_DAILY} messages a day (free model quota). Come back tomorrow."
     if len(everyone) >= ALL_VISITORS_DAILY:
         return "The team has answered a lot of visitors today (free model quota). Try again tomorrow."
+    from . import llm
+
+    if not llm.visitor_budget_ok(cost=5):
+        return "Today's free model budget is nearly used, and what is left is kept for the scheduled checks. Try after 12:00 Dubai time."
     return None
 
 

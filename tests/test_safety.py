@@ -962,3 +962,45 @@ def test_the_judge_sees_cited_lines_and_searches_and_never_decides_alone(tmp_pat
     # the judge's model unavailable: the verdict goes on unchanged
     monkeypatch.setattr(llm, "make", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("413 too large")))
     assert vera.judged(ctx, "GHSA-x", dict(verdict))["status"] == "not_affected"
+
+
+def test_the_budget_keeps_a_reserve_for_the_watch(monkeypatch):
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import insert
+
+    from guard import db, llm
+    from guard.api import app as api
+
+    monkeypatch.setattr(llm, "_available", lambda p: True)
+    now = datetime.now(UTC)
+    b = llm.budget()
+    assert b["left"] >= llm.RESERVE + 60 and llm.visitor_budget_ok()
+    # the main model said "daily limit" after its last success: it counts as spent
+    main = list(b["models"])
+    with db.tx() as conn:
+        for m in main:
+            conn.execute(
+                insert(db.llm_calls).values(agent="vera", provider="gemini", model=m, ms=1, at=now, cached=False)
+            )
+            conn.execute(
+                insert(db.llm_calls).values(
+                    agent="vera",
+                    provider="gemini",
+                    model=m,
+                    ms=1,
+                    at=now,
+                    cached=False,
+                    error="429 RESOURCE_EXHAUSTED GenerateRequestsPerDayPerProjectPerModel",
+                )
+            )
+    b = llm.budget()
+    assert all(v["spent"] for v in b["models"].values()) and b["left"] == 0
+    assert not llm.visitor_budget_ok()
+    with db.tx() as conn:
+        conn.execute(insert(db.repos).values(id="f20230125-sudo/flowboard", watched=True))
+    c = TestClient(api.app, base_url="https://testserver")
+    r = c.post("/api/fix", json={"repo": "f20230125-sudo/flowboard"})
+    assert r.status_code == 429 and "budget" in r.text
+    assert c.get("/api/floor").json()["budget"]["left"] == 0
