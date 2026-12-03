@@ -47,13 +47,25 @@ const trainTokens = {
     ? `<table><tr><th>On the ${train.split.test} held-out cases</th><th>Right</th><th>F1</th><th>Reason right</th><th>Go (${train.split.test_by_language.go})</th><th>Java (${train.split.test_by_language.java})</th></tr>` +
       `<tr><td>Version matching (flags everything)</td><td>${pct(train.test.version_matching.accuracy)}</td><td>${pct(train.test.version_matching.f1)}</td><td>-</td><td>-</td><td>-</td></tr>` +
       trainRow(train.test.before, "v3, before training") +
-      trainRow(train.test.after, "v4, after training") +
-      trainRow(train.test.after_without_lessons, "v4 with lessons switched off") +
+      trainRow(train.test.after, "v5, after training") +
+      trainRow(train.test.after_without_lessons, "v5, with lessons switched off") +
       `</table>`
     : "<p>(The training results are not in yet.)</p>",
   "train.paired": paired
-    ? `Case by case on the same ${paired.cases} cases, v4 got ${paired.fixed} right that v3 had wrong and ${paired.broke} wrong that v3 had right. With this few cases, the difference is a direction, not a precise size.`
+    ? `Case by case on the same ${paired.cases} cases, v5 got ${paired.fixed} right that v3 had wrong and ${paired.broke} wrong that v3 had right. With this few cases, the difference is a direction, not a precise size.`
     : "",
+  "train.devline": (() => {
+    const d = train?.dev_go_java, b = tRun(d?.before), a = tRun(d?.after);
+    return b && a
+      ? `On the ${a.n} tuning cases (studied while building, so not a fair score) v3 was right on status ${pct(b.status?.accuracy)} and on the reason ${pct(b.justification_accuracy)}; ${esc(a.label.split(",")[0])} ${pct(a.status?.accuracy)} and ${pct(a.justification_accuracy)}.`
+      : "";
+  })(),
+  "train.cost": (() => {
+    const line = (name, c) =>
+      c ? `${name}: ${c.model_calls} model calls over ${c.cases_measured} cases (about ${c.calls_per_case} a case) and ${(c.tokens / 1e6).toFixed(1)} million tokens` : null;
+    const parts = [line("the held-out run", tRun(train?.test?.after)?.cost), line("the tuning run", tRun(train?.dev_go_java?.after)?.cost)].filter(Boolean);
+    return parts.length ? `Measured from the log of every model call, ${parts.join("; ")}. Every model is on a free tier, so the cost was $0.` : "";
+  })(),
 };
 
 const base = vex?.baselines?.["Version matching (Dependabot-style), same tasks"] ?? {};
