@@ -1004,3 +1004,47 @@ def test_the_budget_keeps_a_reserve_for_the_watch(monkeypatch):
     r = c.post("/api/fix", json={"repo": "f20230125-sudo/flowboard"})
     assert r.status_code == 429 and "budget" in r.text
     assert c.get("/api/floor").json()["budget"]["left"] == 0
+
+
+def test_retention_removes_old_detail_and_keeps_runs():
+    from datetime import timedelta
+
+    from sqlalchemy import func, insert, select
+
+    from guard import db, retention
+
+    old, new = db.now() - timedelta(days=40), db.now()
+    with db.tx() as conn:
+        conn.execute(insert(db.runs).values(id="run-old", kind="goal", title="old run", status="done", started_at=old))
+        for at in (old, new):
+            conn.execute(insert(db.events).values(run_id="run-old", agent="vera", kind="say", text="x", at=at))
+            conn.execute(
+                insert(db.llm_calls).values(agent="vera", provider="gemini", model="m", ms=1, at=at, cached=False)
+            )
+            conn.execute(insert(db.login_attempts).values(ip="1.2.3.4", at=at))
+    out = retention.prune()
+    assert out == {"events": 1, "llm_calls": 1, "login_attempts": 1}
+    with db.tx() as conn:
+        assert conn.execute(select(func.count()).select_from(db.runs)).scalar_one() == 1  # the run's summary stays
+        assert conn.execute(select(func.count()).select_from(db.events)).scalar_one() == 1
+
+
+def test_health_says_when_the_desk_is_degraded():
+    from fastapi.testclient import TestClient
+    from sqlalchemy import insert
+
+    from guard import db
+    from guard.api import app as api
+
+    c = TestClient(api.app, base_url="https://testserver")
+    h = c.get("/api/health").json()
+    assert h["ok"] and h["degraded"] and "scheduled check" in h["problems"][0] and h["last_check"] is None
+    with db.tx() as conn:
+        conn.execute(
+            insert(db.runs).values(
+                id="run-s", kind="sweep", title="Scheduled check", status="done", started_at=db.now()
+            )
+        )
+    h = c.get("/api/health").json()
+    assert h["last_check"] and not any("scheduled" in p for p in h["problems"])
+    assert h["budget"]["reserve"] == 80

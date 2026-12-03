@@ -1,0 +1,20 @@
+name: uptime
+# Every day, a read-only check of the live site and API: pages load with no errors in both themes, the API
+# answers, phones get no sideways scroll. A failure fails the job, and GitHub emails the owner.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  prodcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm install --no-save --no-package-lock playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/prodcheck.cjs

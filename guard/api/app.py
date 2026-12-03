@@ -168,13 +168,28 @@ def health() -> dict[str, object]:
     with db.tx() as conn:
         conn.execute(text("select 1"))
         kick = conn.execute(select(db.kv.c.value).where(db.kv.c.key == heartbeat.KEY)).first()
+        last_sweep = conn.execute(
+            select(func.max(db.runs.c.started_at)).where(db.runs.c.kind == "sweep")
+        ).scalar_one_or_none()
+    db_ms = round((time.perf_counter() - t0) * 1000, 1)
+    budget = {k: v for k, v in llm.budget().items() if k in ("left", "reserve", "resets_at")}
+    # degraded: the desk still answers, but something an owner should know about is off
+    problems = []
+    if last_sweep is None or db.now() - _aware(last_sweep) > timedelta(hours=6):
+        problems.append("the scheduled check has not run for over 6 hours")
+    if budget["left"] <= budget["reserve"]:
+        problems.append("today's free model budget is down to the reserve")
     return {
         "ok": True,
+        "degraded": bool(problems),
+        "problems": problems,
         "version": __version__,
         "python": platform.python_version(),
-        "db_ms": round((time.perf_counter() - t0) * 1000, 1),
+        "db_ms": db_ms,
         "uptime_s": round(time.time() - _STARTED, 1),
+        "last_check": _iso(last_sweep) if last_sweep else None,
         "watch_started_by_site": (kick[0] or {}).get("at") if kick else None,
+        "budget": budget,
         "config": settings().public_status(),
     }
 

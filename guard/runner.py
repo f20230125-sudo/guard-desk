@@ -232,8 +232,12 @@ def main() -> None:
             f"Checked {r.checked} repositories ({r.unchanged} unchanged): {len(r.new_cases)} new cases, {r.open_cases} open.",
         )
         print(r)
-        from . import auto, llm
+        from . import auto, llm, retention
 
+        try:  # old step-by-step detail out of the database; the runs' summaries stay
+            print("pruned:", retention.prune())
+        except Exception as exc:  # cleaning up must never stop the check
+            print("prune failed:", exc)
         if llm.daily_spent():
             # the sweep above needs no model; the team's work does, and the free daily limits are
             # spent, so it waits for the reset instead of starting a run that can only fail
