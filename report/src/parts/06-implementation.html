@@ -7,6 +7,8 @@
 <li><b>A fallback router.</b> Each agent has a tier (Warden plans on the strongest model with spare quota; the others on Flash-Lite). A model that answers 429, 503, a timeout or a provider error is benched (65 seconds for a per-minute limit, six hours for a daily one) and the next model in the tier is tried. The Floor shows each fallback.</li>
 <li><b>Reasoning effort low.</b> With default thinking, one Gemini Flash run took 337 seconds for three tool calls; with low effort, 34 seconds.</li>
 <li><b>A cache.</b> Every model reply is stored by the exact request, so a recorded run can be replayed for a demo without spending quota.</li>
+<li><b>A judge on another provider, and a last resort.</b> Vera's verdicts are judged by gpt-oss-120b on Groq; OpenRouter's free models are the last fallback (about 50 requests a day, on a key capped at one dollar that has never been charged).</li>
+<li><b>A quota governor.</b> Today's calls per model are counted from the call log since the daily reset. 80 are kept for the scheduled watch; once only that reserve is left, visitor-started runs and Talk are refused politely, and the Floor shows the budget left. A benchmark run checks the same budget before each case and stops before the reserve.</li>
 </ul>
 
 <h2 id="hosting">7.2 Where it runs</h2>
@@ -18,6 +20,8 @@
 <li><b>Grounding.</b> Citations are checked; numbers come from tools; versions chosen by a model must pass the resolver's check (a released version outside every affected range) or are rejected.</li>
 <li><b>Conflicting sources.</b> When OSV, GitHub and the CVSS score disagree on severity, or name different fixed versions, the stricter reading is kept and the disagreement is shown to Vera and on the case page.</li>
 <li><b>Budgets and validation.</b> Model, tool and replan budgets per run; the plan validator; typed answers.</li>
+<li><b>Owner sign-in.</b> Wrong passcodes are limited to 10 an hour per address and 30 overall; a session cookie carries a version that signing out increments, so signing out revokes every earlier session.</li>
+<li><b>Running unattended.</b> The scheduled watch can be started by GitHub's timer or by the API when it is overdue; an atomic claim in the database makes sure only one starts. <code>/api/health</code> reports the last check, today's model budget and a <em>degraded</em> flag with reasons, and a daily GitHub Actions job checks the live site and API read-only and fails loudly. Step-by-step events and model-call records older than 30 days are deleted after each check; runs, cases and verdicts are kept.</li>
 </ul>
 
 <h2 id="site">7.4 The site</h2>

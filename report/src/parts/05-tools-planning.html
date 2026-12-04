@@ -1,9 +1,9 @@
 <section class="chap">
 <h1 id="tools">5. Tools</h1>
-<p class="lede">Fifteen tools, grouped as in Chip Huyen's <em>AI Engineering</em>, chapter 6: tools that bring knowledge in, tools that extend what the model can compute, and tools that act on the world. The models choose them through native function calling.</p>
+<p class="lede">Seventeen tools, grouped as in Chip Huyen's <em>AI Engineering</em>, chapter 6: tools that bring knowledge in, tools that extend what the model can compute, and tools that act on the world. The models choose them through native function calling.</p>
 <table>
 <tr><th>Tool</th><th>Kind</th><th>Used by</th><th>What it does</th></tr>
-<tr><td>Manifest reader</td><td>knowledge</td><td>Scout</td><td>package-lock v1-3, package.json, uv/poetry/Pipfile locks, requirements, pyproject, go.mod</td></tr>
+<tr><td>Manifest reader</td><td>knowledge</td><td>Scout</td><td>package-lock v1-3, package.json, uv/poetry/Pipfile locks, requirements, pyproject, go.mod, Maven pom.xml (properties, parent and BOM-managed versions), Gradle builds and version catalogs</td></tr>
 <tr><td>OSV batch query and lookup</td><td>knowledge</td><td>Scout, Vera</td><td>Which advisories touch an installed version; affected ranges, references</td></tr>
 <tr><td>GitHub advisories</td><td>knowledge</td><td>Scout, Vera</td><td>CWE, CVSS, named vulnerable functions</td></tr>
 <tr><td>EPSS</td><td>knowledge</td><td>Scout</td><td>Probability of exploitation in 30 days (ranking)</td></tr>
@@ -13,6 +13,8 @@
 <tr><td>Code search, read file, find imports</td><td>knowledge</td><td>Vera</td><td>On an unpacked snapshot; every hit is a citable path:line</td></tr>
 <tr><td>Who uses it</td><td>knowledge</td><td>Vera</td><td>Which of the project's own dependencies pull the affected package in (registry metadata), and where the project imports them: the path for indirect use, such as Flask running Werkzeug</td></tr>
 <tr><td>Retrieval</td><td>knowledge</td><td>Vera</td><td>Hybrid search over the case corpus and the knowledge base</td></tr>
+<tr><td>Reachability</td><td>capability</td><td>Vera</td><td>From the project's entry points (routes, mains, controllers, servlets) through its own imports to the files that use the package, for Python, JavaScript, Go and Java; a project whose entry points reach little of its code is treated as a library</td></tr>
+<tr><td>Go call graph (govulncheck)</td><td>capability</td><td>Vera</td><td>The Go team's analysis: whether a vulnerable function is called (with the call path, citable as path:line), only imported, or only required</td></tr>
 <tr><td>CVSS 3.x calculator</td><td>capability</td><td>Scout</td><td>Base score from a vector (FIRST specification); tested against published scores</td></tr>
 <tr><td>Version resolver</td><td>capability</td><td>Mend</td><td>Semver/PEP 440 ordering, OSV range checks, smallest safe upgrade, bump kind</td></tr>
 <tr><td>Plan validator</td><td>capability</td><td>Warden</td><td>Rejects invalid plans before they run</td></tr>

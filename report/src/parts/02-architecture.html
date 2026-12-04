@@ -3,20 +3,20 @@
 <p class="lede">Five agents with distinct jobs, coordinated by a planning graph that can pause for a person, all running on free infrastructure.</p>
 
 <figure class="avoid">{{diagram}}</figure>
-<p class="cap">Figure 1. The owner talks to Warden; Warden's plan is executed by a LangGraph state machine whose checkpoints live in Postgres, so a run can pause for the owner and resume later in another process. The four specialists call tools and retrieval; every write passes through the owner.</p>
+<p class="cap">Figure 1. The owner talks to Warden; Warden's plan is executed by a LangGraph state machine whose checkpoints live in Postgres, so a run can pause for the owner and resume later in another process. The four specialists call tools and retrieval; Vera's verdicts are reviewed by a judge on another model (section 3.3); every write passes through the owner.</p>
 
 <h2 id="stack">2.1 Components and technologies</h2>
 <table>
 <tr><th>Part</th><th>Technology</th><th>Role</th></tr>
 <tr><td>Orchestration</td><td>LangGraph 1.2 (state graph, <code>Send</code> fan-out, <code>interrupt()</code>, Postgres checkpointer)</td><td>Plans, dispatch, parallel work, pauses for the owner, replanning</td></tr>
 <tr><td>Agents</td><td>LangChain chat models with native tool calling; our own agent loop</td><td>Each agent: persona, tools, typed answer, critic</td></tr>
-<tr><td>Models</td><td>Gemini 3.5/3.1 Flash-Lite, Gemini 3.x Flash, Gemma 4 31B, Groq (gpt-oss-120b, Qwen); all free tiers</td><td>Fallback chain across providers (section 7.1)</td></tr>
+<tr><td>Models</td><td>Gemini 3.5/3.1 Flash-Lite, Gemini 3.x Flash, Gemma 4 31B, Groq (gpt-oss-120b, Qwen), OpenRouter free models; all free tiers</td><td>Fallback chain across providers (section 7.1); gpt-oss-120b also judges Vera's verdicts</td></tr>
 <tr><td>Retrieval</td><td>Qdrant (local mode), Gemini embeddings, hashed BM25 sparse vectors, RRF fusion</td><td>Knowledge base and per-case evidence (section 4)</td></tr>
 <tr><td>Data</td><td>OSV, GitHub Advisory DB, CISA KEV, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, GitHub</td><td>Tools (section 5)</td></tr>
 <tr><td>API</td><td>FastAPI on Vercel (Python 3.12, 300 s functions)</td><td>Reads for the site; owner actions</td></tr>
 <tr><td>Site</td><td>Next.js 16, React 19, Tailwind 4 on Vercel</td><td>The live desk: Floor, cases, runs, bench, brief</td></tr>
-<tr><td>Database</td><td>Neon Postgres (free); SQLite locally</td><td>Cases, runs, events, approvals, orders, model calls, checkpoints</td></tr>
-<tr><td>Worker and CI</td><td>GitHub Actions</td><td>Scheduled watch (every 3 h), long analyses, upgrade verification</td></tr>
+<tr><td>Database</td><td>Neon Postgres (free); SQLite locally</td><td>Cases, runs, events, approvals, orders, lessons, model calls, sign-in attempts, checkpoints</td></tr>
+<tr><td>Worker and CI</td><td>GitHub Actions</td><td>Scheduled watch (every 3 h), long analyses (with Go and govulncheck), upgrade verification, a daily read-only check of the live site</td></tr>
 </table>
 
 <h2 id="flow">2.2 What happens on a goal</h2>

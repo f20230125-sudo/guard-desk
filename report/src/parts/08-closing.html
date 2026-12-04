@@ -3,12 +3,12 @@
 <table>
 <tr><th>Requirement</th><th>How Guard Desk meets it</th><th>Where to see it</th></tr>
 <tr><td>1. Requirement understanding</td><td>Warden: goal to typed standing orders; asks when the answer changes the plan; assumptions listed</td><td>Floor (goal box, questions); Setup (orders); scenario S2</td></tr>
-<tr><td>2. RAG with references</td><td>Qdrant hybrid search over a knowledge base and a per-case corpus; checked citations; unsupported claims marked</td><td>Case pages; section 4</td></tr>
-<tr><td>3. Three or more collaborating agents</td><td>Five agents with own tools, state and typed answers; verdicts gate fixes; failures send work back</td><td>Team; the handoffs on the Floor</td></tr>
-<tr><td>4. Three or more tools, chosen by the agents</td><td>15 tools via native function calling</td><td>Run pages (every call); section 5</td></tr>
+<tr><td>2. RAG with references</td><td>Qdrant hybrid search over a knowledge base and a per-case corpus; checked citations; unsupported claims marked; lessons from checked past verdicts</td><td>Case pages; section 4</td></tr>
+<tr><td>3. Three or more collaborating agents</td><td>Five agents with own tools, state and typed answers; verdicts gate fixes; failures send work back; a judge on another model and an independent second investigation review Vera</td><td>Team; the handoffs on the Floor</td></tr>
+<tr><td>4. Three or more tools, chosen by the agents</td><td>17 tools via native function calling, including the Go team's call graph</td><td>Run pages (every call); section 5</td></tr>
 <tr><td>5. Planning and execution</td><td>Plan as data, validator, parallel dispatch, monitor, replanning with versions</td><td>Floor: "Replanned (version N) because..."; scenarios S3, S6</td></tr>
 <tr><td>6. Human in the loop</td><td>Interrupts for questions, plan review and writes; approve, edit, reject with reasons that persist; write gate; auto mode drops the questions and plan review but never the write gate; the Talk page explains each pending write in plain words and takes the owner's answer, and the server acts only for the owner</td><td>Floor (waiting for you); scenario S7; tests</td></tr>
-<tr><td>7. Evaluation</td><td>VEX-Bench with expert labels and baselines; nine scenarios including failures and conflicts</td><td>Bench page; section 8</td></tr>
+<tr><td>7. Evaluation</td><td>VEX-Bench with expert labels and baselines; a held-out Go and Java split run once; cost logged per case; nine scenarios including failures and conflicts</td><td>Bench page; section 8</td></tr>
 </table>
 
 <h1 id="trace">10. An execution trace</h1>

@@ -7,7 +7,7 @@ import { useLive } from "@/lib/live";
 const HOW = [
   ["Warden", "turns what you say into standing orders, asks when something that matters is missing, writes the plan as tasks with dependencies, and replans when something unexpected happens."],
   ["Scout", "reads every manifest and lockfile, looks each installed version up in OSV, opens a case per advisory, and ranks the cases against the standing orders."],
-  ["Vera", "lists what has to be true for the advisory to bite, then checks each condition in the code, citing path:line. A critic rejects a verdict that rests on the version alone."],
+  ["Vera", "lists what has to be true for the advisory to bite, then checks each condition in the code, citing path:line, with reachability from the entry points and, for Go, the Go team's call graph. A critic rejects a verdict that rests on the version alone, a judge on another model checks what she cited, and when she is unsure a second investigation starts from the fix without seeing her answer."],
   ["Mend", "picks the smallest release outside every affected range that the orders allow, reads the release notes for breaking changes, and runs the repository's own build and tests in CI."],
   ["Iris", "reviews the evidence and writes the pull request, or the VEX statement when the repository is not affected, and asks you. Nothing reaches GitHub without that answer."],
 ];

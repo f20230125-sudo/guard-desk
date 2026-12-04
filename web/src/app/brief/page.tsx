@@ -28,9 +28,10 @@ const POINTS: Point[] = [
       "Qdrant (the vector database from the course) in local mode with hybrid search: Gemini embeddings plus keyword vectors, fused by reciprocal rank fusion.",
       "A static knowledge base (MITRE CWE, OpenVEX, OWASP dependency guidance, SemVer) and a per-case corpus built on the fly: the advisory, the upstream fix diff, release notes and the repository's own code.",
       "Every claim cites a source id or a file:line. A citation checker rejects anything the agent did not actually retrieve or read; the share of valid citations is shown on every verdict.",
+      "Lessons: before deciding, Vera retrieves the three most similar past cases with checked answers, marked as examples and never as evidence. Every verdict the owner approves becomes one.",
     ],
     see: [{ href: "/cases", label: "Cases: open one to see each claim and its checked citations" }],
-    code: ["guard/rag/store.py", "guard/rag/corpus.py", "guard/rag/kb.py", "guard/rag/cite.py"],
+    code: ["guard/rag/store.py", "guard/rag/corpus.py", "guard/rag/kb.py", "guard/rag/cite.py", "guard/lessons.py"],
   },
   {
     n: "3",
@@ -40,23 +41,25 @@ const POINTS: Point[] = [
       "Five agents, each with its own tools, its own part of the state and a typed answer it must submit: Warden (plans), Scout (watches advisories), Vera (decides exposure), Mend (upgrades and tests), Iris (pull requests and VEX statements).",
       "They depend on each other's results: Vera's verdict decides whether Mend works at all, a failed CI run sends Mend back to the release notes and Warden replans, Iris can send a case back.",
       "Independent cases are analysed in parallel.",
+      "Vera's verdicts are reviewed: a judge on another model family (GPT-OSS on Groq; Vera runs on Gemini) reads what she cited and searched and lists problems she must check; when she is unsure, a second investigation starts from the fix without seeing her answer, and the better-evidenced answer wins.",
       "Before anything waits for the owner, they talk it through on the Talk page: Vera's finding, Mend on the upgrade, Iris on the write-up, Warden's recommendation.",
     ],
     see: [{ href: "/team", label: "Team" }, { href: "/talk", label: "Talk: the team's discussions" }, { href: "/", label: "Floor: the handoffs in the log" }],
-    code: ["guard/agents/", "guard/graph.py"],
+    code: ["guard/agents/", "guard/agents/judge.py", "guard/graph.py"],
   },
   {
     n: "4",
     title: "Tool calling",
     asks: "At least three functional tools; the agents decide when and how to use them.",
     built: [
-      "Knowledge tools: OSV and GitHub advisory databases, CISA's Known Exploited Vulnerabilities list, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, release notes, code search and file reading.",
+      "Knowledge tools: OSV and GitHub advisory databases, CISA's Known Exploited Vulnerabilities list, FIRST EPSS, NIST NVD, npm/PyPI/Go registries, release notes, code search and file reading, manifests for npm, PyPI, Go, Maven and Gradle.",
+      "Analysis tools: reachability from the project's entry points (Python, JavaScript, Go, Java), who pulls a package in, and for Go the Go team's call graph (govulncheck), which gives the call path with file and line.",
       "Capability tools: a CVSS 3.x calculator, a semantic-version resolver, a plan validator, an OpenVEX writer.",
       "Action tools (approval-gated): CI verification in GitHub Actions, opening a pull request.",
       "The models call tools through native function calling; every call is logged with its arguments and timing.",
     ],
     see: [{ href: "/", label: "Floor: open any run to see every tool call" }],
-    code: ["guard/tools/", "guard/agents/vera.py"],
+    code: ["guard/tools/", "guard/tools/govuln.py", "guard/agents/vera.py"],
   },
   {
     n: "5",
@@ -95,11 +98,12 @@ const POINTS: Point[] = [
     asks: "Test with multiple scenarios: changing requirements, incomplete information, tool failures, conflicting information. Evaluate effectiveness and limitations.",
     built: [
       "VEX-Bench (EMNLP 2026): real repositories with expert labels for \"is this project really affected?\". Vera is compared with version matching (what Dependabot does) and the paper's agents.",
+      "Training measured honestly: the 55 Go and Java cases were split before any of them ran, 20 for tuning and 35 held out and run once at the end, with the split's hash committed. Every case logs its model calls and tokens: all of it on free tiers, at $0.",
       "A scenario suite on the real repositories: an ambiguous goal, the owner changing the requirements, the advisory database down, the main model out of quota, CI failing, the owner rejecting with a reason, conflicting advisory sources, and a prompt injection hidden in a README.",
       "Limitations are stated next to the numbers, including where Vera is wrong.",
     ],
     see: [{ href: "/bench", label: "Bench: every number and every case" }],
-    code: ["guard/bench/vex.py", "guard/bench/scenarios.py"],
+    code: ["guard/bench/vex.py", "guard/bench/training.py", "guard/bench/scenarios.py"],
   },
 ];
 
@@ -134,7 +138,7 @@ function Diagram() {
 
         {[
           ["Scout", "sweep, triage", "scout", 20],
-          ["Vera", "exposure verdict", "vera", 235],
+          ["Vera", "verdict + judge review", "vera", 235],
           ["Mend", "upgrade + CI", "mend", 450],
           ["Iris", "PR or VEX", "iris", 665],
         ].map(([name, sub, id, x]) => (
@@ -147,11 +151,11 @@ function Diagram() {
 
         <rect x="20" y="255" width="390" height="56" rx="14" className={box} />
         <text x="215" y="279" textAnchor="middle" fontWeight="600">Tools</text>
-        <text x="215" y="297" textAnchor="middle" fill="var(--fg-muted)" fontSize="11">OSV, GHSA, EPSS, NVD, registries, code search, CVSS, semver</text>
+        <text x="215" y="297" textAnchor="middle" fill="var(--fg-muted)" fontSize="11">OSV, GHSA, EPSS, NVD, registries, code search, govulncheck, CVSS</text>
 
         <rect x="450" y="255" width="390" height="56" rx="14" className={box} />
         <text x="645" y="279" textAnchor="middle" fontWeight="600">Retrieval (Qdrant hybrid) + citation check</text>
-        <text x="645" y="297" textAnchor="middle" fill="var(--fg-muted)" fontSize="11">CWE, OpenVEX, OWASP, advisory, fix diff, code</text>
+        <text x="645" y="297" textAnchor="middle" fill="var(--fg-muted)" fontSize="11">CWE, OpenVEX, OWASP, advisory, fix diff, code, lessons</text>
       </g>
       <g stroke="var(--fg-muted)" strokeWidth="1.5" fill="none">
         <path d="M170 48h76" markerEnd="url(#a)" />

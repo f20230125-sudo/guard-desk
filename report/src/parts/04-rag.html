@@ -27,4 +27,6 @@
 
 <h2 id="cite">4.4 References and unsupported claims</h2>
 <p>A verdict is a list of claims, each with citations: a retrieved chunk id (<code>adv:GHSA-…#0</code>, <code>fix:GHSA-…:symbols</code>, <code>kb:cwe-918</code>) or a <code>path:line</code> in the repository. The citation checker accepts a citation only if the agent actually retrieved that chunk or read that line in this case, and (when a quote is given) only if the quoted text is there. A claim with a failed citation is marked unsupported on the case page; the share of valid citations is recorded on every verdict ({{vex.cv}} on VEX-Bench). Numbers (versions, CVSS, EPSS) are never produced by a model: they come from tools.</p>
+<h2 id="lessons">4.5 Lessons: memory of checked verdicts</h2>
+<p>A third store holds lessons: past cases whose answer was checked (by the benchmark's experts on tuning cases, or by the owner approving a verdict on the live desk), each with what settled the case and, for mistakes, what was missed. Before deciding, Vera picks the three most similar by package, weakness (CWE), ecosystem and the advisory's wording. They are marked as examples, not evidence: they cannot be cited, so every claim still has to point into this case's own corpus or code. Lessons from held-out test cases are refused in code, and a case never sees its own lesson.</p>
 </section>

@@ -6,7 +6,7 @@
 <tr><th>Agent</th><th>Responsibility</th><th>Tools</th><th>Typed answer</th></tr>
 <tr><td><b>Warden</b><br>coordinator</td><td>Goal to standing orders; clarifying questions; the plan; replanning</td><td>repository list, current orders, open cases</td><td><code>Intake</code> (orders, questions, assumptions), <code>Plan</code> (tasks, dependencies)</td></tr>
 <tr><td><b>Scout</b><br>watcher</td><td>Sweep manifests and lockfiles, match advisories, open and close cases, triage against the orders</td><td>GitHub (or git), OSV batch, GHSA, EPSS, registries</td><td><code>Triage</code> (queue, defer with reasons)</td></tr>
-<tr><td><b>Vera</b><br>analyst</td><td>Is the repository really affected? Trigger conditions checked in the code, with citations</td><td>case brief, fix changes, retrieval, grep, read file, imports, declarations, overview</td><td><code>Verdict</code> (status, justification, conditions, claims, citations)</td></tr>
+<tr><td><b>Vera</b><br>analyst</td><td>Is the repository really affected? Trigger conditions checked in the code, with citations</td><td>case brief, fix changes, retrieval, grep, read file, imports, declarations, overview, who uses, reachability, Go call graph</td><td><code>Verdict</code> (status, justification, conditions, claims, citations)</td></tr>
 <tr><td><b>Mend</b><br>engineer</td><td>Smallest safe upgrade under the orders; release notes; CI verification; retry on failure</td><td>upgrade candidates, release notes, peer requirements, CI</td><td><code>FixChoice</code> (version, bump, risks, citations)</td></tr>
 <tr><td><b>Iris</b><br>liaison</td><td>Review, then a pull request or an OpenVEX statement; send back if something is missing</td><td>case file, OpenVEX writer, pull request (gated)</td><td><code>Review</code> (action, title, body, concerns)</td></tr>
 </table>
@@ -43,4 +43,11 @@
 </table>
 <p>Vera is also told that a library or framework is affected when its own code carries outside input to the flaw (a web framework that hands every request body to a vulnerable parser is the path every application uses), which a small model otherwise tends to dismiss as "just a library".</p>
 <p>The workaround rule came from the live desk, not from the benchmark. On 30 November Vera marked my portfolio site <em>affected</em> by the critical Next.js image-optimiser advisory, while marking two other sites with the same Next.js version <em>not affected</em> because their lockfiles already had the patched <code>sharp</code>. The portfolio lockfile has the same patched <code>sharp</code>. The critic had objected twice, and the third answer was accepted without a check; both gaps are now closed, and the re-run gives <em>not affected</em> because the installed <code>sharp</code> meets the workaround.</p>
+<h2 id="review">3.3 A second pair of eyes on Vera</h2>
+<p>A critic only checks rules. Since v5, a verdict that passes it is also reviewed the way a senior colleague would review it (section 8.2 has the measurements):</p>
+<ul>
+<li><b>A judge on another model.</b> GPT-OSS 120B on Groq (Vera runs on Gemini) reads a short case file: the lines she cited, exactly as she read them, the searches she ran and govulncheck's call path. It cannot see the repository. It scores version, reachability, conditions, evidence and fit of the reason, and lists concrete problems; Vera checks each with her tools and resubmits. It may sharpen the reason but cannot change affected to not affected on its own.</li>
+<li><b>A jury when she is unsure.</b> With confidence under 0.7, or a critic still unsatisfied, a second investigation starts from the fix without seeing her answer. Agreement settles the case; otherwise the answer with more supported claims and valid citations wins by a clear margin, and an adversarial colleague's review breaks a tie.</li>
+<li><b>A referee for the reason.</b> For not-affected verdicts, one short call re-reads her conditions against the five category definitions and may change the reason, never the status.</li>
+</ul>
 </section>
