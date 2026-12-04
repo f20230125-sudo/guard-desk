@@ -48,12 +48,24 @@ const trainTokens = {
       `<tr><td>Version matching (flags everything)</td><td>${pct(train.test.version_matching.accuracy)}</td><td>${pct(train.test.version_matching.f1)}</td><td>-</td><td>-</td><td>-</td></tr>` +
       trainRow(train.test.before, "v3, before training") +
       trainRow(train.test.after, "v5, after training") +
-      trainRow(train.test.after_without_lessons, "v5, with lessons switched off") +
+      (tRun(train.test.after_without_lessons) ? trainRow(train.test.after_without_lessons, "") : "") +
       `</table>`
     : "<p>(The training results are not in yet.)</p>",
-  "train.paired": paired
-    ? `Case by case on the same ${paired.cases} cases, v5 got ${paired.fixed} right that v3 had wrong and ${paired.broke} wrong that v3 had right. With this few cases, the difference is a direction, not a precise size.`
-    : "",
+  "train.paired": (() => {
+    const parts = train?.test?.after?.parts;
+    const same = train?.test?.paired_same_model;
+    const short = (m) => (m || "another model").replace("gemini-", "Gemini ").replace("-flash-lite", " Flash-Lite");
+    if (parts && parts.length > 1 && same) {
+      const [p1, ...rest] = parts;
+      const more = rest.filter((r) => r.cases).map((r) => `${r.cases} on ${short(r.main_model)}`).join(", ");
+      return `The free daily quota of the pinned model (${short(p1.main_model)}, the model v3 ran on) covered ${p1.cases} of the ${train.split.test} cases before the submission date; the other ${more} with the same code, so the v5 row mixes two models. The fair comparison is therefore on the ${same.cases} cases where code was the only difference: v5 got ${same.fixed} right that v3 had wrong and ${same.broke} wrong that v3 had right` +
+        (paired ? ` (over all ${paired.cases} cases: ${paired.fixed} and ${paired.broke}).` : ".") +
+        ` With this few cases, the difference is a direction, not a precise size.`;
+    }
+    return paired
+      ? `Case by case on the same ${paired.cases} cases, v5 got ${paired.fixed} right that v3 had wrong and ${paired.broke} wrong that v3 had right. With this few cases, the difference is a direction, not a precise size.`
+      : "";
+  })(),
   "train.devline": (() => {
     const d = train?.dev_go_java, b = tRun(d?.before), a = tRun(d?.after);
     return b && a

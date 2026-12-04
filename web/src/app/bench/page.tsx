@@ -20,6 +20,7 @@ type TrainRun = {
   tag: string | null;
   label: string;
   pending?: boolean;
+  parts?: { tag: string; cases: number; main_model: string | null }[] | null;
   n?: number;
   complete?: boolean;
   status?: Metrics;
@@ -38,6 +39,7 @@ type Training = {
     after: TrainRun;
     after_without_lessons: TrainRun;
     paired_before_after: { cases: number; fixed: number; broke: number } | null;
+    paired_same_model?: { cases: number; fixed: number; broke: number } | null;
   };
   dev_go_java?: { before: TrainRun; after: TrainRun };
   lessons: { count: number; from_mistakes: number; failure_analyses_written: number };
@@ -61,7 +63,13 @@ function CostLine({ name, c }: { name: string; c: Cost }) {
 }
 
 function TrainingSection({ t }: { t: Training }) {
-  const runs: TrainRun[] = [t.test.before, t.test.after, t.test.after_without_lessons];
+  // A run that was planned but not done (the ablation) is left out rather than shown as a gap.
+  const runs: TrainRun[] = [t.test.before, t.test.after, t.test.after_without_lessons].filter(
+    (r, i) => i < 2 || !r.pending,
+  );
+  const parts = t.test.after.parts && t.test.after.parts.length > 1 ? t.test.after.parts : null;
+  const same = parts ? t.test.paired_same_model : null;
+  const model = (m: string | null) => (m ?? "another model").replace("gemini-", "Gemini ").replace("-flash-lite", " Flash-Lite");
   const langs = Object.keys(t.split.test_by_language).sort();
   const p = t.test.paired_before_after;
   return (
@@ -122,6 +130,19 @@ function TrainingSection({ t }: { t: Training }) {
           ))}
         </tbody>
       </table>
+      {parts && same && (
+        <p className="mt-3 text-xs text-faint">
+          The pinned model&apos;s free daily quota ({model(parts[0].main_model)}, the model v3 ran on) covered {parts[0].cases} of the{" "}
+          {t.split.test} cases before the submission date; the other{" "}
+          {parts
+            .slice(1)
+            .filter((x) => x.cases)
+            .map((x) => `${x.cases} ran on ${model(x.main_model)}`)
+            .join(", ")}{" "}
+          with the same code, so the {short(t.test.after.label)} row mixes two models. On the {same.cases} cases where only the code changed:{" "}
+          {same.fixed} that v3 got wrong are now right, {same.broke} that v3 got right are now wrong.
+        </p>
+      )}
       {p && (
         <p className="mt-3 text-xs text-faint">
           Case by case, {short(t.test.after.label)} against {short(t.test.before.label)} on the same {p.cases} cases: {p.fixed} that v3 got wrong are now right, {p.broke} that v3 got right are now

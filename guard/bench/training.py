@@ -24,7 +24,17 @@ NOTES = vex.OUT / "lesson_notes.json"
 
 
 def _rows(tag: str | None) -> dict[str, dict]:
-    if not tag or not (vex.OUT / f"{tag}.jsonl").exists():
+    """One run's rows by case. 'a+b' joins two runs of the same code (the first wins where both have a case),
+    used when a run had to be finished on a second model."""
+    if not tag:
+        return {}
+    if "+" in tag:
+        joined: dict[str, dict] = {}
+        for part in tag.split("+"):
+            for k, v in _rows(part).items():
+                joined.setdefault(k, v)
+        return joined
+    if not (vex.OUT / f"{tag}.jsonl").exists():
         return {}
     latest: dict[str, dict] = {}
     for line in (vex.OUT / f"{tag}.jsonl").read_text(encoding="utf-8").splitlines():
@@ -32,6 +42,24 @@ def _rows(tag: str | None) -> dict[str, dict]:
             r = json.loads(line)
             latest[r["task_id"]] = r  # a rerun replaces an earlier attempt
     return latest
+
+
+def _parts(tag: str | None, ids: list[str]) -> list[dict] | None:
+    """For a joined run, how many test cases came from each part, and on which main model."""
+    if not tag or "+" not in tag:
+        return None
+    seen: set[str] = set()
+    out = []
+    for part in tag.split("+"):
+        rows = {k: v for k, v in _rows(part).items() if k in ids and k not in seen}
+        seen |= set(rows)
+        models: Counter = Counter()
+        for r in rows.values():
+            for m, n in ((r.get("cost") or {}).get("by_model") or {}).items():
+                if m.startswith("gemini"):
+                    models[m] += n
+        out.append({"tag": part, "cases": len(rows), "main_model": models.most_common(1)[0][0] if models else None})
+    return out
 
 
 def _right(r: dict | None) -> bool:
@@ -131,13 +159,20 @@ def build(before: str, after: str | None, ablation: str | None, dev_after: str |
                 "label": "v3, before training (with the GitHub token fix)",
                 **(_score(b, test) or {"pending": True}),
             },
-            "after": {"tag": after, "label": _label(after, "after training"), **(_score(a, test) or {"pending": True})},
+            "after": {
+                "tag": after,
+                "label": _label(after, "after training"),
+                "parts": _parts(after, test),
+                **(_score(a, test) or {"pending": True}),
+            },
             "after_without_lessons": {
                 "tag": ablation,
                 "label": _label(ablation, "with lessons switched off"),
                 **(_score(ab, test) or {"pending": True}),
             },
             "paired_before_after": _paired(b, a, test),
+            # Same code AND same model as v3: only the first part of a joined run.
+            "paired_same_model": _paired(b, _rows(after.split("+")[0]) if after else {}, test),
         },
         "dev_go_java": {
             "before": _score(b, dev_gojava) or {"pending": True},

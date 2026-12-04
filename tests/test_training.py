@@ -47,6 +47,15 @@ def test_before_after_on_the_test_split_only(tmp_path, monkeypatch):
     assert training._label("vera-v5-test", "after training") == "v5, after training"
     assert out["dev_go_java"]["before"]["n"] == 1
 
+    # A run finished on a second model: joined for the full count, but the same-model pairing uses part one only.
+    (tmp_path / "a1.jsonl").write_text(json.dumps(after[0]), encoding="utf-8")
+    (tmp_path / "a2.jsonl").write_text("\n".join(json.dumps(r) for r in after), encoding="utf-8")
+    out = training.build("b", "a1+a2", None, None)
+    assert out["test"]["after"]["n"] == 2 and out["test"]["after"]["complete"] is False
+    assert [p["cases"] for p in out["test"]["after"]["parts"]] == [1, 1]
+    assert out["test"]["paired_before_after"]["cases"] == 2
+    assert out["test"]["paired_same_model"]["cases"] == 1 and out["test"]["paired_same_model"]["fixed"] == 1
+
 
 def test_a_pinned_benchmark_leaves_the_live_desk_its_reserve(monkeypatch):
     from guard import llm
