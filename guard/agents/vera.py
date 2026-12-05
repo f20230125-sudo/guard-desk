@@ -500,6 +500,10 @@ If case_brief says the sources disagree, say so in a claim and work with the str
 If the repository is a library or framework, it is affected when its own code passes outside input to the
 vulnerable code: it is then the path every application built on it uses (a web framework that hands every
 request body to a vulnerable parser is affected). Do not answer not_affected just because it is a library.
+A library or framework is also affected when it delivers the vulnerable package to the applications built on it
+(a starter or published module that depends on it outside tests, or its own API wrapping the vulnerable function)
+and their normal use triggers it (logging what they receive, parsing requests): there "my own code does not pass
+outside input" is not a reason, because the applications are the callers.
 The installed version is in case_brief; when installed_version_in_affected_range is true, do not argue it away
 from the version ranges a manifest allows.
 Before you decide affected, answer two questions with evidence from this repository:
@@ -676,6 +680,24 @@ def vulnerable_names(ctx: CaseContext) -> tuple[list[str], str]:
     return seen[:12], "fix" if seen else "none"
 
 
+_OWN_CODE = re.compile(
+    r"\b(its|their|the repository'?s?|the project'?s?|this project'?s?|our)\s+own\s+(code|codebase|framework code|source)"
+    r"|\bdoes not itself\b|\bnot itself\b|\bwithin its own\b",
+    re.I,
+)
+
+
+def _own_code_argument(verdict: dict) -> bool:
+    """Does a not-affected verdict rest on 'the repository's own code does not pass the input'? For a library or
+    framework that is not enough: the applications built on it are the callers."""
+    text = " ".join(
+        [str(verdict.get("how_used") or "")]
+        + [str(c.get("text") or "") for c in verdict.get("claims") or []]
+        + [str(c.get("condition") or "") for c in verdict.get("conditions") or []]
+    )
+    return bool(_OWN_CODE.search(text))
+
+
 def make_critic(ctx: CaseContext):
     """Reflection: deterministic checks a verdict must pass before it is accepted."""
     declared = (
@@ -692,6 +714,7 @@ def make_critic(ctx: CaseContext):
     asked_about_fix = [False]
     asked_go = [False]  # govulncheck's call graph is put to Vera once
     asked_absence = [False]
+    asked_delivery = [False]
 
     def looked_for_it() -> bool:
         """Did this investigation run a search that could show the vulnerable code is reached?"""
@@ -804,6 +827,21 @@ def make_critic(ctx: CaseContext):
                 "You say the vulnerable code is not reached, but this investigation never searched for it: not finding "
                 f"something you did not look for is not evidence that it is absent. Run reachability (or go_call_graph for "
                 f"Go), or grep for {names}, and cite what the search shows."
+            )
+        if (
+            verdict["justification"] in ("code_not_reachable", "requires_configuration")
+            and _own_code_argument(verdict)
+            and not asked_delivery[0]
+        ):
+            asked_delivery[0] = True  # asked once: a library's callers are its users, not only its own code
+            return (
+                "Your answer rests on this repository's own code not passing outside input to the vulnerable code. That "
+                "settles it for an application, not for a library or framework: there the caller is every application "
+                f"built on it. Check whether this repository delivers {ctx.package or 'the package'} to its users (a "
+                "published module or starter that depends on it outside tests, or its own API wrapping the vulnerable "
+                "function) and whether their normal use (logging what they receive, parsing requests, serving files) "
+                "triggers it. If it does, the answer is affected (vulnerable), citing where it is delivered. If the package "
+                "is only for its tests, build or an off-by-default feature, keep your answer and say so with a citation."
             )
         if verdict["justification"] == "code_not_present" and declared:
             return (

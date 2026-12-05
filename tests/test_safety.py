@@ -203,6 +203,24 @@ def test_critic_accepts_not_present_when_absent(tmp_path):
     assert critic(v) is None
 
 
+def test_critic_asks_a_library_who_its_callers_are_once(tmp_path):
+    ctx = _ctx(tmp_path, True)
+    ctx.searched.append("reachability")  # it did look; the question is who calls the library
+    critic = vera.make_critic(ctx)
+    v = _verdict(
+        "not_affected", "code_not_reachable", [{"condition": "input reaches it", "met": "no", "citations": []}]
+    )
+    v["how_used"] = "The framework does not pass attacker-controlled input to the logger within its own codebase."
+    assert vera._own_code_argument(v)
+    first = critic(v)
+    assert first and "every application built on it" in first and "affected (vulnerable)" in first
+    # asked once: kept with its reason, the verdict is accepted (or moves on to the other checks)
+    assert "delivers" not in (critic(v) or "")
+    plain = _verdict("not_affected", "code_not_reachable", [{"condition": "x", "met": "no", "citations": []}])
+    plain["how_used"] = "Nothing imports the parser."
+    assert not vera._own_code_argument(plain)
+
+
 # ---------- citations ----------
 
 
