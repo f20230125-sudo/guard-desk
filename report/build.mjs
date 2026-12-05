@@ -65,7 +65,7 @@ const trainTokens = {
     if (parts && parts.length > 1 && same) {
       const [p1, ...rest] = parts;
       const more = rest.filter((r) => r.cases).map((r) => `${r.cases} on ${short(r.main_model)}`).join(", ");
-      return `The free daily quota of the pinned model (${short(p1.main_model)}, the model v3 ran on) covered ${p1.cases} of the ${train.split.test} cases before the submission date; the other ${more} with the same code, so the v5 row mixes two models. The fair comparison is therefore on the ${same.cases} cases where code was the only difference: v5 got ${same.fixed} right that v3 had wrong and ${same.broke} wrong that v3 had right` +
+      return `${p1.cases} of the ${train.split.test} cases ran on ${short(p1.main_model)}, the model v3 ran on; ${more}, with the same code, run alongside to save time, so the v5 row mixes two models. The fair comparison is therefore on the ${same.cases} cases where code was the only difference: v5 got ${same.fixed} right that v3 had wrong and ${same.broke} wrong that v3 had right` +
         (paired ? ` (over all ${paired.cases} cases: ${paired.fixed} and ${paired.broke}).` : ".") +
         ` With this few cases, the difference is a direction, not a precise size.`;
     }

@@ -98,7 +98,7 @@ const POINTS: Point[] = [
     asks: "Test with multiple scenarios: changing requirements, incomplete information, tool failures, conflicting information. Evaluate effectiveness and limitations.",
     built: [
       "VEX-Bench (EMNLP 2026): real repositories with expert labels for \"is this project really affected?\". Vera is compared with version matching (what Dependabot does) and the paper's agents.",
-      "Training measured honestly: the 55 Go and Java cases were split before any of them ran, 20 for tuning and 35 held out, each run at most once (v3 on all 35; v5 on 15 before submission), with the split's hash committed. Every case logs its model calls and tokens: all of it on free tiers, at $0.",
+      "Training measured honestly: the 55 Go and Java cases were split before any of them ran, 20 for tuning and 35 held out, each run at most once (v3 and v5 each on all 35), with the split's hash committed. Every case logs its model calls and tokens: all of it on free tiers, at $0.",
       "A scenario suite on the real repositories: an ambiguous goal, the owner changing the requirements, the advisory database down, the main model out of quota, CI failing, the owner rejecting with a reason, conflicting advisory sources, and a prompt injection hidden in a README.",
       "Limitations are stated next to the numbers, including where Vera is wrong.",
     ],

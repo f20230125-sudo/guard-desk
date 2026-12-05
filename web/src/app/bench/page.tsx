@@ -150,12 +150,11 @@ function TrainingSection({ t }: { t: Training }) {
       )}
       {!partial && parts && same && (
         <p className="mt-3 text-xs text-faint">
-          The pinned model&apos;s free daily quota ({model(parts[0].main_model)}, the model v3 ran on) covered {parts[0].cases} of the{" "}
-          {t.split.test} cases before the submission date; the other{" "}
+          {parts[0].cases} of the {t.split.test} cases ran on {model(parts[0].main_model)}, the model v3 ran on; the other{" "}
           {parts
             .slice(1)
             .filter((x) => x.cases)
-            .map((x) => `${x.cases} ran on ${model(x.main_model)}`)
+            .map((x) => `${x.cases} ran on ${model(x.main_model)} alongside, to save time`)
             .join(", ")}{" "}
           with the same code, so the {short(t.test.after.label)} row mixes two models. On the {same.cases} cases where only the code changed:{" "}
           {same.fixed} that v3 got wrong are now right, {same.broke} that v3 got right are now wrong.
