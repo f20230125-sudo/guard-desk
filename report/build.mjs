@@ -47,6 +47,7 @@ const trainTokens = {
     ? `<table><tr><th>On the ${train.split.test} held-out cases</th><th>Right</th><th>F1</th><th>Reason right</th><th>Go (${train.split.test_by_language.go})</th><th>Java (${train.split.test_by_language.java})</th></tr>` +
       `<tr><td>Version matching (flags everything)</td><td>${pct(train.test.version_matching.accuracy)}</td><td>${pct(train.test.version_matching.f1)}</td><td>-</td><td>-</td><td>-</td></tr>` +
       trainRow(train.test.before, "v3, before training") +
+      (tRun(train.test.before_same_cases) ? trainRow(train.test.before_same_cases, "") : "") +
       trainRow(train.test.after, "v5, after training") +
       (tRun(train.test.after_without_lessons) ? trainRow(train.test.after_without_lessons, "") : "") +
       `</table>`
@@ -55,6 +56,12 @@ const trainTokens = {
     const parts = train?.test?.after?.parts;
     const same = train?.test?.paired_same_model;
     const short = (m) => (m || "another model").replace("gemini-", "Gemini ").replace("-flash-lite", " Flash-Lite");
+    const a = tRun(train?.test?.after);
+    if (a && a.complete === false && same && paired) {
+      const p1 = parts?.[0], rest = (parts ?? []).slice(1).filter((r) => r.cases);
+      const how = p1 && rest.length ? ` (${p1.cases} on ${short(p1.main_model)}, the model v3 ran on, and ${rest.map((r) => `${r.cases} on ${short(r.main_model)}`).join(", ")} run alongside it to save time)` : "";
+      return `The held-out run was stopped after ${a.n} of the ${train.split.test} cases${how}: each case takes about ten minutes and most of a laptop's memory, and the submission date came first. So v5 is compared with v3 on the same ${a.n} cases, not with v3's full row. Case by case, v5 got ${paired.fixed} right that v3 had wrong and ${paired.broke} wrong that v3 had right; on the ${same.cases} cases where only the code changed, ${same.fixed} and ${same.broke}. Only a few of these cases are truly affected, so F1 swings with a single case; read this as no clear change in the status and a small gain on the reason, not as a precise size.`;
+    }
     if (parts && parts.length > 1 && same) {
       const [p1, ...rest] = parts;
       const more = rest.filter((r) => r.cases).map((r) => `${r.cases} on ${short(r.main_model)}`).join(", ");

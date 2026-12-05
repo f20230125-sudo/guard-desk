@@ -40,6 +40,7 @@ type Training = {
     after_without_lessons: TrainRun;
     paired_before_after: { cases: number; fixed: number; broke: number } | null;
     paired_same_model?: { cases: number; fixed: number; broke: number } | null;
+    before_same_cases?: TrainRun | null;
   };
   dev_go_java?: { before: TrainRun; after: TrainRun };
   lessons: { count: number; from_mistakes: number; failure_analyses_written: number };
@@ -64,9 +65,10 @@ function CostLine({ name, c }: { name: string; c: Cost }) {
 
 function TrainingSection({ t }: { t: Training }) {
   // A run that was planned but not done (the ablation) is left out rather than shown as a gap.
-  const runs: TrainRun[] = [t.test.before, t.test.after, t.test.after_without_lessons].filter(
-    (r, i) => i < 2 || !r.pending,
+  const runs: TrainRun[] = [t.test.before, t.test.before_same_cases, t.test.after, t.test.after_without_lessons].filter(
+    (r, i): r is TrainRun => !!r && (i === 0 || i === 2 || !r.pending),
   );
+  const partial = !t.test.after.pending && t.test.after.complete === false;
   const parts = t.test.after.parts && t.test.after.parts.length > 1 ? t.test.after.parts : null;
   const same = parts ? t.test.paired_same_model : null;
   const model = (m: string | null) => (m ?? "another model").replace("gemini-", "Gemini ").replace("-flash-lite", " Flash-Lite");
@@ -77,7 +79,7 @@ function TrainingSection({ t }: { t: Training }) {
       <h2 id="training" className="eyebrow">Training: Go and Java, cases Vera had never seen</h2>
       <p className="mt-2 max-w-[80ch] text-sm leading-relaxed text-muted">
         v3 was built on the 20 Python cases. The 55 Go and Java cases were split before any of them was run (on {t.split.frozen.split(" ")[0]}): {t.split.dev - 20} for
-        tuning, {t.split.test} held out and run once at the end. Training here means better tools (Maven and Gradle builds, Go and Java imports and
+        tuning, {t.split.test} held out and run at most once, never studied. Training here means better tools (Maven and Gradle builds, Go and Java imports and
         entry points, the Go team&apos;s call graph), lessons ({t.lessons.count} past cases with a checked answer, {t.lessons.from_mistakes} of them
         written up from mistakes; none from a held-out case), and review: a judge on another model family, a second independent investigation when
         Vera is unsure, and a referee for the reason. The free models themselves are not retrained.
@@ -130,7 +132,23 @@ function TrainingSection({ t }: { t: Training }) {
           ))}
         </tbody>
       </table>
-      {parts && same && (
+      {partial && p && (
+        <p className="mt-3 text-xs text-faint">
+          The held-out run was stopped after {t.test.after.n} of the {t.split.test} cases
+          {parts && same
+            ? ` (${parts[0].cases} on ${model(parts[0].main_model)}, the model v3 ran on, and ${parts
+                .slice(1)
+                .filter((x) => x.cases)
+                .map((x) => `${x.cases} on ${model(x.main_model)}`)
+                .join(", ")} run alongside it to save time)`
+            : ""}
+          : each case takes about ten minutes and most of a laptop&apos;s memory, and the submission date came first. So compare v5 with
+          the v3 row on the same cases, not with v3&apos;s full row. Case by case: {p.fixed} that v3 got wrong are now right, {p.broke} that
+          v3 got right are now wrong{same ? `; on the ${same.cases} cases where only the code changed, ${same.fixed} and ${same.broke}` : ""}.
+          Few of these cases are truly affected, so F1 swings with a single case.
+        </p>
+      )}
+      {!partial && parts && same && (
         <p className="mt-3 text-xs text-faint">
           The pinned model&apos;s free daily quota ({model(parts[0].main_model)}, the model v3 ran on) covered {parts[0].cases} of the{" "}
           {t.split.test} cases before the submission date; the other{" "}
@@ -143,7 +161,7 @@ function TrainingSection({ t }: { t: Training }) {
           {same.fixed} that v3 got wrong are now right, {same.broke} that v3 got right are now wrong.
         </p>
       )}
-      {p && (
+      {!partial && p && (
         <p className="mt-3 text-xs text-faint">
           Case by case, {short(t.test.after.label)} against {short(t.test.before.label)} on the same {p.cases} cases: {p.fixed} that v3 got wrong are now right, {p.broke} that v3 got right are now
           wrong. With this few cases, read the difference as a direction, not a precise size.

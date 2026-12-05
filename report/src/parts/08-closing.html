@@ -8,7 +8,7 @@
 <tr><td>4. Three or more tools, chosen by the agents</td><td>17 tools via native function calling, including the Go team's call graph</td><td>Run pages (every call); section 5</td></tr>
 <tr><td>5. Planning and execution</td><td>Plan as data, validator, parallel dispatch, monitor, replanning with versions</td><td>Floor: "Replanned (version N) because..."; scenarios S3, S6</td></tr>
 <tr><td>6. Human in the loop</td><td>Interrupts for questions, plan review and writes; approve, edit, reject with reasons that persist; write gate; auto mode drops the questions and plan review but never the write gate; the Talk page explains each pending write in plain words and takes the owner's answer, and the server acts only for the owner</td><td>Floor (waiting for you); scenario S7; tests</td></tr>
-<tr><td>7. Evaluation</td><td>VEX-Bench with expert labels and baselines; a held-out Go and Java split run once; cost logged per case; nine scenarios including failures and conflicts</td><td>Bench page; section 8</td></tr>
+<tr><td>7. Evaluation</td><td>VEX-Bench with expert labels and baselines; a held-out Go and Java split, never studied (v5 on 15 of its 35 cases); cost logged per case; nine scenarios including failures and conflicts</td><td>Bench page; section 8</td></tr>
 </table>
 
 <h1 id="trace">10. An execution trace</h1>
@@ -28,6 +28,7 @@
 <ul>
 <li><b>Indirect reachability.</b> For Go, govulncheck now gives Vera a real call graph. For Python and Java she still follows imports and searches, so she can miss vulnerable code reached only through a framework (Flask calling Werkzeug's parser on every request; Cilium reaching spdystream through client-go). A call graph for those languages (PyCG, a language server, or a JVM call-graph tool) is the next step.</li>
 <li><b>Small free models, and noise.</b> The frontier agents in the VEX-Bench paper reach about 80% F1; Vera runs on free Flash-Lite models within daily quotas. The same code run twice can answer a case differently, so on 20 or 35 cases a difference of one or two is noise. Running each case several times and taking the majority would shrink that, at several times the quota.</li>
+<li><b>An incomplete held-out run.</b> v5 was scored on 15 of the 35 held-out cases, only 2 of them truly affected, and v5 missed both. Finishing the other 20 (about four more hours and one more day&apos;s quota) is the first thing to do, and a v5 that misses affected cases needs its not-affected bar raised before it is trusted to clear alerts on its own. On the live desk, every not-affected verdict still waits for the owner&apos;s approval before anything is published.</li>
 <li><b>Languages.</b> Vera analyses npm, PyPI, Go and Java (Maven and Gradle) projects; Mend's release lookups cover npm, PyPI and Go, so a Java case can be judged but not yet fixed.</li>
 <li><b>Verification is as good as the project's tests.</b> A project without tests is only checked for installing and building.</li>
 <li><b>Quotas.</b> The free tiers cap how many cases are analysed per day; the scheduled watch spreads the work, and the cache avoids paying twice.</li>

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-03T11:53:39+00:00",
+ "updated": "2026-12-05T05:19:25+00:00",
  "split": {
   "test": 35,
   "dev": 40,
@@ -52,16 +52,113 @@
    "cost": null
   },
   "after": {
-   "tag": "vera-v5-test",
+   "tag": "vera-v5-test+vera-v5-test-alt",
    "label": "v5, after training",
-   "pending": true
+   "parts": [
+    {
+     "tag": "vera-v5-test",
+     "cases": 11,
+     "main_model": "gemini-3.5-flash-lite"
+    },
+    {
+     "tag": "vera-v5-test-alt",
+     "cases": 4,
+     "main_model": "gemini-3.1-flash-lite"
+    }
+   ],
+   "n": 15,
+   "complete": false,
+   "status": {
+    "accuracy": 0.8666666666666667,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "n": 15
+   },
+   "justification_accuracy": 0.6,
+   "justification_macro_f1": 0.2698412698412699,
+   "failed_runs": 0,
+   "citation_validity_mean": 0.6956,
+   "by_language": {
+    "go": {
+     "n": 7,
+     "accuracy": 1.0,
+     "f1": 0.0,
+     "justification_accuracy": 0.5714285714285714
+    },
+    "java": {
+     "n": 8,
+     "accuracy": 0.75,
+     "f1": 0.0,
+     "justification_accuracy": 0.625
+    }
+   },
+   "cost": {
+    "cases_measured": 15,
+    "model_calls": 243,
+    "calls_per_case": 16.2,
+    "tokens": 1347051,
+    "by_model": {
+     "gemini-3.5-flash-lite": 161,
+     "openai/gpt-oss-120b": 19,
+     "gemini-3.1-flash-lite": 63
+    },
+    "usd": 0.0
+   }
   },
   "after_without_lessons": {
-   "tag": "vera-v5-test-nolessons",
-   "label": "v5, with lessons switched off",
+   "tag": null,
+   "label": "with lessons switched off",
    "pending": true
   },
-  "paired_before_after": null
+  "before_same_cases": {
+   "tag": "vera-v3-gojava",
+   "label": "v3 on the same 15 cases",
+   "n": 15,
+   "complete": true,
+   "status": {
+    "accuracy": 0.9333333333333333,
+    "precision": 1.0,
+    "recall": 0.5,
+    "f1": 0.6666666666666666,
+    "n": 15
+   },
+   "justification_accuracy": 0.5333333333333333,
+   "justification_macro_f1": 0.3404761904761905,
+   "failed_runs": 0,
+   "citation_validity_mean": 0.8,
+   "by_language": {
+    "go": {
+     "n": 7,
+     "accuracy": 1.0,
+     "f1": 0.0,
+     "justification_accuracy": 0.5714285714285714
+    },
+    "java": {
+     "n": 8,
+     "accuracy": 0.875,
+     "f1": 0.6666666666666666,
+     "justification_accuracy": 0.5
+    }
+   },
+   "cost": null
+  },
+  "paired_before_after": {
+   "cases": 15,
+   "fixed": 0,
+   "broke": 1,
+   "fixed_ids": [],
+   "broke_ids": [
+    "quarkusio-quarkus-8280c53-CVE-2022-21724"
+   ]
+  },
+  "paired_same_model": {
+   "cases": 11,
+   "fixed": 0,
+   "broke": 0,
+   "fixed_ids": [],
+   "broke_ids": []
+  }
  },
  "dev_go_java": {
   "before": {

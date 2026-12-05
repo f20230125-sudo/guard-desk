@@ -55,6 +55,8 @@ def test_before_after_on_the_test_split_only(tmp_path, monkeypatch):
     assert [p["cases"] for p in out["test"]["after"]["parts"]] == [1, 1]
     assert out["test"]["paired_before_after"]["cases"] == 2
     assert out["test"]["paired_same_model"]["cases"] == 1 and out["test"]["paired_same_model"]["fixed"] == 1
+    same = out["test"]["before_same_cases"]
+    assert same["n"] == 2 and same["status"]["accuracy"] == 0.5 and same["label"] == "v3 on the same 2 cases"
 
 
 def test_a_pinned_benchmark_leaves_the_live_desk_its_reserve(monkeypatch):

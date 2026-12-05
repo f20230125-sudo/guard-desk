@@ -170,6 +170,16 @@ def build(before: str, after: str | None, ablation: str | None, dev_after: str |
                 "label": _label(ablation, "with lessons switched off"),
                 **(_score(ab, test) or {"pending": True}),
             },
+            # When the after run is partial, v3 on exactly the same cases (the fair row to compare with).
+            "before_same_cases": (
+                {
+                    "tag": before,
+                    "label": f"v3 on the same {len([i for i in test if i in a])} cases",
+                    **(_score(b, [i for i in test if i in a]) or {"pending": True}),
+                }
+                if a and not all(i in a for i in test)
+                else None
+            ),
             "paired_before_after": _paired(b, a, test),
             # Same code AND same model as v3: only the first part of a joined run.
             "paired_same_model": _paired(b, _rows(after.split("+")[0]) if after else {}, test),
