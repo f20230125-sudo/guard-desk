@@ -79,7 +79,19 @@ function Fix() {
   // Follow the thread's log.
   useEffect(() => {
     let stop = false;
+    // a hidden tab, or one nobody has touched for a quarter of an hour, waits instead of reading the
+    // database every two seconds; any key, click, scroll or mouse move wakes it on the next tick
+    let lastInput = Date.now();
+    const seen = () => {
+      lastInput = Date.now();
+    };
+    const kinds = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+    kinds.forEach((k) => window.addEventListener(k, seen, { passive: true }));
     const tick = async () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastInput > 15 * 60 * 1000) {
+        if (!stop) setTimeout(tick, 2000);
+        return;
+      }
       try {
         const rows = await api.events(after.current, { thread }, 300);
         if (stop) return;
@@ -105,6 +117,7 @@ function Fix() {
     tick();
     return () => {
       stop = true;
+      kinds.forEach((k) => window.removeEventListener(k, seen));
     };
   }, [thread]);
 

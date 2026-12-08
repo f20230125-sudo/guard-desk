@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AgentCard } from "@/components/AgentCard";
 import { CaseRow } from "@/components/CaseList";
 import { Feed } from "@/components/Feed";
@@ -21,15 +21,29 @@ function scoutNote(a?: { days: number | null; repo: string | null; annoyed_after
   return a.days === 0 ? `Happy: Uzair pushed code today${where}.` : `Happy: last push ${a.days} day${a.days === 1 ? "" : "s"} ago${where}.`;
 }
 
+const OPEN_STATUSES = "open,queued,analysing,analysed,fixing,fixed_pending_review,awaiting_approval,blocked";
+
 export default function FloorPage() {
   const { floor, events, status } = useLive();
   const now = useNow();
   const [cases, setCases] = useState<Case[]>([]);
   const lastEvent = events.length ? events[events.length - 1].id : 0;
 
+  // The eight most urgent open cases, read again when something happens (at most every 20 seconds);
+  // the total comes from the floor's posture, which counts the same statuses.
+  const lastFetch = useRef(0);
   useEffect(() => {
-    api.cases("open,queued,analysing,analysed,fixing,fixed_pending_review,awaiting_approval,blocked").then(setCases).catch(() => {});
+    const due = Date.now() - lastFetch.current > 20000;
+    const t = setTimeout(
+      () => {
+        lastFetch.current = Date.now();
+        api.cases(OPEN_STATUSES, 8).then(setCases).catch(() => {});
+      },
+      due ? 0 : 20000,
+    );
+    return () => clearTimeout(t);
   }, [lastEvent]);
+  const openTotal = floor?.posture.open ?? cases.length;
 
   const mood = floor?.posture.mood ?? "normal";
   const working = floor ? Object.values(floor.agents).filter((a) => a.status === "working").length : 0;
@@ -136,7 +150,7 @@ export default function FloorPage() {
             ) : (
               <p className="px-5 pb-4 pt-2 text-sm text-muted">No open cases. {floor ? "" : "Loading."}</p>
             )}
-            {cases.length > 8 && <p className="border-t border-line px-5 py-2 text-xs text-faint">{plural(cases.length - 8, "more case")} on the Cases page.</p>}
+            {openTotal > 8 && <p className="border-t border-line px-5 py-2 text-xs text-faint">{plural(openTotal - 8, "more case")} on the Cases page.</p>}
           </section>
         </div>
       </div>

@@ -20,6 +20,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
+from sqlalchemy import case as sql_case
 from sqlalchemy import func, insert, select, text, update
 
 from .. import __version__, auto, cases, db, events, heartbeat, llm, memory, names, priority, recap, runner, talk
@@ -202,13 +203,14 @@ def _agent_status() -> dict[str, dict]:
         .group_by(db.events.c.agent)
     )
     active = {r["agent"] for r in recent}
-    running = _rows(select(db.runs).where(db.runs.c.status.in_(["running", "waiting"])))
+    # only whether something runs, waits or asks: the status column, not whole runs and approvals
+    running = _rows(select(db.runs.c.status).where(db.runs.c.status.in_(["running", "waiting"])))
     waiting = any(r["status"] == "waiting" for r in running)
-    pending = _rows(select(db.approvals).where(db.approvals.c.status == "pending"))
+    pending = _rows(select(db.approvals.c.id).where(db.approvals.c.status == "pending").limit(1))
     out = {}
     for name in AGENTS:
         last = _rows(
-            select(db.events)
+            select(db.events.c.text, db.events.c.kind, db.events.c.at)
             .where(
                 db.events.c.agent == name,
                 db.events.c.kind.in_(["say", "verdict", "plan", "approval", "done", "submit"]),
@@ -236,28 +238,35 @@ def _model_health(minutes: int = 20) -> dict:
     """How the free models have been answering lately: when most recent calls failed (daily limits,
     overload), the site says so instead of leaving a visitor with an empty run."""
     since = db.now() - timedelta(minutes=minutes)
+    E = db.llm_calls.c.error
     with db.tx() as conn:
-        rows = conn.execute(
-            select(db.llm_calls.c.error).where(db.llm_calls.c.at >= since, db.llm_calls.c.cached.is_(False))
-        ).all()
-    failed = sum(1 for (e,) in rows if e)
-    ok = len(rows) - failed
+        total, failed = conn.execute(
+            select(func.count(), func.count(sql_case((func.coalesce(E, "") != "", 1)))).where(
+                db.llm_calls.c.at >= since, db.llm_calls.c.cached.is_(False)
+            )
+        ).one()
+    failed = failed or 0
+    ok = (total or 0) - failed
     return {"ok": ok, "failed": failed, "busy": failed >= 5 and ok < failed * 0.5}
 
 
 def _posture() -> dict:
     """Confirmed exposures count fully; unchecked version matches count a little (capped), so a flood of
     unchecked alerts reads as work to do, not as an emergency."""
-    # read the cases once: the mood only needs each case's status, severity and verdict
+    # the mood only needs how many cases there are of each status, severity and verdict: count them in
+    # the database (a few rows) instead of reading every case on every poll
+    v = db.cases.c.verdict["status"].as_string().label("v")
     with db.tx() as conn:
-        every = [
-            dict(r)
-            for r in conn.execute(
-                select(db.cases.c.status, db.cases.c.severity, db.cases.c.verdict["status"].label("v"))
-            ).mappings()
-        ]
-    for c in every:
-        c["verdict"] = {"status": c.pop("v")} if c.get("v") else None
+        groups = conn.execute(
+            select(db.cases.c.status, db.cases.c.severity, v, func.count().label("n")).group_by(
+                db.cases.c.status, db.cases.c.severity, v
+            )
+        ).all()
+    every = [
+        {"status": s, "severity": sev, "verdict": {"status": vs} if vs else None}
+        for s, sev, vs, n in groups
+        for _ in range(n)
+    ]
     OPEN = {"open", "queued", "analysing", "analysed", "fixing", "fixed_pending_review", "awaiting_approval", "blocked"}
     open_ = [c for c in every if c["status"] in OPEN]
     confirmed = [c for c in open_ if (c.get("verdict") or {}).get("status") == "affected"]
@@ -328,7 +337,7 @@ def _activity() -> dict:
 
 
 _FLOOR: dict = {"at": 0.0, "body": None}
-FLOOR_TTL = 3.0  # seconds: open tabs poll every few seconds; they share one read of the database
+FLOOR_TTL = 15.0  # seconds: open tabs poll every few seconds; they share one read of the database
 
 
 @app.middleware("http")
@@ -350,7 +359,7 @@ def floor(request: Request) -> dict:
 
 def _floor_body() -> dict:
     today = db.now().replace(hour=0, minute=0, second=0, microsecond=0)
-    runs_today = _rows(select(db.runs).where(db.runs.c.started_at >= today))
+    runs_today = _rows(select(db.runs.c.counts).where(db.runs.c.started_at >= today))
     counts: Counter = Counter()
     for r in runs_today:
         counts.update({k: v for k, v in (r["counts"] or {}).items() if isinstance(v, int)})
@@ -435,8 +444,12 @@ def get_run(run_id: str) -> dict:
 
 
 @app.get("/api/cases")
-def list_cases(status: str | None = None, repo: str | None = None) -> list[dict]:
-    rows = cases.listing(status=status.split(",") if status else None, repos=[repo] if repo else None)
+def list_cases(status: str | None = None, repo: str | None = None, limit: int | None = None) -> list[dict]:
+    """The pages' list: light rows (no fix, the verdict's status and justification only), most urgent
+    first; limit keeps the first few (the Floor shows eight)."""
+    rows = cases.listing(status=status.split(",") if status else None, repos=[repo] if repo else None, light=True)
+    if limit is not None:
+        rows = rows[: max(0, limit)]
     return json.loads(json.dumps(rows, default=_iso))
 
 
@@ -470,15 +483,23 @@ def vex(repo: str, download: bool = False) -> Response:
 @app.get("/api/repos")
 def list_repos() -> list[dict]:
     repos = _rows(select(db.repos))
-    all_cases = cases.listing()
+    # counts per repository, status, severity and verdict: a few rows, not every case
+    v = db.cases.c.verdict["status"].as_string().label("v")
+    C = db.cases.c
+    with db.tx() as conn:
+        groups = conn.execute(
+            select(C.repo, C.status, C.severity, v, func.count()).group_by(C.repo, C.status, C.severity, v)
+        ).all()
     for r in repos:
-        mine = [c for c in all_cases if c["repo"] == r["id"]]
-        open_ = [c for c in mine if c["status"] not in ("gone", "fixed", "not_affected", "pr_open")]
-        r["open_by_severity"] = dict(
-            Counter(c["severity"] for c in open_ if (c.get("verdict") or {}).get("status") != "not_affected")
-        )
-        r["not_affected"] = sum(1 for c in mine if (c.get("verdict") or {}).get("status") == "not_affected")
-        r["cases"] = len(mine)
+        mine = [(s, sev, vs, n) for repo, s, sev, vs, n in groups if repo == r["id"]]
+        open_ = [g for g in mine if g[0] not in ("gone", "fixed", "not_affected", "pr_open")]
+        sev_count: Counter = Counter()
+        for _s, sev, vs, n in open_:
+            if vs != "not_affected":
+                sev_count[sev] += n
+        r["open_by_severity"] = dict(sev_count)
+        r["not_affected"] = sum(n for _s, _sev, vs, n in mine if vs == "not_affected")
+        r["cases"] = sum(n for *_x, n in mine)
     return repos
 
 

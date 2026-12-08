@@ -38,7 +38,13 @@ export const api = {
   },
   runs: (limit = 30) => call<Run[]>(`/api/runs?limit=${limit}`),
   run: (id: string) => call<{ run: Run; events: DeskEvent[]; model_calls: Record<string, unknown>[] }>(`/api/runs/${id}`),
-  cases: (status?: string) => call<Case[]>(`/api/cases${status ? `?status=${status}` : ""}`),
+  cases: (status?: string, limit?: number) => {
+    const q = new URLSearchParams();
+    if (status) q.set("status", status);
+    if (limit !== undefined) q.set("limit", String(limit));
+    const qs = q.toString();
+    return call<Case[]>(`/api/cases${qs ? `?${qs}` : ""}`);
+  },
   case: (id: string) => call<Case>(`/api/cases/${id}`),
   repos: () => call<Repo[]>("/api/repos"),
   approvals: (status = "pending") => call<Approval[]>(`/api/approvals?status=${status}`),

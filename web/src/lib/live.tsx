@@ -8,6 +8,9 @@ import type { DeskEvent, Floor } from "./types";
  * The desk is live: the Floor's state is read every few seconds and new log lines are
  * fetched as they are written. Polling (not a socket) because the API runs as serverless
  * functions; a quiet desk costs one small request every few seconds.
+ * Each poll reads the database, and the free database has a monthly transfer allowance, so a tab
+ * that is hidden, or that nobody has touched for a few minutes, stops polling; any key, click,
+ * scroll or mouse move picks it up again at once.
  */
 type Live = {
   floor: Floor | null;
@@ -18,18 +21,43 @@ type Live = {
 
 const LiveContext = createContext<Live>({ floor: null, events: [], status: "connecting", refresh: () => {} });
 
-const FLOOR_EVERY = 5000;
-const EVENTS_EVERY = 2500;
+const FLOOR_EVERY = 10000;
+const EVENTS_EVERY = 5000;
 const KEEP = 600;
+const IDLE_AFTER = 10 * 60 * 1000;
+
+/** True while the tab is visible and someone has used the page in the last few minutes. */
+function watched(lastInput: number): boolean {
+  return document.visibilityState === "visible" && Date.now() - lastInput < IDLE_AFTER;
+}
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [floor, setFloor] = useState<Floor | null>(null);
   const [events, setEvents] = useState<DeskEvent[]>([]);
   const [status, setStatus] = useState<Live["status"]>("connecting");
   const last = useRef(0);
+  const lastInput = useRef(0); // set when the page mounts
   const [tick, setTick] = useState(0);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  // someone back at an idle tab: note it, and read everything at once if polling had stopped
+  useEffect(() => {
+    lastInput.current = Date.now();
+    const seen = () => {
+      const wasIdle = Date.now() - lastInput.current >= IDLE_AFTER;
+      lastInput.current = Date.now();
+      if (wasIdle && document.visibilityState === "visible") setTick((t) => t + 1);
+    };
+    const shown = () => document.visibilityState === "visible" && seen();
+    const kinds = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+    kinds.forEach((k) => window.addEventListener(k, seen, { passive: true }));
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      kinds.forEach((k) => window.removeEventListener(k, seen));
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -45,7 +73,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       }
     };
     load();
-    const id = setInterval(() => document.visibilityState === "visible" && load(), FLOOR_EVERY);
+    const id = setInterval(() => watched(lastInput.current) && load(), FLOOR_EVERY);
     return () => {
       alive = false;
       clearInterval(id);
@@ -65,7 +93,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       }
     };
     load();
-    const id = setInterval(() => document.visibilityState === "visible" && load(), EVENTS_EVERY);
+    const id = setInterval(() => watched(lastInput.current) && load(), EVENTS_EVERY);
     return () => {
       alive = false;
       clearInterval(id);

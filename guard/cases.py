@@ -210,15 +210,37 @@ def set_fields(cid: str, **values) -> None:
         conn.execute(update(db.cases).where(db.cases.c.id == cid).values(updated_at=db.now(), **values))
 
 
-def listing(status: list[str] | None = None, repos: list[str] | None = None) -> list[dict]:
-    q = select(db.cases)
+# The parts of a case's fix a listing carries. "ci" (the files of a CI check, hundreds of KB for one
+# case) is left out: only code that loads one case with get() reads it, and every byte a listing reads
+# counts against the database's free monthly transfer.
+LIST_FIX_KEYS = ("dev", "direct", "manifest", "choice", "tried", "review", "vex")
+
+
+def listing(status: list[str] | None = None, repos: list[str] | None = None, light: bool = False) -> list[dict]:
+    """Cases, most urgent first. light=True is for pages: no fix, and only the verdict's status and
+    justification."""
+    C = db.cases.c
+    plain = [col for col in db.cases.columns if col.name not in ("fix", "verdict")]
+    if light:
+        extra = [C.verdict["status"].label("_v_status"), C.verdict["justification"].label("_v_just")]
+    else:
+        extra = [C.verdict] + [C.fix[k].label(f"_fix_{k}") for k in LIST_FIX_KEYS]
+    q = select(*plain, *extra)
     if status:
-        q = q.where(db.cases.c.status.in_(status))
+        q = q.where(C.status.in_(status))
     if repos:
-        q = q.where(db.cases.c.repo.in_(repos))
+        q = q.where(C.repo.in_(repos))
     A = db.advisories.c
     with db.tx() as conn:
         rows = [dict(r) for r in conn.execute(q).mappings()]
+        for r in rows:
+            if light:
+                v, j = r.pop("_v_status"), r.pop("_v_just")
+                r["verdict"] = {"status": v, "justification": j} if (v is not None or j is not None) else None
+                r["fix"] = None
+            else:
+                parts = {k: r.pop(f"_fix_{k}") for k in LIST_FIX_KEYS}
+                r["fix"] = {k: v for k, v in parts.items() if v is not None}
         # only the few advisory fields a listing uses, and only for these cases: the full advisory
         # (details, affected ranges, references) is several KB each and pages poll this often
         ids = sorted({r["advisory"] for r in rows if r.get("advisory")})

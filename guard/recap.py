@@ -11,6 +11,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import case as sql_case
 from sqlalchemy import select
 
 from . import db
@@ -174,14 +175,24 @@ def summarise(rows: list[dict], cases_by_id: dict[str, dict]) -> dict[str, dict]
 
 def recap(minutes: int = 60, thread: str | None = None) -> dict:
     since = datetime.now(UTC) - timedelta(minutes=minutes)
-    q = select(db.events).where(db.events.c.at >= since)
+    E = db.events.c
+    # the summary reads an event's data only for verdicts: the rest come without it (less to transfer)
+    cols = [c for c in db.events.columns if c.name != "data"]
+    cols.append(sql_case((E.kind == "verdict", E.data), else_=None).label("data"))
+    q = select(*cols).where(E.at >= since)
     if thread:
-        q = select(db.events).where(db.events.c.thread_id == thread)
+        q = select(*cols).where(E.thread_id == thread)
     with db.tx() as conn:
         rows = [dict(r) for r in conn.execute(q.order_by(db.events.c.id)).mappings()]
         ids = {r["case_id"] for r in rows if r.get("case_id")}
         cases_by_id = (
-            {r["id"]: dict(r) for r in conn.execute(select(db.cases).where(db.cases.c.id.in_(ids))).mappings()}
+            {
+                r["id"]: dict(r)
+                for r in conn.execute(
+                    # the recap names a case by repository and package: nothing else is read
+                    select(db.cases.c.id, db.cases.c.repo, db.cases.c.package).where(db.cases.c.id.in_(ids))
+                ).mappings()
+            }
             if ids
             else {}
         )
